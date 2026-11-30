@@ -267,6 +267,12 @@
                     </NuxtLink>
                   </li>
                   <li>
+                    <NuxtLink to="/multei/credencial" class="help-menu-item" @click="isHelpMenuOpen = false">
+                      <span class="help-menu-icon" aria-hidden="true">♿</span>
+                      <span>Credencial de estacionamento</span>
+                    </NuxtLink>
+                  </li>
+                  <li>
                     <button type="button" class="help-menu-item" @click="openWhatToReportModal">
                       <span class="help-menu-icon" aria-hidden="true">📋</span>
                       <span>O que posso registrar?</span>
