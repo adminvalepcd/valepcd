@@ -520,6 +520,7 @@ import {
 } from '~/composables/useMulteiPanelShared';
 import { normalizeState } from '~/services/geoService';
 import { normalizeSearchText } from '~/services/ibgeService';
+import { triggerResolutionAlerts } from '~/services/multeiResolutionAlerts';
 import {
   signInMulteiPanel,
   signOutMulteiPanel,
@@ -1551,9 +1552,28 @@ const resetPanelLiveState = () => {
   seenLiveToastKeys.clear();
 };
 
-const handlePartnerResolutionSubmitted = () => {
+const handlePartnerResolutionSubmitted = (incident?: any) => {
   suppressResolutionToastUntil = Date.now() + 15000;
   void resolutionsTabRef.value?.refresh({ silent: true });
+  // "Me avise quando resolver": dispara em segundo plano (não bloqueia o painel)
+  if (incident?.id && incident.natureza === 'urbana') {
+    void triggerResolutionAlerts(
+      {
+        ocorrenciaId: String(incident.id),
+        photoUrl: incident.fotoUrl || incident.maskedImageUrl || '',
+        resolvedPhotoUrl: incident.foto_resolucao || '',
+        descricao: incident.descricao || '',
+        rua: incident.rua,
+        bairro: incident.bairro,
+        cidade: incident.cidade,
+        estado: incident.estado,
+        latitude: Number(incident.latitude),
+        longitude: Number(incident.longitude),
+        timestamp: incident.timestamp || incident.data
+      },
+      'declaracao'
+    );
+  }
 };
 
 const handleResolutionReviewed = (payload: {
@@ -1563,6 +1583,26 @@ const handleResolutionReviewed = (payload: {
 }) => {
   // Sincroniza a lista de denúncias caso já tenha sido carregada nesta sessão
   partnerTabRef.value?.applyResolutionReview(payload);
+  // Correção de cidadão confirmada → avisa quem pediu para acompanhar
+  const upd = payload.updated;
+  if (payload.decision === 'procedente' && upd?.ocorrenciaId && (upd.natureza || 'urbana') === 'urbana') {
+    void triggerResolutionAlerts(
+      {
+        ocorrenciaId: upd.ocorrenciaId,
+        photoUrl: upd.ocorrenciaFotoUrl || '',
+        resolvedPhotoUrl: upd.fotoUrl || '',
+        descricao: upd.ocorrenciaDescricao || '',
+        rua: upd.rua,
+        bairro: upd.bairro,
+        cidade: upd.cidade,
+        estado: upd.estado,
+        latitude: Number(upd.latitude),
+        longitude: Number(upd.longitude),
+        timestamp: upd.ocorrenciaData
+      },
+      'confirmacao'
+    );
+  }
 };
 
 const handleOwnProfileRefreshed = async (refreshed: MulteiPanelUserProfile) => {

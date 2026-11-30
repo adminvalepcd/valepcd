@@ -740,7 +740,7 @@ const props = defineProps<{ active: boolean }>();
 const emit = defineEmits<{
   /** Quantidade de ocorrências EM ABERTO no escopo da aba (null = ainda desconhecida). */
   (e: 'badge-count', count: number | null): void;
-  (e: 'resolution-submitted'): void;
+  (e: 'resolution-submitted', incident?: ReportedIncident): void;
 }>();
 
 const { userProfile, isAdminRole, announceSr, openPanelLightbox, openMulteiLocationModalFor } =
@@ -1498,7 +1498,7 @@ const handlePartnerResolved = async (updatedIncident: ReportedIncident) => {
   partnerResolveSuccess.value =
     'Correção publicada. A ocorrência agora aparece no mapa como corrigida, com as fotos de antes e depois.';
   announceSr(partnerResolveSuccess.value);
-  emit('resolution-submitted');
+  emit('resolution-submitted', updatedIncident);
   await focusDetailHeading();
 };
 

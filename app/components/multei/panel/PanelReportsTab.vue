@@ -771,6 +771,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { normalizeState } from '~/services/geoService';
+import { discardResolutionAlerts } from '~/services/multeiResolutionAlerts';
 import {
   BRAZIL_STATES,
   getCapitalByState,
@@ -1354,6 +1355,11 @@ const handleReviewDecision = async (decision: ReportReviewDecision): Promise<boo
     const msg = srMessages[decision] || 'Decisão salva.';
     decisionSuccess.value = msg;
     announceSr(msg);
+
+    // "Me avise quando resolver": ocorrência saiu do mapa → inscrições excluídas sem envio (LGPD)
+    if ((decision === 'procedente' || decision === 'duplicidade') && updated.natureza === 'urbana') {
+      void discardResolutionAlerts(updated.ocorrenciaId);
+    }
 
     // Sem avanço automático: o item decidido continua selecionado mostrando o resultado
     selectedItem.value = (idx !== -1 ? allReports.value[idx] : null) || updated;

@@ -1,0 +1,36 @@
+rules_version = '2';
+
+// Regras do Firebase Storage do Multei (cópia versionada; publicar pelo Console do Firebase).
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /ocorrencias/{fileName} {
+      allow read: if true;
+      allow create, update: if request.resource.size < 10 * 1024 * 1024
+                            && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null;
+    }
+
+    match /resolvidos/{fileName} {
+      allow read: if true;
+      allow create, update: if request.resource.size < 10 * 1024 * 1024
+                            && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null;
+    }
+
+    match /instagram_staging/{allPaths=**} {
+      allow read: if true;
+      allow write, delete: if request.auth != null;
+    }
+
+    // "Me avise quando resolver": cartão (antes e depois) usado no e-mail "Resolução de ocorrência".
+    // Gravado somente pelo painel logado; JPEG até 3 MB; nome aleatório gerado pelo app.
+    match /share_cards/{fileName} {
+      allow read: if true;
+      allow create: if request.auth != null
+                    && request.resource.contentType == 'image/jpeg'
+                    && request.resource.size < 3 * 1024 * 1024
+                    && fileName.matches('^[A-Za-z0-9_-]+[.]jpg$');
+      allow delete: if request.auth != null;
+    }
+  }
+}

@@ -5636,6 +5636,33 @@ export async function getCurrentMulteiAdminIdToken(): Promise<string> {
   return await user.getIdToken();
 }
 
+/**
+ * "Me avise quando resolver": envia ao Storage o cartão de compartilhamento (antes e depois) que vai
+ * no e-mail "Resolução de ocorrência". Nome aleatório e imprevisível; só JPEG até 3 MB.
+ * Retorna a URL de download ('' no modo mock ou em caso de falha; o e-mail sai sem a imagem).
+ */
+export async function uploadResolutionShareCard(file: Blob, ocorrenciaId: string): Promise<string> {
+  if (isFirebaseMockEnabled()) return '';
+  if (!file || file.type !== 'image/jpeg' || file.size <= 0 || file.size > 3 * 1024 * 1024) return '';
+  const safeId = String(ocorrenciaId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60) || 'ocorrencia';
+  const fileName = `${safeId}_${generateSecureHexToken(12)}.jpg`;
+  const { storage } = getFirebaseServices();
+  const meta = { contentType: 'image/jpeg', cacheControl: 'public, max-age=31536000, immutable' };
+  try {
+    const primaryRef = storageRef(storage, `share_cards/${fileName}`);
+    await uploadBytes(primaryRef, file, meta);
+    return await getDownloadURL(primaryRef);
+  } catch {
+    try {
+      const fallbackRef = storageRef(storage, `ocorrencias/share_card_${fileName}`);
+      await uploadBytes(fallbackRef, file, meta);
+      return await getDownloadURL(fallbackRef);
+    } catch {
+      return '';
+    }
+  }
+}
+
 export async function saveMulteiCitySocialProfile(input: {
   cidade: string;
   estado: string;

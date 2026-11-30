@@ -55,7 +55,14 @@ export default defineNuxtConfig({
           '/es/blog', '/es/blog/**',
           '/multei/painel',
           '/en/multei/painel',
-          '/es/multei/painel'
+          '/es/multei/painel',
+          '/multei/cancelar-aviso',
+          '/en/multei/cancelar-aviso',
+          '/es/multei/cancelar-aviso',
+          // Rascunho em revisão: remover estas 3 linhas ao publicar a página de credencial
+          '/multei/credencial',
+          '/en/multei/credencial',
+          '/es/multei/credencial'
         ]
       },
       blog: {
@@ -184,6 +191,12 @@ export default defineNuxtConfig({
     igAccessToken: process.env.NUXT_IG_ACCESS_TOKEN || process.env.IG_ACCESS_TOKEN || '',
     igGraphVersion: process.env.NUXT_IG_GRAPH_VERSION || 'v27.0',
     geminiServerApiKey: process.env.GEMINI_API_KEY || process.env.NUXT_PUBLIC_GEMINI_API_KEY || '',
+    // "Me avise quando resolver" (somente servidor; segredos apenas via variáveis de ambiente da Vercel)
+    multeiGoogleSaJson: process.env.MULTEI_GOOGLE_SA_JSON_B64 || '',
+    multeiMailSender: process.env.MULTEI_MAIL_SENDER || 'multei@valepcd.com.br',
+    multeiAvisosEncKey: process.env.MULTEI_AVISOS_ENC_KEY || '',
+    multeiAvisosHmacKey: process.env.MULTEI_AVISOS_HMAC_KEY || '',
+    turnstileSecretKey: process.env.TURNSTILE_SECRET_KEY || '',
     public: {
       googleMapsApiKey: process.env.NUXT_PUBLIC_GOOGLE_MAPS_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY || 'AIzaSyBE9MtDA7cziFHANDknpjvgP5jkAvXyguU',
       geminiApiKey: process.env.NUXT_PUBLIC_GEMINI_API_KEY || process.env.GEMINI_API_KEY || '',
@@ -197,6 +210,7 @@ export default defineNuxtConfig({
       adsenseClient: process.env.NUXT_PUBLIC_ADSENSE_CLIENT || 'ca-pub-6260779513509504',
       adsenseSuccessSlot: process.env.NUXT_PUBLIC_ADSENSE_SUCCESS_SLOT || '5711602967',
       gamRewardedReportUnit: process.env.NUXT_PUBLIC_GAM_REWARDED_REPORT_UNIT || '/23391888447/multei_report_rewarded',
+      turnstileSiteKey: process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY || '',
       useFirebaseMock: process.env.NUXT_PUBLIC_USE_FIREBASE_MOCK || ''
     }
   }

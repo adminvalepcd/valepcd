@@ -681,6 +681,14 @@
           {{ successDescription }}
         </p>
 
+        <!-- "Me avise quando resolver": só depois que a ocorrência de Mobilidade urbana foi criada -->
+        <MulteiResolutionAlertSignup
+          v-if="!savedForCredentialReview && lastCreatedIncident?.id && lastCreatedIncident?.natureza === 'urbana'"
+          :key="lastCreatedIncident.id"
+          :ocorrencia-id="lastCreatedIncident.id"
+          class="success-alert-signup"
+        />
+
         <!-- Banner pequeno (320x50) com espaço FIXO reservado desde o primeiro quadro, acima dos botões:
              o carregamento do anúncio nunca desloca os botões; se não for preenchido, o espaço permanece neutro. -->
         <div
@@ -4496,6 +4504,11 @@ const handleShareCreatedIncident = async () => {
   color: var(--text, #334155);
   max-width: 420px;
   line-height: 1.6;
+}
+
+.success-alert-signup {
+  width: 100%;
+  max-width: 420px;
 }
 
 .loc-city-pill {

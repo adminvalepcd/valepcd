@@ -364,6 +364,11 @@
           </div>
         </div>
 
+        <!-- "Me avise quando resolver" (somente Mobilidade urbana ainda não resolvida) -->
+        <div v-if="canOfferResolutionAlert" class="resolution-alert-slot">
+          <MulteiResolutionAlertSignup :key="activeIncident.id" :ocorrencia-id="activeIncident.id" />
+        </div>
+
         <div class="modal-footer" :class="{ 'is-resolved-footer': isIncidentResolved }">
           <div class="modal-footer-actions">
             <button
@@ -841,6 +846,13 @@ const isUnderReportReview = computed(() => {
   const inc = activeIncident.value;
   if (!inc) return false;
   return isIncidentUnderReportReview(inc) || (Boolean(inc.id) && locallyFlaggedIds.value.includes(inc.id));
+});
+
+// "Me avise quando resolver": Mobilidade urbana, visível no mapa e ainda não resolvida
+const canOfferResolutionAlert = computed(() => {
+  const inc = activeIncident.value;
+  if (!inc?.id || inc.natureza !== 'urbana' || isIncidentResolved.value) return false;
+  return !(inc.ativo === false || String(inc.ativo).toLowerCase() === 'false');
 });
 
 const openExpandedPhoto = (src) => {
@@ -2137,6 +2149,10 @@ watch(isUnderReportReview, (flagged) => {
   align-items: center;
   gap: 0.75rem;
   flex-wrap: wrap;
+}
+
+.resolution-alert-slot {
+  margin-bottom: 0.85rem;
 }
 
 .modal-footer-actions {

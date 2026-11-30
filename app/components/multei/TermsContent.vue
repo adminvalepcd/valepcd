@@ -74,6 +74,14 @@
             O Multei é fornecido exatamente no estado em que se encontra. Por ser um projeto de impacto social mantido por doações e parcerias, não garantimos que os servidores estarão disponíveis sem interrupções, não garantimos o tempo em que o site ficará no ar ou o armazenamento vitalício do mapa. O sistema pode ser retirado do ar temporária ou definitivamente a qualquer momento, sem necessidade de aviso prévio e sem que isso gere qualquer direito a indenização.
           </p>
         </article>
+
+        <article class="terms-clause-card">
+          <h3 v-if="headingTag === 'h1'" class="terms-clause-title">6. Aviso de Resolução por E-mail</h3>
+          <h4 v-else class="terms-clause-title">6. Aviso de Resolução por E-mail</h4>
+          <p>
+            O aviso “Me avise quando resolver” é apenas informativo. A resolução é declarada pelo órgão responsável ou pela moderação do Multei, e o Multei não garante o resultado da correção no local. Cadastre somente o seu próprio e-mail. O recurso pode ser alterado ou encerrado a qualquer momento.
+          </p>
+        </article>
       </div>
     </section>
 
@@ -108,7 +116,7 @@
           <h4 v-else class="terms-clause-title">2. Dados de Quem Registra a Ocorrência e Rastreabilidade</h4>
           <p>O envio de dados no Multei é 100% isolado e anônimo.</p>
           <ul class="terms-subitems">
-            <li>Nós não exigimos criação de conta, não pedimos seu nome, e-mail ou telefone.</li>
+            <li>Nós não exigimos criação de conta e não pedimos seu nome, e-mail ou telefone para registrar uma ocorrência. O e-mail só é pedido se você escolher o aviso opcional “Me avise quando resolver” (item 6).</li>
             <li>
               O sistema captura apenas dados de conexão temporários (necessários para o envio técnico da foto) e, somente quando você opta por ativar a localização (por exemplo, ao tocar em "Ativar GPS" ou "Registrar") e após a sua autorização, as coordenadas de geolocalização (GPS) do momento do registro da ocorrência. A localização não é solicitada automaticamente ao abrir a página.
             </li>
@@ -157,6 +165,34 @@
             </li>
             <li>
               <strong>Seu Controle:</strong> Você pode desativar o uso de cookies de publicidade personalizada acessando as "Configurações de Anúncios" da sua conta Google, ou configurar o seu próprio navegador para bloquear todos os cookies.
+            </li>
+          </ul>
+        </article>
+
+        <article id="aviso-resolucao-email" class="terms-clause-card">
+          <h3 v-if="headingTag === 'h1'" class="terms-clause-title">6. Aviso de Resolução por E-mail (opcional)</h3>
+          <h4 v-else class="terms-clause-title">6. Aviso de Resolução por E-mail (opcional)</h4>
+          <p>
+            Nas ocorrências de mobilidade urbana, você pode pedir para receber um único e-mail quando a ocorrência for marcada como resolvida (“Me avise quando resolver”).
+          </p>
+          <ul class="terms-subitems">
+            <li>
+              <strong>Dado coletado e finalidade:</strong> somente o seu e-mail, usado exclusivamente para enviar o código de confirmação e o aviso de resolução daquela ocorrência. Nunca para propaganda ou outros fins.
+            </li>
+            <li>
+              <strong>Base legal:</strong> o seu consentimento (Lei nº 13.709/2018 – LGPD, art. 7º, I), dado ao marcar a caixa de aceite e confirmado com o código de 6 dígitos enviado ao seu e-mail.
+            </li>
+            <li>
+              <strong>Prazo de guarda:</strong> o e-mail fica guardado de forma cifrada e separado dos dados públicos da ocorrência, e é excluído logo após o envio do aviso, quando você cancela ou, no máximo, em 12 meses. Pedidos não confirmados com o código são excluídos em 24 horas.
+            </li>
+            <li>
+              <strong>Cancelamento:</strong> a qualquer momento, pelo link “Cancelar aviso” do e-mail com o código, ou pelo contato multei@valepcd.com.br.
+            </li>
+            <li>
+              <strong>Serviços utilizados:</strong> o envio é feito pelo Google (Google Workspace), a partir de multei@valepcd.com.br, e a verificação anti-robô do formulário é feita pela Cloudflare (Turnstile). Esses serviços podem processar dados em servidores fora do Brasil. As cópias técnicas dos e-mails enviados são apagadas automaticamente em até 30 dias.
+            </li>
+            <li>
+              <strong>Sem conta:</strong> cada pedido vale somente para uma ocorrência. Cadastre apenas o seu próprio e-mail.
             </li>
           </ul>
         </article>

@@ -146,7 +146,7 @@ async function getGooglePublicJwks(forceRefresh = false): Promise<Map<string, Js
   return map;
 }
 
-async function verifyFirebaseIdTokenJwt(
+export async function verifyFirebaseIdTokenJwt(
   idToken: string,
   expectedProjectId: string
 ): Promise<{ uid: string; email: string }> {
