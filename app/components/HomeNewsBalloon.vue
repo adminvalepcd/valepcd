@@ -17,7 +17,6 @@
           <a
             :href="`#${targetId}`"
             class="news-balloon-link"
-            :aria-label="t('home.newsBalloonLinkLabel')"
             @click.prevent="goToTarget"
           >
             {{ t('home.newsBalloonLink') }} <span aria-hidden="true">→</span>
