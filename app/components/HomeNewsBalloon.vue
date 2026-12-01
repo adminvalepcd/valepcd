@@ -37,8 +37,10 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 const props = defineProps({
   /** id do elemento de destino (card do Multei na home). */
   targetId: { type: String, required: true },
-  /** Troque a chave a cada nova novidade para o balão voltar a aparecer para todos. */
-  storageKey: { type: String, default: 'vale_novidade_multei_2026_12' }
+  /** Troque a chave a cada nova novidade. Guarda a data (AAAA-MM-DD) em que o balão apareceu. */
+  storageKey: { type: String, default: 'vale_novidade_multei_2026_12' },
+  /** Último dia (inclusive, horário local) em que o balão pode aparecer. */
+  until: { type: String, default: '2026-12-31' }
 })
 
 const { t } = useI18n()
@@ -47,15 +49,22 @@ const srMessage = ref('')
 const titleId = 'news-balloon-title'
 let showTimer = null
 
-const persistDismiss = () => {
+// Data local no formato AAAA-MM-DD (comparável como texto)
+const todayKey = () => {
+  const d = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+// Aparece no máximo 1x por dia: a data é gravada assim que o balão é exibido
+const markShownToday = () => {
   try {
-    localStorage.setItem(props.storageKey, 'dismissed')
+    localStorage.setItem(props.storageKey, todayKey())
   } catch {}
 }
 
 const dismiss = () => {
   visible.value = false
-  persistDismiss()
 }
 
 const goToTarget = () => {
@@ -68,11 +77,13 @@ const goToTarget = () => {
 }
 
 onMounted(() => {
-  let dismissed = false
+  const today = todayKey()
+  if (today > props.until) return
+  let lastShown = ''
   try {
-    dismissed = localStorage.getItem(props.storageKey) === 'dismissed'
+    lastShown = localStorage.getItem(props.storageKey) || ''
   } catch {}
-  if (dismissed) return
+  if (lastShown === today) return
   // O aviso de cookies aparece ~1s após a carga: o balão só entra depois que ele for respondido
   const tryShow = () => {
     if (document.getElementById('cookie-consent-banner')) {
@@ -80,6 +91,7 @@ onMounted(() => {
       return
     }
     visible.value = true
+    markShownToday()
     srMessage.value = `${t('home.newsBalloonTitle')}. ${t('home.newsBalloonText')}`
   }
   showTimer = setTimeout(tryShow, 1500)
