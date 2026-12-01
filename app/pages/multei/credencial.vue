@@ -967,6 +967,47 @@ const copiarLink = async () => {
   min-height: 36px;
   display: flex;
   align-items: center;
+  gap: 0.5rem;
+  list-style: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+.docs-details summary::-webkit-details-marker,
+.legal-details summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Seta: ▸ fechado (aponta para a direita) / ▾ aberto (aponta para baixo) */
+.docs-details summary::before,
+.legal-details summary::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 0.5em;
+  height: 0.5em;
+  border-right: 2.5px solid currentColor;
+  border-bottom: 2.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.2s ease;
+  margin-right: 0.15rem;
+}
+
+.docs-details[open] summary::before,
+.legal-details[open] summary::before {
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-details summary::before,
+  .legal-details summary::before {
+    transition: none;
+  }
+}
+
+.docs-details summary:hover,
+.legal-details summary:hover {
+  text-decoration-thickness: 2px;
 }
 
 .docs-details[open] summary {
