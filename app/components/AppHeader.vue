@@ -22,8 +22,51 @@
           <li>
             <NuxtLink :to="localePath('/psicoterapia')" class="nav-link" active-class="active">{{ $t('nav.psychotherapy') }}</NuxtLink>
           </li>
-          <li>
-            <NuxtLink :to="localePath('/multei')" class="nav-link" active-class="active">{{ $t('nav.multei') }}</NuxtLink>
+          <li class="nav-item-dropdown" @mouseenter="multeiDropdownOpen = true" @mouseleave="multeiDropdownOpen = false"
+            @focusout="handleMulteiFocusOut" @keydown.esc="closeMulteiDropdown(true)">
+            <button
+              ref="multeiTriggerRef"
+              type="button"
+              class="nav-link dropdown-trigger"
+              :class="{ 'active': isMulteiActive }"
+              :aria-expanded="multeiDropdownOpen ? 'true' : 'false'"
+              aria-controls="multei-submenu"
+              @click="multeiDropdownOpen = !multeiDropdownOpen"
+            >
+              {{ $t('nav.multei') }} <span class="chevron-icon" aria-hidden="true">▼</span>
+            </button>
+            <ul v-show="multeiDropdownOpen" id="multei-submenu" class="dropdown-menu glass">
+              <li>
+                <NuxtLink :to="localePath('/multei')" class="dropdown-link" exact-active-class="active" @click="closeMulteiDropdown()">
+                  {{ $t('nav.multeiMap') }}
+                </NuxtLink>
+              </li>
+              <li>
+                <NuxtLink :to="localePath('/multei/sobre')" class="dropdown-link" exact-active-class="active" @click="closeMulteiDropdown()">
+                  {{ $t('nav.multeiAbout') }}
+                </NuxtLink>
+              </li>
+              <li>
+                <NuxtLink :to="localePath('/multei/orientacoes')" class="dropdown-link" exact-active-class="active" @click="closeMulteiDropdown()">
+                  {{ $t('nav.multeiGuide') }}
+                </NuxtLink>
+              </li>
+              <li>
+                <NuxtLink :to="localePath('/multei/credencial')" class="dropdown-link" exact-active-class="active" @click="closeMulteiDropdown()">
+                  {{ $t('nav.multeiCredential') }}
+                </NuxtLink>
+              </li>
+              <li>
+                <NuxtLink :to="{ path: localePath('/multei'), query: { ajuda: 'o-que-registrar' } }" class="dropdown-link" exact-active-class="active" @click="closeMulteiDropdown()">
+                  {{ $t('nav.multeiWhatToReport') }}
+                </NuxtLink>
+              </li>
+              <li>
+                <NuxtLink :to="localePath('/multei/termos')" class="dropdown-link" exact-active-class="active" @click="closeMulteiDropdown()">
+                  {{ $t('nav.multeiTerms') }}
+                </NuxtLink>
+              </li>
+            </ul>
           </li>
           <li>
             <NuxtLink :to="localePath('/blog')" class="nav-link" active-class="active">{{ $t('nav.blog') }}</NuxtLink>
@@ -142,7 +185,54 @@
             <NuxtLink :to="localePath('/psicoterapia')" @click="mobileMenuOpen = false" class="mobile-nav-link">{{ $t('nav.psychotherapy') }}</NuxtLink>
           </li>
           <li>
-            <NuxtLink :to="localePath('/multei')" @click="mobileMenuOpen = false" class="mobile-nav-link">{{ $t('nav.multei') }}</NuxtLink>
+            <div class="mobile-nav-group">
+              <button
+                type="button"
+                class="mobile-nav-group-header"
+                :aria-expanded="mobileMulteiOpen ? 'true' : 'false'"
+                aria-controls="mobile-multei-submenu"
+                @click="mobileMulteiOpen = !mobileMulteiOpen"
+              >
+                <span class="mobile-nav-link" :class="{ 'active': isMulteiActive }">
+                  {{ $t('nav.multei') }}
+                </span>
+                <span class="chevron-icon" :class="{ 'rotated': mobileMulteiOpen }" aria-hidden="true">▼</span>
+              </button>
+              <transition name="expand">
+                <ul v-show="mobileMulteiOpen" id="mobile-multei-submenu" class="mobile-sub-list">
+                  <li>
+                    <NuxtLink :to="localePath('/multei')" @click="mobileMenuOpen = false" class="mobile-sub-link">
+                      {{ $t('nav.multeiMap') }}
+                    </NuxtLink>
+                  </li>
+                  <li>
+                    <NuxtLink :to="localePath('/multei/sobre')" @click="mobileMenuOpen = false" class="mobile-sub-link">
+                      {{ $t('nav.multeiAbout') }}
+                    </NuxtLink>
+                  </li>
+                  <li>
+                    <NuxtLink :to="localePath('/multei/orientacoes')" @click="mobileMenuOpen = false" class="mobile-sub-link">
+                      {{ $t('nav.multeiGuide') }}
+                    </NuxtLink>
+                  </li>
+                  <li>
+                    <NuxtLink :to="localePath('/multei/credencial')" @click="mobileMenuOpen = false" class="mobile-sub-link">
+                      {{ $t('nav.multeiCredential') }}
+                    </NuxtLink>
+                  </li>
+                  <li>
+                    <NuxtLink :to="{ path: localePath('/multei'), query: { ajuda: 'o-que-registrar' } }" @click="mobileMenuOpen = false" class="mobile-sub-link">
+                      {{ $t('nav.multeiWhatToReport') }}
+                    </NuxtLink>
+                  </li>
+                  <li>
+                    <NuxtLink :to="localePath('/multei/termos')" @click="mobileMenuOpen = false" class="mobile-sub-link">
+                      {{ $t('nav.multeiTerms') }}
+                    </NuxtLink>
+                  </li>
+                </ul>
+              </transition>
+            </div>
           </li>
           <li>
             <NuxtLink :to="localePath('/blog')" @click="mobileMenuOpen = false" class="mobile-nav-link">{{ $t('nav.blog') }}</NuxtLink>
@@ -208,6 +298,26 @@ const fontSizeLevel = ref(0) // Limits adjustment to up to 3 clicks (-3 to 3)
 
   const dropdownTriggerRef = ref(null)
 
+  // Submenu "Multei" (mesmos links do botão "Dúvidas?" do mapa)
+  const multeiDropdownOpen = ref(false)
+  const mobileMulteiOpen = ref(false)
+  const multeiTriggerRef = ref(null)
+  const isMulteiActive = computed(() => /^\/(?:(?:en|es)\/)?multei(?:\/|$)/.test(route.path))
+
+  const handleMulteiFocusOut = (event) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      multeiDropdownOpen.value = false
+    }
+  }
+
+  const closeMulteiDropdown = (returnFocus = false) => {
+    if (!multeiDropdownOpen.value) return
+    multeiDropdownOpen.value = false
+    if (returnFocus) {
+      nextTick(() => multeiTriggerRef.value?.focus?.())
+    }
+  }
+
   const handleFocusOut = (event) => {
     if (!event.currentTarget.contains(event.relatedTarget)) {
       dropdownOpen.value = false
@@ -225,6 +335,7 @@ const fontSizeLevel = ref(0) // Limits adjustment to up to 3 clicks (-3 to 3)
   // Fecha os menus ao trocar de página
   watch(() => route.fullPath, () => {
     dropdownOpen.value = false
+    multeiDropdownOpen.value = false
     mobileMenuOpen.value = false
   })
 

@@ -2198,6 +2198,11 @@ onMounted(async () => {
     });
   }
 
+  // Link do menu do site (Multei ▸ "O que posso registrar?") abre o modal correspondente
+  if (route.query?.ajuda === 'o-que-registrar') {
+    isWhatToReportModalOpen.value = true;
+  }
+
   const rawShareToken = typeof route.query?.p === 'string' ? route.query.p : '';
   const decodedShare = rawShareToken ? decodeIncidentShareToken(rawShareToken) : null;
 
