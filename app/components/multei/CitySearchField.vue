@@ -67,7 +67,7 @@
           :class="{ 'is-selected': modelValue === '' }"
           @mousedown.prevent="selectCity('')"
         >
-          <span>🏙️ Todas as cidades de {{ uf }}</span>
+          <span><span aria-hidden="true">🏙️</span> Todas as cidades de {{ uf }}</span>
         </li>
 
         <li
@@ -79,7 +79,7 @@
           @mousedown.prevent="selectCity(capitalCity)"
         >
           <span>{{ capitalCity }}</span>
-          <span class="capital-tag">⭐ Capital</span>
+          <span class="capital-tag"><span aria-hidden="true">⭐</span> Capital</span>
         </li>
 
         <li
@@ -96,7 +96,7 @@
           @mouseenter="highlightedIndex = idx"
         >
           <span>{{ city }}</span>
-          <span v-if="city === capitalCity" class="capital-tag">⭐ Capital</span>
+          <span v-if="city === capitalCity" class="capital-tag"><span aria-hidden="true">⭐</span> Capital</span>
         </li>
 
         <li v-if="displayedCities.length === 0" class="city-dropdown-empty">
