@@ -111,7 +111,7 @@
               <strong>Censura Imediata:</strong> Assim que você escolhe a foto, ela é analisada pela Inteligência Artificial do Google (Gemini), que confere se a imagem é adequada e localiza rostos humanos e placas de veículos. Em seguida, uma tarja (censura) é aplicada sobre eles diretamente na imagem.
             </li>
             <li>
-              <strong>O que é salvo:</strong> A versão original é usada somente durante essa análise e nunca é armazenada pelo Multei. Apenas a imagem já censurada é gravada no nosso banco de dados e exibida no mapa.
+              <strong>O que é salvo:</strong> A versão original é usada somente durante essa análise e nunca é armazenada pelo Multei. Apenas a imagem já censurada é gravada no nosso banco de dados e exibida no mapa. A análise usa o plano pago da API do Google, no qual o Google não usa as imagens enviadas para treinar seus modelos.
             </li>
           </ul>
         </article>

@@ -232,7 +232,7 @@
             </p>
             <ul class="legal-list">
               <li><strong>Censura imediata de rostos e placas:</strong> A IA do Google (Gemini) analisa a foto e localiza rostos e placas,
-                que recebem tarja automática. A foto original é usada só nessa análise e nunca é armazenada; apenas a versão censurada é salva.</li>
+                que recebem tarja automática. A foto original é usada só nessa análise (plano pago, sem uso para treinar a IA do Google) e nunca é armazenada; apenas a versão censurada é salva.</li>
               <li><strong>Envio 100% isolado e anônimo:</strong> Não pedimos conta, nome, e-mail ou telefone (o e-mail só é pedido se você
                 quiser o aviso opcional “Me avise quando resolver”). Capturamos apenas dados técnicos temporários de conexão e, somente se você optar por ativá-lo e autorizar, o GPS da ocorrência — sendo
                 impossível identificar quem a registrou.</li>

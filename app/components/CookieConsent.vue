@@ -108,11 +108,11 @@ onMounted(() => {
   window.addEventListener(OPEN_COOKIE_PREFERENCES_EVENT, openPreferences)
 
   setTimeout(() => {
-    let choice = getMulteiConsent()
-    // Migra o aceite antigo ("Aceitar e fechar") para o cookie único
-    if (!choice && document.cookie.split(';').some((c) => c.trim() === LEGACY_COOKIE)) {
-      setMulteiConsent('all')
-      choice = 'all'
+    const choice = getMulteiConsent()
+    // O aceite antigo ("Aceitar e fechar", que também contava rolar a página) não vale como
+    // consentimento pela LGPD: o cookie é apagado e a pessoa escolhe de novo.
+    if (document.cookie.split(';').some((c) => c.trim() === LEGACY_COOKIE)) {
+      document.cookie = 'cookie-consent-granted=; Max-Age=0; path=/; SameSite=Lax'
     }
 
     window.dataLayer = window.dataLayer || []

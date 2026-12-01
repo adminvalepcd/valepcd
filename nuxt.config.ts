@@ -146,8 +146,7 @@ export default defineNuxtConfig({
             try {
               var consentMatch = document.cookie && document.cookie.match(/(?:^|;\\s*)multei_consent=(all|essentials)(?:;|$)/);
               if (consentMatch) siteConsent = consentMatch[1];
-              // Aceite antigo ("Aceitar e fechar"), migrado pelo CookieConsent.vue
-              if (!siteConsent && document.cookie && /(?:^|;\\s*)cookie-consent-granted=true(?:;|$)/.test(document.cookie)) siteConsent = 'all';
+              // O aceite antigo (cookie-consent-granted) não vale mais: a pessoa escolhe de novo.
             } catch (e) {}
             var grantInitial = siteConsent === 'all';
 
