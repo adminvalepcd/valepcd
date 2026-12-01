@@ -8,6 +8,7 @@
     "institutional": "Institucional",
     "documents": "Atas e notas públicas",
     "psychotherapy": "Psicoterapia",
+    "multei": "Multei",
     "cms": "Painel CMS",
     "toggleContrast": "Tema escuro",
     "fontSizeUp": "Aumentar Fonte",
@@ -33,6 +34,7 @@
     "badge": "Acessibilidade AAA",
     "wcag": "Desenvolvido seguindo as diretrizes WCAG 2.2.",
     "privacy": "Política de Privacidade & Cookies",
+    "multeiTerms": "Termos e Privacidade do Multei",
     "copyright": "© {year} Vale PCD. Todos os direitos reservados.",
     "accessibilityStatement": "Declaração de acessibilidade",
     "opensInNewWindow": " (abre em nova janela)"

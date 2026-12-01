@@ -8,6 +8,7 @@
     "institutional": "Institutional",
     "documents": "Minutes and Public Notes",
     "psychotherapy": "Psychotherapy",
+    "multei": "Multei",
     "cms": "CMS Panel",
     "toggleContrast": "Dark theme",
     "fontSizeUp": "Increase Font Size",
@@ -33,6 +34,7 @@
     "badge": "AAA Accessibility",
     "wcag": "Built following the WCAG 2.2 guidelines.",
     "privacy": "Privacy & Cookies Policy",
+    "multeiTerms": "Multei Terms and Privacy",
     "copyright": "© {year} Vale PCD. All rights reserved.",
     "accessibilityStatement": "Accessibility statement",
     "opensInNewWindow": " (opens in a new window)"

@@ -22,6 +22,7 @@
           <li><NuxtLink :to="localePath('/')" class="footer-link">{{ $t('nav.home') }}</NuxtLink></li>
           <li><NuxtLink :to="localePath('/servicos')" class="footer-link">{{ $t('nav.services') }}</NuxtLink></li>
           <li><NuxtLink :to="localePath('/psicoterapia')" class="footer-link">{{ $t('nav.psychotherapy') }}</NuxtLink></li>
+          <li><NuxtLink :to="localePath('/multei')" class="footer-link">{{ $t('nav.multei') }}</NuxtLink></li>
           <li><NuxtLink :to="localePath('/blog')" class="footer-link">{{ $t('nav.blog') }}</NuxtLink></li>
           <li class="footer-link-group">
             <span class="footer-group-title">{{ $t('nav.institutional') }}</span>
@@ -55,6 +56,9 @@
           </li>
           <li>
             <NuxtLink :to="localePath('/privacidade')" class="footer-link">{{ $t('footer.privacy') }}</NuxtLink>
+          </li>
+          <li>
+            <NuxtLink :to="localePath('/multei/termos')" class="footer-link">{{ $t('footer.multeiTerms') }}</NuxtLink>
           </li>
           <li>
             <button type="button" class="footer-link footer-link-button" @click="openCookiePreferences">

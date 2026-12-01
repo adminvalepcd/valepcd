@@ -23,6 +23,9 @@
             <NuxtLink :to="localePath('/psicoterapia')" class="nav-link" active-class="active">{{ $t('nav.psychotherapy') }}</NuxtLink>
           </li>
           <li>
+            <NuxtLink :to="localePath('/multei')" class="nav-link" active-class="active">{{ $t('nav.multei') }}</NuxtLink>
+          </li>
+          <li>
             <NuxtLink :to="localePath('/blog')" class="nav-link" active-class="active">{{ $t('nav.blog') }}</NuxtLink>
           </li>
           <li class="nav-item-dropdown" @mouseenter="dropdownOpen = true" @mouseleave="dropdownOpen = false"
@@ -137,6 +140,9 @@
           </li>
           <li>
             <NuxtLink :to="localePath('/psicoterapia')" @click="mobileMenuOpen = false" class="mobile-nav-link">{{ $t('nav.psychotherapy') }}</NuxtLink>
+          </li>
+          <li>
+            <NuxtLink :to="localePath('/multei')" @click="mobileMenuOpen = false" class="mobile-nav-link">{{ $t('nav.multei') }}</NuxtLink>
           </li>
           <li>
             <NuxtLink :to="localePath('/blog')" @click="mobileMenuOpen = false" class="mobile-nav-link">{{ $t('nav.blog') }}</NuxtLink>
