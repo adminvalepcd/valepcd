@@ -14,7 +14,12 @@
         <div class="news-balloon-body">
           <p :id="titleId" class="news-balloon-title">{{ t('home.newsBalloonTitle') }}</p>
           <p class="news-balloon-text">{{ t('home.newsBalloonText') }}</p>
-          <a :href="`#${targetId}`" class="news-balloon-link" @click.prevent="goToTarget">
+          <a
+            :href="`#${targetId}`"
+            class="news-balloon-link"
+            :aria-label="t('home.newsBalloonLinkLabel')"
+            @click.prevent="goToTarget"
+          >
             {{ t('home.newsBalloonLink') }} <span aria-hidden="true">→</span>
           </a>
         </div>
