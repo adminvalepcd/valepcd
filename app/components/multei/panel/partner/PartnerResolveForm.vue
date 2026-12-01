@@ -170,7 +170,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick } from 'vue';
 import type { ReportedIncident } from '~/types';
-import { initializeGeminiClient, analyzeIncidentImage } from '~/services/geminiService';
+import { initializeGeminiClient, analyzeIncidentImage } from '~/services/geminiRemote';
 import {
   prepareImageForGemini,
   blurSensitiveContentAndCompress,
@@ -196,7 +196,8 @@ const UNDER_REVIEW_MESSAGE =
 const { userProfile, announceSr, openPanelLightbox } = useMulteiPanelShared();
 
 const config = useRuntimeConfig();
-const geminiClient = initializeGeminiClient(config.public?.geminiApiKey as string);
+// Análise por IA feita no servidor (/api/multei/ia): a chave do Gemini não fica no navegador
+const geminiClient = initializeGeminiClient();
 
 const step = ref<'edit' | 'confirm'>('edit');
 const showCamera = ref(false);

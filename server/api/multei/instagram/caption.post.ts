@@ -124,7 +124,7 @@ export default defineEventHandler(async (event) => {
 
   const runtimeConfig = useRuntimeConfig(event);
   const apiKey = String(
-    runtimeConfig.geminiServerApiKey || runtimeConfig.public?.geminiApiKey || ''
+    runtimeConfig.geminiServerApiKey || ''
   ).trim();
 
   if (mode === 'general_report') {
