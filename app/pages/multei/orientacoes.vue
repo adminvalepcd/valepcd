@@ -215,7 +215,7 @@
           um anúncio curto pode aparecer entre um registro e outro, nunca no meio de um registro comum.
         </li>
         <li>
-          <strong>Tem direito à vaga e ainda não tem a credencial?</strong>
+          <strong>Tem direito à vaga e ainda não tem a credencial?</strong>{{ ' ' }}
           <NuxtLink to="/multei/credencial" class="inline-link">Veja como pedir a credencial de estacionamento no seu estado</NuxtLink>.
         </li>
       </ul>
