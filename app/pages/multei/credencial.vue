@@ -4,7 +4,6 @@
     <nav class="breadcrumb" aria-label="Você está em">
       <ol>
         <li><NuxtLink to="/multei">Multei</NuxtLink></li>
-        <li><span>Dúvidas</span></li>
         <li><span aria-current="page">Credencial</span></li>
       </ol>
     </nav>
