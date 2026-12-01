@@ -760,7 +760,7 @@ import {
           analyzeSecondTrafficPhoto,
           normalizeVehiclePlate,
   compareVehicleDuplicityWithGemini
-} from '../../services/geminiService';
+} from '../../services/geminiRemote';
 import {
   extractPhotoMetadata,
   blurSensitiveContentAndCompress,
@@ -1657,8 +1657,8 @@ const extractCityAndStateFromText = (text) => {
 };
 
 const config = useRuntimeConfig();
-const geminiApiKey = config.public.geminiApiKey;
-const geminiClient = initializeGeminiClient(geminiApiKey);
+// Análise por IA feita no servidor (/api/multei/ia): a chave do Gemini não fica no navegador
+const geminiClient = initializeGeminiClient();
 const successAdSlot = computed(() =>
   String(config.public.adsenseSuccessSlot || '5711602967').trim()
 );

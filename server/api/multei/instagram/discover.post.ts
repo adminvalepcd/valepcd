@@ -189,7 +189,7 @@ export default defineEventHandler(async (event) => {
   // Modo 2: Descoberta automática verificando existência real de cada candidato no Instagram
   const deterministicCandidates = buildDeterministicMunicipalCandidates(cidade, estado);
   const aiSuggestions = await suggestHandlesWithGemini(
-    String(runtimeConfig.geminiServerApiKey || runtimeConfig.public?.geminiApiKey || ''),
+    String(runtimeConfig.geminiServerApiKey || ''),
     cidade,
     estado
   );

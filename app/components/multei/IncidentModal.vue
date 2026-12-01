@@ -690,7 +690,7 @@ import {
   REPORT_REASON_PRESETS,
   REPORT_DETAILS_MAX_LENGTH
 } from '../../services/firebaseService';
-import { initializeGeminiClient, analyzeIncidentImage } from '../../services/geminiService';
+import { initializeGeminiClient, analyzeIncidentImage } from '../../services/geminiRemote';
 import {
   prepareImageForGemini,
   blurSensitiveContentAndCompress,
@@ -719,7 +719,8 @@ const modalCardRef = ref(null);
 const resolveGalleryInputRef = ref(null);
 const photoImgRef = ref(null);
 const config = useRuntimeConfig();
-const geminiClient = initializeGeminiClient(config.public?.geminiApiKey);
+// Análise por IA feita no servidor (/api/multei/ia): a chave do Gemini não fica no navegador
+const geminiClient = initializeGeminiClient();
 
 const currentPageIndex = ref(Number(props.incident?.initialPageIndex) || 0);
 

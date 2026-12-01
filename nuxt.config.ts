@@ -188,6 +188,7 @@ export default defineNuxtConfig({
     igUserId: process.env.NUXT_IG_USER_ID || process.env.IG_USER_ID || '',
     igAccessToken: process.env.NUXT_IG_ACCESS_TOKEN || process.env.IG_ACCESS_TOKEN || '',
     igGraphVersion: process.env.NUXT_IG_GRAPH_VERSION || 'v27.0',
+    // Chave paga do Gemini: somente no servidor (/api/multei/ia e Instagram). Nunca em `public`.
     geminiServerApiKey: process.env.GEMINI_API_KEY || process.env.NUXT_PUBLIC_GEMINI_API_KEY || '',
     // "Me avise quando resolver" (somente servidor; segredos apenas via variáveis de ambiente da Vercel)
     multeiGoogleSaJson: process.env.MULTEI_GOOGLE_SA_JSON_B64 || '',
@@ -197,7 +198,6 @@ export default defineNuxtConfig({
     turnstileSecretKey: process.env.TURNSTILE_SECRET_KEY || '',
     public: {
       googleMapsApiKey: process.env.NUXT_PUBLIC_GOOGLE_MAPS_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY || 'AIzaSyBE9MtDA7cziFHANDknpjvgP5jkAvXyguU',
-      geminiApiKey: process.env.NUXT_PUBLIC_GEMINI_API_KEY || process.env.GEMINI_API_KEY || '',
       appsScriptUrl: process.env.NUXT_PUBLIC_APPS_SCRIPT_URL || '',
       firebaseApiKey: process.env.NUXT_PUBLIC_FIREBASE_API_KEY || process.env.FIREBASE_API_KEY || '',
       firebaseAuthDomain: process.env.NUXT_PUBLIC_FIREBASE_AUTH_DOMAIN || process.env.FIREBASE_AUTH_DOMAIN || '',
