@@ -301,6 +301,11 @@ useHead({
   ]
 });
 
+useMulteiSeo({
+  shareTitle: 'Multei em números: vagas PcD e acessibilidade em tempo real',
+  shareDescription: 'Veja quantas ocorrências já foram registradas e resolvidas no Multei, o mapa colaborativo por cidades mais acessíveis.'
+});
+
 const isLoadingStats = ref(true);
   const liveSrAnnouncement = ref('');
 

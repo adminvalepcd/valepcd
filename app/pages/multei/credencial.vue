@@ -242,6 +242,11 @@ useHead({
   ]
 });
 
+useMulteiSeo({
+  shareTitle: 'Como tirar a credencial de estacionamento PcD no seu estado',
+  shareDescription: 'Quem tem direito, documentos e onde pedir a credencial de vaga para pessoa com deficiência em cada estado do Brasil.'
+});
+
 const dataAtualizacao = 'novembro de 2026';
 
 /*

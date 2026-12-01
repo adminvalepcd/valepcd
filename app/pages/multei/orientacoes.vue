@@ -186,6 +186,11 @@ useHead({
     { rel: 'shortcut icon', href: '/favicon-multei.svg' }
   ]
 });
+
+useMulteiSeo({
+  shareTitle: 'Orientações de uso do Multei',
+  shareDescription: 'Dicas para registrar ocorrências no Multei: como fotografar vagas PcD e problemas de acessibilidade com segurança.'
+});
 </script>
 
 <style scoped>

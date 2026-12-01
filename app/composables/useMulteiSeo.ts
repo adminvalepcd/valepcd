@@ -1,0 +1,46 @@
+/**
+ * Tags de compartilhamento (Open Graph / X) das páginas públicas do Multei.
+ * Sem isto, as páginas herdam as tags globais do Vale PcD (nuxt.config.ts) e o link
+ * do Multei aparece no WhatsApp/redes com o card do Vale PcD.
+ *
+ * Arquivos de marca em public/images/multei/:
+ * - og-multei.jpg (1200x630, fundo branco) → imagem de compartilhamento
+ * - logo-multei.webp (roxa, fundo branco) / logo-multei-dark.webp (branca, fundo preto)
+ * - logo-multei-512.png (quadrada, fundo branco) → dados estruturados
+ */
+const SITE_URL = 'https://www.valepcd.com.br';
+
+export const MULTEI_TAGLINE = 'Por cidades mais acessíveis';
+export const MULTEI_OG_IMAGE = `${SITE_URL}/images/multei/og-multei.jpg`;
+export const MULTEI_LOGO_SQUARE = `${SITE_URL}/images/multei/logo-multei-512.png`;
+
+export function useMulteiSeo(options: {
+  /** Título no card de compartilhamento (pode ser diferente do <title>). */
+  shareTitle: string;
+  /** Descrição no card de compartilhamento. */
+  shareDescription: string;
+}) {
+  const route = useRoute();
+  const url = `${SITE_URL}${route.path === '/' ? '' : route.path}`;
+  const imageAlt = `Logo do Multei: pino roxo com o símbolo de acessibilidade e a frase “${MULTEI_TAGLINE}”`;
+
+  useSeoMeta({
+    ogType: 'website',
+    ogSiteName: 'Multei · Vale PcD',
+    ogLocale: 'pt_BR',
+    ogUrl: url,
+    ogTitle: options.shareTitle,
+    ogDescription: options.shareDescription,
+    ogImage: MULTEI_OG_IMAGE,
+    ogImageSecureUrl: MULTEI_OG_IMAGE,
+    ogImageType: 'image/jpeg',
+    ogImageWidth: 1200,
+    ogImageHeight: 630,
+    ogImageAlt: imageAlt,
+    twitterCard: 'summary_large_image',
+    twitterTitle: options.shareTitle,
+    twitterDescription: options.shareDescription,
+    twitterImage: MULTEI_OG_IMAGE,
+    twitterImageAlt: imageAlt
+  });
+}

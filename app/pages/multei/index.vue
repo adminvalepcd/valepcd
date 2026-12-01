@@ -727,7 +727,7 @@ definePageMeta({
 });
 
 useHead({
-  title: 'Multei - Denúncia anônima de uso irregular de vagas para PcD',
+  title: 'Multei: denuncie o uso irregular de vagas PcD | Vale PcD',
   htmlAttrs: {
     class: 'multei-map-lock-scroll'
   },
@@ -735,7 +735,10 @@ useHead({
     class: 'multei-map-lock-scroll'
   },
   meta: [
-    { name: 'description', content: 'Mapeamento colaborativo de ocorrências de acessibilidade e vagas PcD, com proteção de privacidade por IA.' }
+    {
+      name: 'description',
+      content: 'Viu um carro sem credencial na vaga PcD ou uma calçada inacessível? Registre de forma anônima no mapa do Multei. Rosto e placa são desfocados automaticamente.'
+    }
   ],
   // Preconnect apenas nesta página (é a única com mapa). Abre a conexão TLS
   // enquanto o bundle ainda está sendo avaliado, reduzindo o atraso até o
@@ -746,6 +749,11 @@ useHead({
     { rel: 'preconnect', href: 'https://maps.googleapis.com', crossorigin: '' },
     { rel: 'preconnect', href: 'https://maps.gstatic.com', crossorigin: '' }
   ]
+});
+
+useMulteiSeo({
+  shareTitle: 'Multei — Por cidades mais acessíveis',
+  shareDescription: 'Mapa colaborativo e anônimo de vagas PcD ocupadas sem direito e problemas de acessibilidade. Registre, acompanhe e veja o que já foi resolvido na sua cidade.'
 });
 
 const config = useRuntimeConfig();

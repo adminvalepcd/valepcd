@@ -64,6 +64,11 @@ useHead({
     { rel: 'shortcut icon', href: '/favicon-multei.svg' }
   ]
 });
+
+useMulteiSeo({
+  shareTitle: 'Termos de Uso e Privacidade do Multei',
+  shareDescription: 'Como o Multei protege seu anonimato e seus dados: regras de uso, desfoque de rosto e placa e retenção de informações.'
+});
 </script>
 
 <style scoped>
