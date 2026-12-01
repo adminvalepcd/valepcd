@@ -50,31 +50,7 @@
             </div>
           </div>
 
-          <!-- Project 2: Bandeira do Orgulho -->
-          <div class="pillar-card glass pulse-hover">
-            <div class="pillar-img-container">
-              <img src="/images/bandeira.webp" alt="" class="pillar-img" loading="lazy" />
-            </div>
-            <h3>{{ $t('home.cardBandeiraTitle') }}</h3>
-            <p>{{ $t('home.cardBandeiraDesc') }}</p>
-            <a href="/downloads/bandeira.jpg" download="bandeira.jpg" class="link-more" id="downloadBandeira" @click="trackDownloadBandeira">
-              {{ $t('home.cardBandeiraLink') }} &rarr;
-            </a>
-          </div>
-
-          <!-- Project 3: Leke Virtual -->
-          <div class="pillar-card glass pulse-hover">
-            <div class="pillar-img-container">
-              <img src="/images/logo-leke.webp" alt="" class="pillar-img" loading="lazy" />
-            </div>
-            <h3>{{ $t('home.cardLekeTitle') }}</h3>
-            <p>{{ $t('home.cardLekeDesc') }}</p>
-            <NuxtLink :to="localePath('/leke')" class="link-more">
-              {{ $t('home.cardLekeLink') }} &rarr;
-            </NuxtLink>
-          </div>
-
-          <!-- Project 4: Mapa colaborativo (fase de testes, sem revelar nome/endereço) -->
+          <!-- Project 2: Multei (mapa colaborativo com contador em tempo real) -->
           <div
             class="pillar-card multei-live-card glass pulse-hover"
             :class="{ 'is-live-pulsing': isMulteiPulsing }"
@@ -86,6 +62,7 @@
             </div>
 
             <div class="pillar-img-container multei-counter-showcase">
+              <MulteiBrandLogo :linked="false" class="home-multei-logo" />
               <div class="multei-live-pill">
                 <span class="multei-live-dot" aria-hidden="true"></span>
                 <span>{{ $t('home.cardMulteiLiveLabel') }}</span>
@@ -153,14 +130,33 @@
 
             <h3>{{ $t('home.cardMulteiTitle') }}</h3>
             <p>{{ $t('home.cardMulteiDesc') }}</p>
-            <a
-              href="https://forms.gle/eYk83VudkMAKuYir6"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="btn btn-primary card-cta"
-            >
-              {{ $t('home.cardMulteiComingSoon') }}<NewWindowIcon />
+            <NuxtLink :to="localePath('/multei')" class="btn btn-primary card-cta">
+              {{ $t('home.cardMulteiCta') }}
+            </NuxtLink>
+          </div>
+
+          <!-- Project 3: Bandeira do Orgulho -->
+          <div class="pillar-card glass pulse-hover">
+            <div class="pillar-img-container">
+              <img src="/images/bandeira.webp" alt="" class="pillar-img" loading="lazy" />
+            </div>
+            <h3>{{ $t('home.cardBandeiraTitle') }}</h3>
+            <p>{{ $t('home.cardBandeiraDesc') }}</p>
+            <a href="/downloads/bandeira.jpg" download="bandeira.jpg" class="link-more" id="downloadBandeira" @click="trackDownloadBandeira">
+              {{ $t('home.cardBandeiraLink') }} &rarr;
             </a>
+          </div>
+
+          <!-- Project 4: Leke Virtual -->
+          <div class="pillar-card glass pulse-hover">
+            <div class="pillar-img-container">
+              <img src="/images/logo-leke.webp" alt="" class="pillar-img" loading="lazy" />
+            </div>
+            <h3>{{ $t('home.cardLekeTitle') }}</h3>
+            <p>{{ $t('home.cardLekeDesc') }}</p>
+            <NuxtLink :to="localePath('/leke')" class="link-more">
+              {{ $t('home.cardLekeLink') }} &rarr;
+            </NuxtLink>
           </div>
         </div>
       </div>
@@ -270,7 +266,7 @@ const formatPostDate = (value) => {
   return d.toLocaleDateString(currentLocaleTag(), { day: '2-digit', month: 'long', year: 'numeric' })
 }
 
-// ---------- Contador do mapa colaborativo (fase de testes) ----------
+// ---------- Contador do Multei (mapa colaborativo) ----------
 // Leitura única do Firestore com cache local; atualiza a cada poucos minutos e só com a aba visível.
 const MULTEI_REFRESH_MS = 3 * 60 * 1000
 const MULTEI_LAST_FETCH_KEY = 'vale_home_multei_stats_fetched_at'
@@ -741,24 +737,42 @@ function trackDownloadBandeira() {
   font-weight: 900;
   line-height: 0.98;
   letter-spacing: -0.04em;
-  color: var(--primary);
+  /* Contraste alto: #86007D sobre o fundo claro do card ≈ 9:1 */
+  color: #86007D;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 10px 24px rgba(109, 40, 217, 0.22);
-  transition: transform var(--transition-smooth), text-shadow var(--transition-smooth);
+  transition: transform var(--transition-smooth);
 }
 
 .multei-counter-number.is-resolved-number {
-  color: #16a34a;
-  text-shadow: 0 10px 24px rgba(22, 163, 74, 0.22);
+  /* #166534 sobre o fundo verde-claro ≈ 7:1 (antes #16a34a ≈ 3:1) */
+  color: #166534;
 }
 
 .pillar-card:hover .multei-counter-number {
   transform: translateY(-4px) scale(1.08);
-  text-shadow: 0 16px 32px rgba(109, 40, 217, 0.32);
 }
 
-.pillar-card:hover .multei-counter-number.is-resolved-number {
-  text-shadow: 0 16px 32px rgba(22, 163, 74, 0.32);
+/* Tema escuro: tons claros para manter o contraste sobre o fundo escuro */
+:global([data-theme="dark"]) .multei-counter-number {
+  color: #f5b8f0;
+}
+
+:global([data-theme="dark"]) .multei-counter-number.is-resolved-number {
+  color: #86efac;
+}
+
+:global([data-theme="dark"]) .multei-counter-block.is-resolved-block {
+  background: rgba(34, 197, 94, 0.1);
+  border-color: rgba(134, 239, 172, 0.35);
+}
+
+/* Logo do Multei dentro do card */
+.home-multei-logo {
+  margin: 0 auto 0.25rem;
+}
+
+.home-multei-logo :deep(.logo-img) {
+  width: clamp(150px, 40vw, 190px);
 }
 
 .multei-counter-number.is-loading {
@@ -814,14 +828,6 @@ function trackDownloadBandeira() {
     opacity: 0;
     transform: translateY(-14px) scale(0.95);
   }
-}
-
-.multei-coming-soon-label {
-  cursor: default;
-  color: var(--primary);
-}
-.multei-coming-soon-label:hover {
-  color: var(--primary);
 }
 
 /* Highlights Section */

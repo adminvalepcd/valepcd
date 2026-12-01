@@ -291,7 +291,8 @@ const estados = [
     uf: 'CE', nome: 'Ceará', capital: 'Fortaleza', detran: 'DETRAN-CE',
     orgao: 'AMC (Autarquia Municipal de Trânsito e Cidadania)',
     como: ['Pelos canais on-line da AMC ou presencialmente nas centrais da AMC e nos postos Vapt Vupt.'],
-    obs: 'Fortaleza também atende pessoas com TEA e síndrome de Down.'
+    obs: 'Fortaleza também atende pessoas com TEA e síndrome de Down.',
+    link: 'https://amctransito.com.br/', linkLabel: 'Abrir site da AMC'
   },
   {
     uf: 'DF', nome: 'Distrito Federal', capital: 'Brasília', detran: 'DETRAN-DF',

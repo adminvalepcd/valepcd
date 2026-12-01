@@ -1,5 +1,9 @@
 <template>
-  <NuxtLink to="/multei" class="multei-brand-logo" aria-label="Multei: ir para o mapa">
+  <component
+    :is="linked ? NuxtLinkComp : 'div'"
+    v-bind="linked ? { to: '/multei', 'aria-label': 'Multei: ir para o mapa' } : {}"
+    class="multei-brand-logo"
+  >
     <!-- Fundo transparente (usa a cor da seção): logo roxa no tema claro, logo branca no tema escuro -->
     <img
       class="logo-img multei-logo-light"
@@ -17,8 +21,19 @@
       height="266"
       decoding="async"
     />
-  </NuxtLink>
+  </component>
 </template>
+
+<script setup>
+import { resolveComponent } from 'vue';
+
+defineProps({
+  /** Quando `false`, a logo é só decorativa (sem link), ex.: dentro de um card que já tem botão. */
+  linked: { type: Boolean, default: true }
+});
+
+const NuxtLinkComp = resolveComponent('NuxtLink');
+</script>
 
 <style scoped>
 .multei-brand-logo {
@@ -29,7 +44,7 @@
   line-height: 0;
 }
 
-.multei-brand-logo:focus-visible {
+a.multei-brand-logo:focus-visible {
   outline: 3px solid var(--primary, #86007D);
   outline-offset: 4px;
 }
@@ -40,7 +55,6 @@
   height: auto;
   border-radius: 16px;
 }
-
 
 .multei-logo-dark {
   display: none;
