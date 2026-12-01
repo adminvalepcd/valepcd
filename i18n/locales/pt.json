@@ -260,7 +260,7 @@
     "title1": "Política de ",
     "titleHighlight": "Privacidade",
     "title2": " e Cookies",
-    "lastUpdated": "Novembro de 2023",
+    "lastUpdated": "Dezembro de 2026",
     "introLead": "Na Vale PCD, respeitamos a sua privacidade e protegemos seus dados. Elaboramos este documento para explicar como tratamos e protegemos os Dados Pessoais, quais são seus direitos e como você pode exercê-los. Se tiver dúvidas, por favor, entre em contato pelos canais indicados no item 9 desta Política de Privacidade e Cookies.",
     "indexTitle": "Navegue pelos tópicos:",
     "topics": {
@@ -281,7 +281,7 @@
       "legalBasesTerm": "Bases Legais",
       "legalBasesDesc": "São as razões legais que autorizam o tratamento de Dados Pessoais, como consentimento, cumprimento de contrato ou obrigação legal.",
       "cookiesTerm": "Cookies",
-      "cookiesDesc": "Pequenos arquivos que ajudam a entender como você interage com as plataformas da Vale PCD, tornando a experiência mais eficiente.",
+      "cookiesDesc": "Pequenos arquivos que ajudam a entender como você interage com as plataformas da Vale PCD. Os cookies essenciais mantêm o site funcionando; os de medição de audiência e de publicidade só são ativados com o seu consentimento, dado no aviso de cookies (“Aceitar todos” ou “Apenas essenciais”). A escolha vale por 30 dias e pode ser mudada a qualquer momento em “Preferências de cookies”, no rodapé do site.",
       "analyticsTerm": "Dados de Analytics",
       "analyticsDesc": "Informações sobre o uso dos sites e aplicativos para compreender o comportamento dos usuários.",
       "deviceTerm": "Dados do Dispositivo de Acesso",
@@ -297,15 +297,15 @@
     },
     "item3": {
       "title": "3. Quais dados são tratados e para quais finalidades",
-      "desc": "Tratamos dados como nome, e-mail, CPF, dados de navegação, dados de pagamento, entre outros. As finalidades incluem acesso às plataformas, analytics, marketing, entre outros, sempre com bases legais adequadas."
+      "desc": "Tratamos dados como nome, e-mail, dados de navegação e de dispositivo, entre outros, conforme o serviço utilizado. As finalidades incluem atendimento, acesso às plataformas, medição de audiência e publicidade (somente com o seu consentimento), sempre com bases legais adequadas. O Multei, nosso mapa colaborativo, segue regras próprias, mais restritivas: o registro de ocorrências é anônimo, rostos e placas são desfocados antes de qualquer gravação e o único dado pessoal opcional é o e-mail do aviso de resolução. Veja os detalhes nos Termos de Uso e Política de Privacidade do Multei, em valepcd.com.br/multei/termos."
     },
     "item4": {
       "title": "4. Com quem a Vale PCD compartilha os seus dados",
-      "desc": "Não compartilhamos seus dados com nenhuma empresa ou parceiros da Vale PCD, sempre respeitando as bases legais e garantindo a proteção dos seus dados."
+      "desc": "Não vendemos nem cedemos seus dados pessoais. Para operar nossas plataformas, usamos prestadores de serviço que tratam dados em nosso nome e conforme suas próprias políticas de privacidade: Vercel (hospedagem do site), Google (Google Analytics para medição de audiência, Google AdSense para publicidade, Google Workspace para e-mails, Firebase e Gemini no Multei) e Cloudflare (verificação anti-robô). Esses serviços recebem apenas os dados necessários para cada finalidade."
     },
     "item5": {
       "title": "5. Quando a Vale PCD transfere dados para outros países",
-      "desc": "Podemos transferir dados para outros países com proteção adequada, sempre em conformidade com a legislação de proteção de dados."
+      "desc": "Alguns dos prestadores citados no item 4 podem processar dados em servidores fora do Brasil. Nesses casos, a transferência ocorre com as salvaguardas previstas na legislação de proteção de dados (LGPD, arts. 33 a 36)."
     },
     "item6": {
       "title": "6. Quais são os direitos do titular de dados",
@@ -327,7 +327,7 @@
       "title": "10. Como e quando esta Política pode ser alterada",
       "desc": "Esta Política pode passar por atualizações. Alterações relevantes serão informadas."
     },
-    "signature": "Vale PCD, novembro de 2023."
+    "signature": "Vale PCD, dezembro de 2026."
   },
   "institutional": {
     "badge": "Documentos",
@@ -450,9 +450,13 @@
     "backHome": "Voltar para o Início"
   },
   "cookieConsent": {
-    "message": "Nós usamos cookies para melhorar sua experiência. Ao continuar navegando, você concorda com a nossa ",
+    "regionLabel": "Aviso de cookies",
+    "message": "Usamos cookies essenciais para o site funcionar e, com a sua permissão, cookies de medição de audiência e de publicidade (Google), que ajudam a manter nossos projetos. Você pode mudar a escolha quando quiser em “Preferências de cookies”, no rodapé. Saiba mais na nossa",
     "linkText": "política de privacidade e cookies",
-    "accept": "Aceitar e fechar"
+    "essentialsOnly": "Apenas essenciais",
+    "acceptAll": "Aceitar todos",
+    "currentChoice": "Sua escolha atual:",
+    "preferences": "Preferências de cookies"
   },
   "leke": {
     "modalTitle": "Ativar Giroscópio",

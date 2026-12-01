@@ -5,22 +5,37 @@
       id="cookie-consent-banner"
       class="cookie-consent-banner"
       role="region"
-      :aria-label="$t('cookieConsent.linkText')"
+      :aria-label="$t('cookieConsent.regionLabel')"
     >
       <div class="cookie-content">
         <p class="cookie-text">
+          <span v-if="currentChoice" class="cookie-current">
+            {{ $t('cookieConsent.currentChoice') }}
+            <strong>{{ currentChoice === 'all' ? $t('cookieConsent.acceptAll') : $t('cookieConsent.essentialsOnly') }}</strong>.
+          </span>
           {{ $t('cookieConsent.message') }}
           <NuxtLink :to="localePath('/privacidade')" class="cookie-link">
             {{ $t('cookieConsent.linkText') }}
           </NuxtLink>.
         </p>
         <div class="cookie-actions">
-          <button 
-            id="btn-accept-cookies" 
-            class="btn btn-primary btn-cookie-accept" 
-            @click="acceptExplicitly"
+          <button
+            ref="firstButtonRef"
+            type="button"
+            class="btn btn-secondary btn-cookie"
+            :aria-pressed="currentChoice ? String(currentChoice === 'essentials') : undefined"
+            @click="choose('essentials')"
           >
-            {{ $t('cookieConsent.accept') }}
+            {{ $t('cookieConsent.essentialsOnly') }}
+          </button>
+          <button
+            id="btn-accept-cookies"
+            type="button"
+            class="btn btn-primary btn-cookie"
+            :aria-pressed="currentChoice ? String(currentChoice === 'all') : undefined"
+            @click="choose('all')"
+          >
+            {{ $t('cookieConsent.acceptAll') }}
           </button>
         </div>
       </div>
@@ -29,113 +44,95 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { getMulteiConsent, setMulteiConsent } from '~/plugins/analytics.client'
+
+/*
+ * Consentimento de cookies do site inteiro (LGPD).
+ * - Nada opcional (medição e publicidade) é liberado antes da escolha: o padrão é "negado"
+ *   (ver script de Consent Mode em nuxt.config.ts).
+ * - Sem consentimento implícito (rolar/navegar não conta como aceite).
+ * - "Apenas essenciais" e "Aceitar todos" com o mesmo destaque.
+ * - A mesma escolha vale no mapa do Multei (cookie `multei_consent`, validade de 30 dias).
+ * - Revogação tão fácil quanto o aceite: "Preferências de cookies" no rodapé dispara o evento abaixo.
+ */
+const OPEN_COOKIE_PREFERENCES_EVENT = 'vale:open-cookie-preferences'
+const LEGACY_COOKIE = 'cookie-consent-granted=true'
 
 const localePath = useLocalePath()
 const isVisible = ref(false)
-const route = useRoute()
+const currentChoice = ref(null)
+const firstButtonRef = ref(null)
+let returnFocusEl = null
 
-// Check if consent cookie exists
-const checkConsentCookie = () => {
-  if (import.meta.server) return false
-  const cookies = document.cookie.split(';')
-  return cookies.some(c => c.trim().startsWith('cookie-consent-granted=true'))
-}
-
-// Set cookie and update consent
-const grantConsent = (type) => {
-  if (import.meta.server) return
-
-  // 1. Set cookie for 30 days
-  const expiry = new Date()
-  expiry.setDate(expiry.getDate() + 30)
-  document.cookie = `cookie-consent-granted=true; expires=${expiry.toUTCString()}; path=/; SameSite=Lax; Secure`
-
-  // 2. Update Google Consent Mode v2
+const updateGoogleConsent = (granted) => {
+  const value = granted ? 'granted' : 'denied'
   if (window.gtag) {
     window.gtag('consent', 'update', {
-      'ad_storage': 'granted',
-      'ad_user_data': 'granted',
-      'ad_personalization': 'granted',
-      'analytics_storage': 'granted'
+      ad_storage: value,
+      ad_user_data: value,
+      ad_personalization: value,
+      analytics_storage: value
     })
   }
+}
 
-  // 3. Push to Data Layer for Google / GTM
+const choose = (choice) => {
+  setMulteiConsent(choice)
+  currentChoice.value = choice
+  updateGoogleConsent(choice === 'all')
+
   window.dataLayer = window.dataLayer || []
   window.dataLayer.push({
-    event: 'cookie_consent_granted',
-    consent_granted: true,
-    consent_type: type, // 'explicit' or 'implicit'
+    event: choice === 'all' ? 'cookie_consent_granted' : 'cookie_consent_essentials',
+    consent_granted: choice === 'all',
+    consent_type: 'explicit',
     timestamp: new Date().toISOString()
   })
 
-  // 4. Hide banner
   isVisible.value = false
-
-  // 5. Clean up event listeners
-  removeEventListeners()
+  const el = returnFocusEl
+  returnFocusEl = null
+  if (el && el.isConnected) void nextTick(() => el.focus())
 }
 
-const acceptExplicitly = () => {
-  grantConsent('explicit')
-}
-
-const handleScroll = () => {
-  // If user scrolls down more than 200px, it counts as continuing to browse
-  if (window.scrollY > 200) {
-    grantConsent('implicit')
-  }
-}
-
-// Watch route changes (continuing to navigate)
-watch(() => route.path, () => {
-  if (isVisible.value) {
-    grantConsent('implicit')
-  }
-})
-
-const addEventListeners = () => {
-  window.addEventListener('scroll', handleScroll, { passive: true })
-}
-
-const removeEventListeners = () => {
-  window.removeEventListener('scroll', handleScroll)
+const openPreferences = async () => {
+  returnFocusEl = document.activeElement
+  currentChoice.value = getMulteiConsent()
+  isVisible.value = true
+  await nextTick()
+  firstButtonRef.value?.focus()
 }
 
 onMounted(() => {
-  // Wait a tiny bit to avoid hydration mismatches, and only show if cookie not present
+  window.addEventListener(OPEN_COOKIE_PREFERENCES_EVENT, openPreferences)
+
   setTimeout(() => {
-    const consented = checkConsentCookie()
-    
-    // Push the initial consent state to the dataLayer on page load (dispara o data layer ao abrir as páginas)
+    let choice = getMulteiConsent()
+    // Migra o aceite antigo ("Aceitar e fechar") para o cookie único
+    if (!choice && document.cookie.split(';').some((c) => c.trim() === LEGACY_COOKIE)) {
+      setMulteiConsent('all')
+      choice = 'all'
+    }
+
     window.dataLayer = window.dataLayer || []
     window.dataLayer.push({
       event: 'consent_loaded',
-      consent_granted: consented,
+      consent_granted: choice === 'all',
       timestamp: new Date().toISOString()
     })
 
-    if (consented) {
-      // If already consented, ensure Google Consent Mode v2 is updated to granted
-      if (window.gtag) {
-        window.gtag('consent', 'update', {
-          'ad_storage': 'granted',
-          'ad_user_data': 'granted',
-          'ad_personalization': 'granted',
-          'analytics_storage': 'granted'
-        })
-      }
+    if (choice) {
+      currentChoice.value = choice
+      updateGoogleConsent(choice === 'all')
     } else {
       isVisible.value = true
-      addEventListeners()
     }
   }, 1000)
 })
 
 onBeforeUnmount(() => {
-  removeEventListeners()
+  window.removeEventListener(OPEN_COOKIE_PREFERENCES_EVENT, openPreferences)
 })
 </script>
 
@@ -146,7 +143,7 @@ onBeforeUnmount(() => {
   left: 50%;
   transform: translateX(-50%);
   width: calc(100% - 48px);
-  max-width: 650px;
+  max-width: 720px;
   background-color: var(--surface-glass);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -156,12 +153,6 @@ onBeforeUnmount(() => {
   padding: 1.25rem 1.5rem;
   z-index: 99998; /* Just below VLibras (99999) */
   transition: all var(--transition-smooth);
-}
-
-/* Hover effect to make it feel premium and alive */
-.cookie-consent-banner:hover {
-  border-color: var(--primary-hover);
-  box-shadow: var(--shadow-glow), var(--shadow-md);
 }
 
 .cookie-content {
@@ -189,6 +180,11 @@ onBeforeUnmount(() => {
   margin: 0;
 }
 
+.cookie-current {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
 .cookie-link {
   color: var(--primary);
   text-decoration: underline;
@@ -200,19 +196,27 @@ onBeforeUnmount(() => {
   color: var(--primary-hover);
 }
 
-.cookie-actions {
-  flex-shrink: 0;
+:global([data-theme="dark"]) .cookie-link {
+  color: #f5b8f0;
 }
 
-/* Premium Button Styling matching main.css */
-.btn-cookie-accept {
-  padding: 0.6rem 1.25rem;
+.cookie-actions {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.btn-cookie {
+  padding: 0.6rem 1.15rem;
   font-family: 'Poppins', sans-serif;
   font-size: 0.85rem;
   font-weight: 600;
   border-radius: var(--radius-sm);
   cursor: pointer;
   white-space: nowrap;
+  min-height: 44px;
   transition: all var(--transition-fast);
 }
 
@@ -230,5 +234,12 @@ onBeforeUnmount(() => {
 .fade-slide-leave-to {
   opacity: 0;
   transform: translate(-50%, 20px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-slide-enter-active,
+  .fade-slide-leave-active {
+    transition: none;
+  }
 }
 </style>

@@ -260,7 +260,7 @@
     "title1": "Privacy and ",
     "titleHighlight": "Cookies",
     "title2": " Policy",
-    "lastUpdated": "November 2023",
+    "lastUpdated": "December 2026",
     "introLead": "At Vale PCD, we respect your privacy and protect your personal data. We have drafted this document to explain how we process and protect your Personal Data, what your rights are, and how you can exercise them. If you have any questions, please contact us through the channels indicated in Section 9 of this Privacy and Cookies Policy.",
     "indexTitle": "Table of Contents:",
     "topics": {
@@ -281,7 +281,7 @@
       "legalBasesTerm": "Legal Bases",
       "legalBasesDesc": "These are the legal grounds that authorize the processing of Personal Data, such as consent, contract performance, or legal obligation.",
       "cookiesTerm": "Cookies",
-      "cookiesDesc": "Small files that help understand how you interact with Vale PCD's platforms, making your experience more efficient.",
+      "cookiesDesc": "Small files that help us understand how you interact with Vale PCD platforms. Essential cookies keep the site running; audience measurement and advertising cookies are only enabled with your consent, given in the cookie notice (“Accept all” or “Essentials only”). Your choice lasts 30 days and can be changed at any time under “Cookie preferences” in the site footer.",
       "analyticsTerm": "Analytics Data",
       "analyticsDesc": "Information about the use of websites and applications to understand user behavior.",
       "deviceTerm": "Access Device Data",
@@ -297,15 +297,15 @@
     },
     "item3": {
       "title": "3. What data is processed and for what purposes",
-      "desc": "We process data such as name, email, CPF, browsing data, payment data, among others. Purposes include accessing platforms, analytics, marketing, among others, always under the appropriate legal bases."
+      "desc": "We process data such as name, email, browsing and device data, among others, depending on the service used. Purposes include support, platform access, audience measurement and advertising (only with your consent), always under appropriate legal bases. Multei, our collaborative map, follows its own stricter rules: reports are anonymous, faces and license plates are blurred before anything is saved, and the only optional personal data is the email for the resolution notice. See the details in the Multei Terms of Use and Privacy Policy at valepcd.com.br/multei/termos."
     },
     "item4": {
       "title": "4. Who Vale PCD shares data with",
-      "desc": "We do not share your data with any company or partners of Vale PCD, always respecting legal bases and ensuring the protection of your data."
+      "desc": "We do not sell or hand over your personal data. To run our platforms, we use service providers that process data on our behalf and under their own privacy policies: Vercel (website hosting), Google (Google Analytics for audience measurement, Google AdSense for advertising, Google Workspace for email, Firebase and Gemini in Multei) and Cloudflare (bot verification). These services receive only the data needed for each purpose."
     },
     "item5": {
       "title": "5. When Vale PCD transfers data to other countries",
-      "desc": "We may transfer data to other countries with adequate protection, always in compliance with data protection laws."
+      "desc": "Some of the providers listed in item 4 may process data on servers outside Brazil. In these cases, the transfer follows the safeguards set by data protection law (LGPD, arts. 33 to 36)."
     },
     "item6": {
       "title": "6. What are the rights of the data subject",
@@ -327,7 +327,7 @@
       "title": "10. How and when this Policy can be modified",
       "desc": "This Policy may undergo updates. Relevant changes will be communicated."
     },
-    "signature": "Vale PCD, November 2023."
+    "signature": "Vale PCD, December 2026."
   },
   "institutional": {
     "badge": "Documents",
@@ -450,9 +450,13 @@
     "backHome": "Back to Home"
   },
   "cookieConsent": {
-    "message": "We use cookies to improve your experience. By continuing to browse, you agree to our ",
+    "regionLabel": "Cookie notice",
+    "message": "We use essential cookies to run the site and, with your permission, audience measurement and advertising cookies (Google) that help fund our projects. You can change your choice at any time under “Cookie preferences” in the footer. Learn more in our",
     "linkText": "privacy and cookie policy",
-    "accept": "Accept & close"
+    "essentialsOnly": "Essentials only",
+    "acceptAll": "Accept all",
+    "currentChoice": "Your current choice:",
+    "preferences": "Cookie preferences"
   },
   "leke": {
     "modalTitle": "Enable Gyroscope",

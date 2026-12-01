@@ -209,8 +209,8 @@
               <li><strong>Apenas fotos reais e inalteradas:</strong> É proibido enviar conteúdo falso, discriminatório, pornográfico,
                 imagens geradas total ou parcialmente por IA ou fotos reais manipuladas/retocadas por editores ou IA.</li>
               <li><strong>Moderação, licença e idade:</strong> Imagens impróprias são bloqueadas automaticamente por IA, os envios
-                concedem licença gratuita para fins estatísticos, ocorrências reportadas pela comunidade permanecem no mapa com a foto
-                oculta e o selo "Em revisão de denúncia" até a revisão humana e o uso é recomendado para maiores de 18 anos.</li>
+                concedem licença gratuita para fins estatísticos, reportes que envolvem a foto a deixam oculta com o selo "Em revisão de
+                denúncia" até a revisão humana e o uso é recomendado para maiores de 18 anos.</li>
               <li><strong>Disponibilidade:</strong> Fornecido no estado em que se encontra, podendo sofrer interrupções ou
                 descontinuação a qualquer momento sem aviso prévio.</li>
             </ul>
@@ -228,23 +228,23 @@
           <div class="legal-card-body">
             <p class="legal-paragraph">
               Desenvolvido com foco em <strong>Privacidade desde a Concepção</strong>, o Multei não armazena dados capazes de
-              identificar pessoas, protegendo tanto quem registra uma ocorrência quanto quem é retratado nela:
+              identificar pessoas nas fotos, protegendo tanto quem registra uma ocorrência quanto quem é retratado nela:
             </p>
             <ul class="legal-list">
-              <li><strong>Censura imediata de rostos e placas:</strong> Nossa IA aplica tarja automática sobre rostos humanos e placas
-                veiculares diretamente na imagem. Apenas a versão já censurada é salva; a foto original nunca é armazenada.</li>
-              <li><strong>Envio 100% isolado e anônimo:</strong> Não pedimos conta, nome, e-mail ou telefone. Capturamos apenas dados
-                técnicos temporários de conexão e, somente se você optar por ativá-lo e autorizar, o GPS da ocorrência — sendo
+              <li><strong>Censura imediata de rostos e placas:</strong> A IA do Google (Gemini) analisa a foto e localiza rostos e placas,
+                que recebem tarja automática. A foto original é usada só nessa análise e nunca é armazenada; apenas a versão censurada é salva.</li>
+              <li><strong>Envio 100% isolado e anônimo:</strong> Não pedimos conta, nome, e-mail ou telefone (o e-mail só é pedido se você
+                quiser o aviso opcional “Me avise quando resolver”). Capturamos apenas dados técnicos temporários de conexão e, somente se você optar por ativá-lo e autorizar, o GPS da ocorrência — sendo
                 impossível identificar quem a registrou.</li>
               <li><strong>Direito de exclusão pelo mapa (Art. 12 da LGPD):</strong> Por não haver vínculo com quem enviou, a exclusão
-                é solicitada exclusivamente pelo botão "Reportar ocorrência" no mapa (a foto fica oculta durante a revisão da
-                moderação), não sendo tecnicamente possível atender pedidos de remoção por e-mail.</li>
-              <li><strong>Infraestrutura e contato:</strong> Dados anônimos podem ser processados em nuvem global segura fora do
-                Brasil. Contato institucional: <a href="mailto:multei@valepcd.com.br"
+                é solicitada exclusivamente pelo botão "Reportar ocorrência" no mapa (em reportes sobre a foto, ela fica oculta durante a
+                revisão da moderação), não sendo tecnicamente possível atender pedidos de remoção por e-mail.</li>
+              <li><strong>Infraestrutura e contato:</strong> Usamos serviços do Google, da Vercel e da Cloudflare, que podem processar
+                dados fora do Brasil. Contato institucional: <a href="mailto:multei@valepcd.com.br"
                   class="legal-inline-mail">multei@valepcd.com.br</a>.</li>
-              <li><strong>Cookies e publicidade:</strong> Utilizamos cookies essenciais de desempenho e segurança (como hospedagem
-                Vercel) e cookies de publicidade (Google AdSense) para ajudar a custear o projeto, podendo ser desativados ou
-                gerenciados nas Configurações de Anúncios da sua conta Google ou no próprio navegador.</li>
+              <li><strong>Cookies e publicidade:</strong> Usamos cookies essenciais de desempenho e segurança (como a hospedagem
+                Vercel). Cookies de medição e publicidade (Google) só são ativados se você escolher “Aceitar todos”, e a escolha pode
+                ser mudada em “Preferências de cookies”.</li>
             </ul>
             <NuxtLink to="/multei/termos#politica-de-privacidade" class="legal-full-link">
               Ler Política de Privacidade completa

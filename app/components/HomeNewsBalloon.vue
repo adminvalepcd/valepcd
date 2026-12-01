@@ -73,10 +73,16 @@ onMounted(() => {
     dismissed = localStorage.getItem(props.storageKey) === 'dismissed'
   } catch {}
   if (dismissed) return
-  showTimer = setTimeout(() => {
+  // O aviso de cookies aparece ~1s após a carga: o balão só entra depois que ele for respondido
+  const tryShow = () => {
+    if (document.getElementById('cookie-consent-banner')) {
+      showTimer = setTimeout(tryShow, 800)
+      return
+    }
     visible.value = true
     srMessage.value = `${t('home.newsBalloonTitle')}. ${t('home.newsBalloonText')}`
-  }, 900)
+  }
+  showTimer = setTimeout(tryShow, 1500)
 })
 
 onBeforeUnmount(() => {

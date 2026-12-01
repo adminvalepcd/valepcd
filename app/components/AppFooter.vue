@@ -56,6 +56,11 @@
           <li>
             <NuxtLink :to="localePath('/privacidade')" class="footer-link">{{ $t('footer.privacy') }}</NuxtLink>
           </li>
+          <li>
+            <button type="button" class="footer-link footer-link-button" @click="openCookiePreferences">
+              {{ $t('cookieConsent.preferences') }}
+            </button>
+          </li>
         </ul>
       </div>
     </div>
@@ -82,9 +87,24 @@ import { computed } from 'vue'
 const localePath = useLocalePath()
 const currentTheme = useState('theme', () => useCookie('theme').value || 'light')
 const currentYear = computed(() => new Date().getFullYear())
+
+// Reabre o aviso de cookies (CookieConsent.vue escuta este evento)
+const openCookiePreferences = () => {
+  window.dispatchEvent(new Event('vale:open-cookie-preferences'))
+}
 </script>
 
 <style scoped>
+.footer-link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+  text-align: left;
+}
+
 .app-footer {
   background-color: var(--surface);
   border-top: 1px solid var(--border);

@@ -140,13 +140,16 @@ export default defineNuxtConfig({
             window.dataLayer = window.dataLayer || [];
             window.gtag = window.gtag || function(){dataLayer.push(arguments);};
             
-            var isMulteiMap = window.location && window.location.pathname && /^\\/(?:(?:en|es)\\/)?multei\\/?$/i.test(window.location.pathname);
-            var multeiConsent = null;
+            // LGPD: medição e publicidade ficam negadas até a escolha "Aceitar todos" no aviso de cookies.
+            // A escolha é única para o site inteiro e o Multei (cookie multei_consent = all | essentials).
+            var siteConsent = null;
             try {
               var consentMatch = document.cookie && document.cookie.match(/(?:^|;\\s*)multei_consent=(all|essentials)(?:;|$)/);
-              if (consentMatch) multeiConsent = consentMatch[1];
+              if (consentMatch) siteConsent = consentMatch[1];
+              // Aceite antigo ("Aceitar e fechar"), migrado pelo CookieConsent.vue
+              if (!siteConsent && document.cookie && /(?:^|;\\s*)cookie-consent-granted=true(?:;|$)/.test(document.cookie)) siteConsent = 'all';
             } catch (e) {}
-            var grantInitial = !isMulteiMap || multeiConsent === 'all';
+            var grantInitial = siteConsent === 'all';
 
             window.gtag('consent', 'default', {
               'ad_storage': grantInitial ? 'granted' : 'denied',

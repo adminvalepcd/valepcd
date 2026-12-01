@@ -5,12 +5,17 @@
         Termos de Uso e Política de Privacidade do Multei
       </component>
       <p class="terms-doc-lead">
-        Bem-vindo ao Multei! O Multei é um mapa interativo de mobilidade urbana e inteligência de dados cívicos, criado e mantido pela ONG Vale PcD. Nossa missão é mapear e registrar, de forma anônima e colaborativa, infrações de trânsito em vagas reservadas para pessoas com deficiência (PcD) e pessoas idosas, auxiliando na geração de estatísticas para a melhoria da fiscalização urbana.
+        Bem-vindo ao Multei! O Multei é um mapa interativo de mobilidade urbana e inteligência de dados cívicos, criado e mantido pela ONG Vale PcD. Nossa missão é mapear e registrar, de forma anônima e colaborativa, infrações de trânsito em vagas reservadas para pessoas com deficiência (PcD) e pessoas idosas e problemas de mobilidade urbana (calçadas esburacadas, falta de rampas etc.), gerando estatísticas para a melhoria da fiscalização e das cidades.
       </p>
       <p class="terms-doc-consent">
         Ao acessar e enviar informações para o site
         <NuxtLink to="/multei" class="terms-doc-link" @click="$emit('navigate-map')">www.valepcd.com.br/multei</NuxtLink>,
         você concorda com os termos abaixo.
+      </p>
+      <p class="terms-doc-consent">
+        <strong>Última atualização:</strong> dezembro de 2026. Este documento complementa a
+        <NuxtLink to="/privacidade" class="terms-doc-link">Política de Privacidade e Cookies do Vale PcD</NuxtLink>.
+        No que diz respeito ao Multei, prevalece o que está escrito aqui.
       </p>
     </header>
 
@@ -38,7 +43,7 @@
               <strong>Segurança Física e Exercício da Cidadania:</strong> Embora o registro de imagens em vias públicas para documentar infrações seja um direito amparado pela lei (liberdade de informação e exercício da cidadania), o Multei e a ONG Vale PcD não têm como garantir a segurança física de quem usa a plataforma na rua. Nunca se coloque em risco para registrar uma ocorrência. O ato de fotografar no espaço público ocorre por conta e risco de quem registra a ocorrência. A plataforma não se responsabiliza por eventuais conflitos, agressões, danos materiais (como a quebra de um celular) ou danos morais decorrentes de atritos com motoristas ou terceiros no momento do registro. Recomendamos sempre manter a discrição e colocar a sua segurança e integridade em primeiro lugar.
             </li>
             <li>
-              <strong>Uso Adequado:</strong> Você se compromete a enviar apenas fotografias reais e inalteradas de veículos estacionados irregularmente. É terminantemente proibido o envio de imagens falsas, discriminatórias, pornográficas ou que não tenham relação com o objetivo do projeto. Também é expressamente proibido o envio de imagens total ou parcialmente geradas por Inteligência Artificial, bem como fotos reais que tenham sido manipuladas ou retocadas (seja por Inteligência Artificial ou programas de edição de imagem, mesmo que a intenção seja apenas apagar ou alterar um pequeno detalhe da foto original). A integridade do nosso mapa depende da veracidade absoluta das ocorrências.
+              <strong>Uso Adequado:</strong> Você se compromete a enviar apenas fotografias reais e inalteradas da situação registrada (veículos estacionados irregularmente ou problemas de mobilidade urbana). É terminantemente proibido o envio de imagens falsas, discriminatórias, pornográficas ou que não tenham relação com o objetivo do projeto. Também é expressamente proibido o envio de imagens total ou parcialmente geradas por Inteligência Artificial, bem como fotos reais que tenham sido manipuladas ou retocadas (seja por Inteligência Artificial ou programas de edição de imagem, mesmo que a intenção seja apenas apagar ou alterar um pequeno detalhe da foto original). A integridade do nosso mapa depende da veracidade absoluta das ocorrências.
             </li>
           </ul>
         </article>
@@ -54,7 +59,7 @@
               <strong>Licença de Uso:</strong> Ao enviar uma imagem para o Multei, você concede à ONG Vale PcD uma autorização irrestrita, gratuita e definitiva para exibir, processar e gerar relatórios estatísticos a partir desses dados.
             </li>
             <li>
-              <strong>Reporte de Abusos:</strong> Qualquer pessoa pode reportar uma ocorrência publicada no mapa. Ocorrências reportadas pela comunidade permanecem no mapa com a foto ocultada e o selo "Em revisão de denúncia" até que passem por avaliação de uma pessoa moderadora da nossa equipe, que poderá restaurá-las ou removê-las.
+              <strong>Reporte de Abusos:</strong> Qualquer pessoa pode reportar uma ocorrência publicada no mapa. Quando o motivo envolve a foto (por exemplo, rosto ou placa sem desfoque), a ocorrência permanece no mapa com a foto ocultada e o selo "Em revisão de denúncia" até a avaliação de uma pessoa moderadora da nossa equipe, que poderá restaurá-la ou removê-la. Reportes de endereço incorreto não ocultam a foto: a moderação confere e corrige o endereço.
             </li>
           </ul>
         </article>
@@ -100,13 +105,13 @@
         <article class="terms-clause-card">
           <h3 v-if="headingTag === 'h1'" class="terms-clause-title">1. Proteção Total dos Dados (Rostos e Placas)</h3>
           <h4 v-else class="terms-clause-title">1. Proteção Total dos Dados (Rostos e Placas)</h4>
-          <p>O Multei não armazena dados que possam identificar pessoas.</p>
+          <p>O Multei não armazena dados que possam identificar pessoas nas fotos. A única exceção de dado pessoal é o e-mail opcional do aviso de resolução (item 6).</p>
           <ul class="terms-subitems">
             <li>
-              <strong>Censura Imediata:</strong> Assim que uma foto é enviada, a nossa Inteligência Artificial aplica uma tarja (censura) automática sobre qualquer rosto humano e sobre a placa do veículo diretamente na imagem.
+              <strong>Censura Imediata:</strong> Assim que você escolhe a foto, ela é analisada pela Inteligência Artificial do Google (Gemini), que confere se a imagem é adequada e localiza rostos humanos e placas de veículos. Em seguida, uma tarja (censura) é aplicada sobre eles diretamente na imagem.
             </li>
             <li>
-              <strong>O que é salvo:</strong> Apenas a imagem já censurada é enviada e armazenada no nosso banco de dados. Nós nunca armazenamos ou guardamos a versão original (sem tarja) da foto.
+              <strong>O que é salvo:</strong> A versão original é usada somente durante essa análise e nunca é armazenada pelo Multei. Apenas a imagem já censurada é gravada no nosso banco de dados e exibida no mapa.
             </li>
           </ul>
         </article>
@@ -134,7 +139,7 @@
           </p>
           <ul class="terms-subitems">
             <li>
-              <strong>Exclusão pelo Mapa:</strong> Como não existe uma conta de usuário ou lista de "Minhas Ocorrências", a única forma de solicitar a exclusão de uma imagem já publicada é localizando a ocorrência específica no mapa público e utilizando o botão "Reportar ocorrência". A ocorrência reportada tem a foto ocultada e recebe o selo "Em revisão de denúncia" até que a moderação decida restaurá-la ou removê-la.
+              <strong>Exclusão pelo Mapa:</strong> Como não existe uma conta de usuário ou lista de "Minhas Ocorrências", a única forma de solicitar a exclusão de uma imagem já publicada é localizando a ocorrência específica no mapa público e utilizando o botão "Reportar ocorrência". Em reportes que envolvem a foto, ela fica ocultada com o selo "Em revisão de denúncia" até que a moderação decida restaurá-la ou removê-la.
             </li>
             <li>
               <strong>Irreversibilidade:</strong> Devido à natureza estritamente anônima do envio, não podemos atender a pedidos de exclusão enviados por e-mail (ex: "apaguem a foto que enviei ontem"), pois não temos como provar tecnicamente que a foto listada no banco de dados pertence à pessoa que está solicitando a remoção.
@@ -146,7 +151,7 @@
           <h3 v-if="headingTag === 'h1'" class="terms-clause-title">4. Infraestrutura e Servidores Fora do País</h3>
           <h4 v-else class="terms-clause-title">4. Infraestrutura e Servidores Fora do País</h4>
           <p>
-            Para processar a censura inteligente e manter o mapa no ar, o Multei utiliza a infraestrutura de serviços de computação em nuvem de grande porte. Ao usar o Multei, você está ciente de que os dados de tráfego (sempre tornados anônimos antes de serem salvos) podem ser processados em servidores localizados fora do Brasil. Esses parceiros tecnológicos possuem rigorosos protocolos globais de segurança e não utilizam as fotos censuradas do projeto para fins próprios.
+            Para processar a censura inteligente e manter o mapa no ar, o Multei utiliza serviços de computação em nuvem de grande porte: Google (Gemini para a análise das fotos, Firebase para o banco de dados e o armazenamento das imagens censuradas, Google Workspace para o envio de e-mails, Google Analytics e Google AdSense), Vercel (hospedagem do site) e Cloudflare (verificação anti-robô). Ao usar o Multei, você está ciente de que esses dados podem ser processados em servidores localizados fora do Brasil, conforme os termos e as políticas de privacidade de cada empresa, que adotam protocolos globais de segurança.
           </p>
         </article>
 
@@ -164,7 +169,7 @@
               <strong>Cookies de Publicidade (Google AdSense):</strong> Para ajudar a custear a manutenção do projeto, exibimos anúncios fornecidos pelo Google AdSense. O Google e seus parceiros utilizam cookies para exibir anúncios relevantes com base nas suas visitas anteriores ao nosso site ou a outros sites na internet.
             </li>
             <li>
-              <strong>Seu Controle:</strong> Você pode desativar o uso de cookies de publicidade personalizada acessando as "Configurações de Anúncios" da sua conta Google, ou configurar o seu próprio navegador para bloquear todos os cookies.
+              <strong>Sua escolha:</strong> Cookies de medição e de publicidade só são ativados se você escolher “Aceitar todos” no aviso de cookies. Com “Apenas essenciais”, anúncios ainda podem aparecer, mas sem personalização. A escolha vale por 30 dias para todo o site do Vale PcD e pode ser mudada a qualquer momento em “Preferências de cookies” (no rodapé do site ou no menu “Dúvidas?” do mapa). Você também pode gerenciar anúncios nas “Configurações de Anúncios” da sua conta Google ou bloquear cookies no navegador.
             </li>
           </ul>
         </article>
