@@ -51,7 +51,8 @@
           </div>
           <div class="metric-hero-value-row">
             <div class="metric-hero-value" :class="{ 'is-loading': isLoadingStats }">
-              {{ formatNumber(animatedStats.totalGeral) }}
+              <span aria-hidden="true">{{ formatCompact(animatedStats.totalGeral) }}</span>
+              <span class="sr-only">{{ formatNumber(animatedStats.totalGeral) }}</span>
             </div>
             <transition name="plus-one-pop">
               <span v-if="activeBadges.totalGeral" :key="badgeRenderKeys.totalGeral" class="live-plus-one-badge badge-hero-plus"
@@ -82,7 +83,8 @@
           </div>
           <div class="metric-number-row">
             <div class="metric-number" :class="{ 'is-loading': isLoadingStats }">
-              {{ formatNumber(animatedStats.infracoesTransito) }}
+              <span aria-hidden="true">{{ formatCompact(animatedStats.infracoesTransito) }}</span>
+              <span class="sr-only">{{ formatNumber(animatedStats.infracoesTransito) }}</span>
             </div>
             <transition name="plus-one-pop">
               <span v-if="activeBadges.infracoesTransito" :key="badgeRenderKeys.infracoesTransito"
@@ -105,7 +107,8 @@
           </div>
           <div class="metric-number-row">
             <div class="metric-number" :class="{ 'is-loading': isLoadingStats }">
-              {{ formatNumber(animatedStats.mobilidadeUrbana) }}
+              <span aria-hidden="true">{{ formatCompact(animatedStats.mobilidadeUrbana) }}</span>
+              <span class="sr-only">{{ formatNumber(animatedStats.mobilidadeUrbana) }}</span>
             </div>
             <transition name="plus-one-pop">
               <span v-if="activeBadges.mobilidadeUrbana" :key="badgeRenderKeys.mobilidadeUrbana"
@@ -128,7 +131,8 @@
           </div>
           <div class="metric-number-row">
             <div class="metric-number" :class="{ 'is-loading': isLoadingStats }">
-              {{ formatNumber(animatedStats.resolvidos) }}
+              <span aria-hidden="true">{{ formatCompact(animatedStats.resolvidos) }}</span>
+              <span class="sr-only">{{ formatNumber(animatedStats.resolvidos) }}</span>
             </div>
             <transition name="plus-one-pop">
               <span v-if="activeBadges.resolvidos" :key="badgeRenderKeys.resolvidos"
@@ -476,6 +480,16 @@ const animateValue = (key, targetValue) => {
 const formatNumber = (val) => {
   const num = Number(val) || 0;
   return num.toLocaleString('pt-BR');
+};
+
+// A partir de 1.000 mostra a forma curta (ex.: 1,2k; 3,4M), arredondando para baixo (1.999 → 1,9k).
+// O número completo continua disponível para leitores de tela.
+const formatCompact = (val) => {
+  const n = Math.max(0, Math.floor(Number(val) || 0));
+  if (n < 1000) return n.toLocaleString('pt-BR');
+  const [div, suffix] = n >= 1_000_000 ? [1_000_000, 'M'] : [1000, 'k'];
+  const short = Math.floor((n / div) * 10) / 10;
+  return `${short.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}${suffix}`;
 };
 
 onMounted(() => {
