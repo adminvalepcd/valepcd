@@ -19,6 +19,7 @@ import {
   notifyMulteiLiveDelta,
   normalizeVerificacao,
   isIncidentUnderReportReview,
+  isAddressOnlyReportReason,
   REPORT_REVIEW_FLAG_FIELD,
   REPORT_REVIEW_DATE_FIELD,
   PANEL_SESSION_MAX_DURATION_MS,
@@ -1127,8 +1128,11 @@ export async function mockReportIncidentInFirebase(
     incidentData?.geohash ||
     (latitude && longitude ? geohashForLocation([latitude, longitude]) : '');
 
-  // Opção A: se já foi validada como improcedente, apenas registra o novo report sem ocultar a foto novamente
-  const shouldFlagForReview = wasActive && !alreadyApprovedImprocedente;
+  // Opção A: se já foi validada como improcedente, apenas registra o novo report sem ocultar a foto novamente.
+  // "Endereço incorreto" não envolve a foto: vai para a moderação sem ocultá-la.
+  const isAddressOnly = isAddressOnlyReportReason(cleanReason);
+  const shouldFlagForReview = wasActive && !alreadyApprovedImprocedente && !isAddressOnly;
+  const keepExistingReviewFlag = isAddressOnly && isIncidentUnderReportReview(existingData);
 
   const resolvedFotoUrl = resolveMockPhotoUrl(
     existingData.fotoUrl ||
@@ -1193,7 +1197,7 @@ export async function mockReportIncidentInFirebase(
         )
       : '',
     ativo: wasActive,
-    [REPORT_REVIEW_FLAG_FIELD]: shouldFlagForReview,
+    [REPORT_REVIEW_FLAG_FIELD]: shouldFlagForReview || keepExistingReviewFlag,
     [REPORT_REVIEW_DATE_FIELD]: shouldFlagForReview
       ? reportedAtIso
       : String(existingReportData[REPORT_REVIEW_DATE_FIELD] || ''),
@@ -2707,4 +2711,35 @@ export async function mockReviewResolvedIncidentInFirebase(params: {
     revisado_por: reviewerEmail,
     observacao_admin: observacaoAdmin.trim()
   };
+}
+
+/** Mock de `updateIncidentAddressInFirebase` (endereço já validado pela função real). */
+export async function mockUpdateIncidentAddressInFirebase(params: {
+  item: Pick<ReportedIncidentPanelItem, 'id' | 'ocorrenciaId' | 'legacyDocIds'>;
+  address: { rua: string; bairro: string; cidade: string; estado: string };
+  editorLabel?: string;
+}): Promise<{ rua: string; bairro: string; cidade: string; estado: string; endereco_corrigido_em: string }> {
+  const ocorrenciaId = String(params.item.ocorrenciaId || params.item.id || '').trim();
+  if (!ocorrenciaId) throw new Error('ID da ocorrência inválido para correção de endereço.');
+  const store = getMockStore();
+  const nowIso = new Date().toISOString();
+  const payload = {
+    ...params.address,
+    ...buildCityStateKeys(params.address.cidade, params.address.estado),
+    endereco_corrigido_em: nowIso,
+    endereco_corrigido_por: String(params.editorLabel || '')
+  };
+  if (store.ocorrencias[ocorrenciaId]) {
+    store.ocorrencias[ocorrenciaId] = { ...store.ocorrencias[ocorrenciaId], ...payload };
+  }
+  for (const docId of [params.item.id, ocorrenciaId, ...(params.item.legacyDocIds || [])]) {
+    if (docId && store.reportadas[docId]) {
+      store.reportadas[docId] = { ...store.reportadas[docId], ...payload };
+    }
+  }
+  if (store.resolvidos[ocorrenciaId]) {
+    store.resolvidos[ocorrenciaId] = { ...store.resolvidos[ocorrenciaId], ...payload };
+  }
+  persistMockStore(store);
+  return { ...params.address, endereco_corrigido_em: nowIso };
 }

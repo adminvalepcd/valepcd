@@ -491,6 +491,25 @@
                     </p>
                   </li>
                 </ol>
+
+                <div v-if="isAddressReport" class="address-report-hint">
+                  <p>
+                    <span aria-hidden="true">📍</span>
+                    <strong>Reporte de endereço incorreto.</strong>
+                    Confira o local pelo mapa e corrija o endereço em “Dados da ocorrência”.
+                    <template v-if="!selectedItem.revisada">
+                      Depois, para encerrar, escolha “Manter no mapa e mostrar a foto”.
+                    </template>
+                  </p>
+                  <button
+                    v-if="!isEditingAddress"
+                    type="button"
+                    class="btn-edit-address"
+                    @click="startAddressEdit"
+                  >
+                    <span aria-hidden="true">✏️</span> Corrigir endereço agora
+                  </button>
+                </div>
               </div>
 
               <!-- Banner caso já tenha sido revisada -->
@@ -725,9 +744,105 @@
               </div>
               <div class="meta-item">
                 <span class="meta-label">Logradouro / Bairro</span>
-                <span class="meta-value">
-                  {{ [selectedItem.rua, selectedItem.bairro].filter(Boolean).join(' - ') || 'Não informado' }}
-                </span>
+                <div class="meta-value address-value-row">
+                  <span>
+                    {{ [selectedItem.rua, selectedItem.bairro].filter(Boolean).join(' - ') || 'Não informado' }}
+                  </span>
+                  <button
+                    v-if="!isEditingAddress"
+                    id="reports-edit-address-btn"
+                    type="button"
+                    class="btn-edit-address btn-edit-address-inline"
+                    @click="startAddressEdit"
+                  >
+                    <span aria-hidden="true">✏️</span> Editar endereço
+                  </button>
+                </div>
+                <p v-if="addressSuccess" class="address-feedback is-success" role="status">
+                  <span aria-hidden="true">✅</span> {{ addressSuccess }}
+                </p>
+              </div>
+              <div v-if="isEditingAddress" class="meta-item-full">
+                <form
+                  class="address-edit-form"
+                  aria-labelledby="reports-address-form-title"
+                  novalidate
+                  @submit.prevent="saveAddress"
+                  @keydown.esc.prevent="cancelAddressEdit"
+                >
+                  <p id="reports-address-form-title" class="address-form-title">Corrigir endereço</p>
+                  <p class="address-form-hint">
+                    Altera o endereço desta mesma ocorrência (não cria outro registro). A posição do pino no mapa não muda.
+                  </p>
+                  <div class="address-form-grid">
+                    <label class="address-field address-field-full">
+                      <span>Rua / logradouro</span>
+                      <input
+                        ref="addressFirstInputRef"
+                        v-model="addressForm.rua"
+                        type="text"
+                        maxlength="160"
+                        autocomplete="off"
+                      />
+                    </label>
+                    <label class="address-field">
+                      <span>Bairro</span>
+                      <input v-model="addressForm.bairro" type="text" maxlength="120" autocomplete="off" />
+                    </label>
+                    <label class="address-field">
+                      <span>Cidade <span class="address-required">(obrigatório)</span></span>
+                      <input
+                        v-model="addressForm.cidade"
+                        type="text"
+                        maxlength="120"
+                        autocomplete="off"
+                        required
+                        :aria-invalid="addressError && !addressForm.cidade.trim() ? 'true' : undefined"
+                        :aria-describedby="addressError ? 'reports-address-error' : undefined"
+                      />
+                    </label>
+                    <label class="address-field address-field-uf">
+                      <span>UF <span class="address-required">(obrigatório)</span></span>
+                      <select
+                        v-model="addressForm.estado"
+                        required
+                        :aria-invalid="addressError && !addressForm.estado ? 'true' : undefined"
+                        :aria-describedby="addressError ? 'reports-address-error' : undefined"
+                      >
+                        <option value="">Escolha</option>
+                        <option v-for="uf in BRAZIL_STATES" :key="uf" :value="uf">{{ uf }}</option>
+                      </select>
+                    </label>
+                  </div>
+                  <p v-if="addressError" id="reports-address-error" class="address-feedback is-error" role="alert">
+                    {{ addressError }}
+                  </p>
+                  <p v-if="geocodeInfo" class="address-feedback is-info" role="status">{{ geocodeInfo }}</p>
+                  <div class="address-form-actions">
+                    <button
+                      v-if="hasCoords(selectedItem)"
+                      type="button"
+                      class="btn-address-secondary"
+                      :disabled="isGeocodingAddress || isSavingAddress"
+                      @click="fillAddressFromPin"
+                    >
+                      <span aria-hidden="true">📍</span>
+                      {{ isGeocodingAddress ? 'Buscando endereço…' : 'Preencher pela localização do pino' }}
+                    </button>
+                    <span class="address-actions-spacer" aria-hidden="true"></span>
+                    <button
+                      type="button"
+                      class="btn-address-secondary"
+                      :disabled="isSavingAddress"
+                      @click="cancelAddressEdit"
+                    >
+                      Cancelar
+                    </button>
+                    <button type="submit" class="btn-address-primary" :disabled="isSavingAddress">
+                      {{ isSavingAddress ? 'Salvando…' : 'Salvar endereço' }}
+                    </button>
+                  </div>
+                </form>
               </div>
               <div class="meta-item">
                 <span class="meta-label">Classificação / Verificação</span>
@@ -781,6 +896,8 @@ import {
   refreshCurrentMulteiPanelProfile,
   fetchReportedIncidentsForPanel,
   reviewReportedIncidentInFirebase,
+  updateIncidentAddressInFirebase,
+  isAddressOnlyReportReason,
   type ReportedIncidentPanelItem,
   type ReportReviewDecision
 } from '~/services/firebaseService';
@@ -890,6 +1007,149 @@ interface PendingConfirm {
 const pendingConfirm = ref<PendingConfirm | null>(null);
 let confirmReturnFocusEl: HTMLElement | null = null;
 
+// Correção de endereço (reporte "Endereço incorreto" ou ajuste manual da moderação)
+interface AddressFormState {
+  rua: string;
+  bairro: string;
+  cidade: string;
+  estado: string;
+}
+const isEditingAddress = ref(false);
+const isSavingAddress = ref(false);
+const isGeocodingAddress = ref(false);
+const addressError = ref('');
+const addressSuccess = ref('');
+const geocodeInfo = ref('');
+const addressForm = ref<AddressFormState>({ rua: '', bairro: '', cidade: '', estado: '' });
+const addressFirstInputRef = ref<HTMLInputElement | null>(null);
+
+const isAddressReport = computed(() => {
+  const item = selectedItem.value;
+  if (!item) return false;
+  if (isAddressOnlyReportReason(item.motivo_report) || isAddressOnlyReportReason(item.motivo_denuncia)) return true;
+  return (item.historico_reports || []).some((entry) => isAddressOnlyReportReason(entry?.motivo));
+});
+
+const resetAddressEditState = () => {
+  isEditingAddress.value = false;
+  isSavingAddress.value = false;
+  isGeocodingAddress.value = false;
+  addressError.value = '';
+  addressSuccess.value = '';
+  geocodeInfo.value = '';
+};
+
+const getReviewerLabel = () =>
+  userProfile.value?.nomeCompleto
+    ? `${userProfile.value.nomeCompleto} (${userProfile.value.email})`
+    : userProfile.value?.email || '';
+
+const startAddressEdit = async () => {
+  const item = selectedItem.value;
+  if (!item) return;
+  const uf = (normalizeState(item.estado || '') || item.estado || '').trim().toUpperCase();
+  addressForm.value = {
+    rua: item.rua || '',
+    bairro: item.bairro || '',
+    cidade: item.cidade || '',
+    estado: (BRAZIL_STATES as readonly string[]).includes(uf) ? uf : ''
+  };
+  addressError.value = '';
+  addressSuccess.value = '';
+  geocodeInfo.value = '';
+  isEditingAddress.value = true;
+  await nextTick();
+  addressFirstInputRef.value?.focus();
+};
+
+const focusEditAddressButton = async () => {
+  await nextTick();
+  document.getElementById('reports-edit-address-btn')?.focus();
+};
+
+const cancelAddressEdit = () => {
+  if (isSavingAddress.value) return;
+  isEditingAddress.value = false;
+  addressError.value = '';
+  geocodeInfo.value = '';
+  void focusEditAddressButton();
+};
+
+const fillAddressFromPin = async () => {
+  const item = selectedItem.value;
+  if (!item || !hasCoords(item) || isGeocodingAddress.value) return;
+  isGeocodingAddress.value = true;
+  addressError.value = '';
+  geocodeInfo.value = '';
+  try {
+    const res = await $fetch<{ rua?: string; bairro?: string; cidade?: string; estado?: string; isBrazil?: boolean }>(
+      '/api/geocode',
+      { query: { lat: Number(item.latitude), lng: Number(item.longitude) } }
+    );
+    if (!res || res.isBrazil === false || (!res.cidade && !res.rua)) {
+      addressError.value = 'Não foi possível encontrar o endereço pela localização. Preencha manualmente.';
+      return;
+    }
+    const uf = (normalizeState(res.estado || '') || '').trim().toUpperCase();
+    addressForm.value = {
+      rua: res.rua || addressForm.value.rua,
+      bairro: res.bairro || addressForm.value.bairro,
+      cidade: res.cidade || addressForm.value.cidade,
+      estado: (BRAZIL_STATES as readonly string[]).includes(uf) ? uf : addressForm.value.estado
+    };
+    geocodeInfo.value = 'Campos preenchidos pela localização do pino. Confira antes de salvar.';
+    announceSr(geocodeInfo.value);
+  } catch {
+    addressError.value = 'Não foi possível buscar o endereço agora. Tente de novo ou preencha manualmente.';
+  } finally {
+    isGeocodingAddress.value = false;
+  }
+};
+
+const saveAddress = async () => {
+  const item = selectedItem.value;
+  if (!item || isSavingAddress.value) return;
+  addressError.value = '';
+  geocodeInfo.value = '';
+  if (!addressForm.value.cidade.trim()) {
+    addressError.value = 'Informe a cidade.';
+    return;
+  }
+  if (!addressForm.value.estado) {
+    addressError.value = 'Escolha o estado (UF).';
+    return;
+  }
+  isSavingAddress.value = true;
+  try {
+    const saved = await updateIncidentAddressInFirebase({
+      item,
+      address: { ...addressForm.value },
+      editorLabel: getReviewerLabel()
+    });
+    const fields = { rua: saved.rua, bairro: saved.bairro, cidade: saved.cidade, estado: saved.estado };
+    const idx = allReports.value.findIndex((i) => i.ocorrenciaId === item.ocorrenciaId);
+    if (idx !== -1) {
+      allReports.value[idx] = { ...allReports.value[idx], ...fields } as ReportedIncidentPanelItem;
+    }
+    selectedItem.value = (idx !== -1 ? allReports.value[idx] : null) || { ...item, ...fields };
+    const msg = item.revisada
+      ? 'Endereço salvo.'
+      : 'Endereço salvo. Para encerrar este reporte, escolha “Manter no mapa e mostrar a foto”.';
+    isEditingAddress.value = false;
+    addressSuccess.value = msg;
+    announceSr(msg);
+    void focusEditAddressButton();
+  } catch (err) {
+    const e = err as { code?: string; message?: string };
+    addressError.value =
+      e?.code === 'INVALID_ADDRESS' && e.message
+        ? e.message
+        : 'Não foi possível salvar o endereço. Verifique sua conexão e tente novamente.';
+  } finally {
+    isSavingAddress.value = false;
+  }
+};
+
 const adminSelectedPhotoIndex = ref(0);
 const adminOrigDuplicityPhotoIndex = ref(0);
 
@@ -903,6 +1163,7 @@ watch(
     motiveError.value = '';
     copyFallbackCode.value = '';
     copiedKey.value = '';
+    resetAddressEditState();
   }
 );
 
@@ -2053,6 +2314,201 @@ defineExpose({
   font-weight: 800;
   font-family: inherit;
   cursor: pointer;
+}
+
+/* Correção de endereço */
+.address-report-hint {
+  margin-top: 0.85rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  background: var(--pp-amber-bg);
+  border: 1.5px solid var(--pp-amber-border);
+  color: var(--pp-amber-text);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.address-report-hint p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.address-value-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+}
+
+.address-value-row + .address-feedback {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+}
+
+.btn-edit-address,
+.btn-address-secondary,
+.btn-address-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 1rem;
+  border-radius: 9999px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.btn-edit-address,
+.btn-address-secondary {
+  border: 2px solid var(--pp-border-strong);
+  background: var(--pp-surface);
+  color: var(--pp-text-primary);
+}
+
+.btn-address-primary {
+  border: 2px solid transparent;
+  background: var(--pp-accent);
+  color: var(--pp-accent-text);
+}
+
+.btn-edit-address-inline {
+  padding: 0.3rem 0.75rem;
+  font-size: 0.8rem;
+  border-width: 1.5px;
+}
+
+.btn-address-primary:hover:not(:disabled) {
+  background: var(--pp-accent-hover);
+}
+
+.btn-edit-address:disabled,
+.btn-address-secondary:disabled,
+.btn-address-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-edit-address:focus-visible,
+.btn-address-secondary:focus-visible,
+.btn-address-primary:focus-visible,
+.address-field input:focus-visible,
+.address-field select:focus-visible {
+  outline: 3px solid var(--pp-accent);
+  outline-offset: 2px;
+}
+
+.address-edit-form {
+  width: 100%;
+  padding: 0.9rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--pp-border);
+  background: var(--pp-surface-alt);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.address-form-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--pp-text-primary);
+}
+
+.address-form-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--pp-text-secondary);
+}
+
+.address-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 110px;
+  gap: 0.6rem;
+}
+
+.address-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--pp-text-primary);
+}
+
+.address-field-full {
+  grid-column: 1 / -1;
+}
+
+.address-required {
+  font-weight: 600;
+  color: var(--pp-text-secondary);
+}
+
+.address-field input,
+.address-field select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1.5px solid var(--pp-border-strong);
+  background: var(--pp-surface);
+  color: var(--pp-text-primary);
+  font-size: 0.92rem;
+  font-family: inherit;
+}
+
+.address-field input[aria-invalid='true'],
+.address-field select[aria-invalid='true'] {
+  border-color: var(--pp-red-border);
+}
+
+.address-feedback {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.address-feedback.is-success {
+  background: var(--pp-green-bg);
+  color: var(--pp-green-text);
+  border: 1px solid var(--pp-green-border);
+}
+
+.address-feedback.is-error {
+  background: var(--pp-red-bg);
+  color: var(--pp-red-text);
+  border: 1px solid var(--pp-red-border);
+}
+
+.address-feedback.is-info {
+  background: var(--pp-amber-bg);
+  color: var(--pp-amber-text);
+  border: 1px solid var(--pp-amber-border);
+}
+
+.address-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.address-actions-spacer {
+  flex: 1 1 auto;
+}
+
+@media (max-width: 600px) {
+  .address-form-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 960px) {

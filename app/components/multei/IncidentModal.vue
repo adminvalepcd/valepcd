@@ -576,6 +576,9 @@
               <template v-if="reportWasFlagged">
                 A ocorrência foi enviada para revisão e a foto ficará oculta até a análise da moderação.
               </template>
+              <template v-else-if="lastReportWasAddress">
+                Obrigado! A moderação vai conferir e corrigir o endereço desta ocorrência.
+              </template>
               <template v-else>
                 Obrigado! Seu reporte foi registrado e será considerado pela moderação.
               </template>
@@ -586,7 +589,10 @@
           </div>
 
           <form v-else class="report-form" novalidate @submit.prevent="handleSubmitReport">
-            <p class="report-hint">
+            <p v-if="isAddressReportSelected" class="report-hint">
+              A foto continua visível no mapa. A moderação confere e corrige o endereço.
+            </p>
+            <p v-else class="report-hint">
               Ao enviar, a ocorrência continua no mapa, mas a foto fica oculta até a análise da moderação.
             </p>
 
@@ -630,7 +636,7 @@
                 :aria-required="isReportDetailsRequired ? 'true' : 'false'"
                 :aria-invalid="reportError && isReportDetailsRequired ? 'true' : 'false'"
                 aria-describedby="report-details-hint"
-                placeholder="Ex: a foto não corresponde ao endereço informado."
+                :placeholder="isAddressReportSelected ? 'Ex: o endereço correto é Rua das Flores, Centro.' : 'Ex: a foto não corresponde ao endereço informado.'"
                 :disabled="isSubmittingReport"
               ></textarea>
               <p id="report-details-hint" class="report-details-hint">
@@ -961,6 +967,8 @@ const isSubmittingReport = ref(false);
 const reportError = ref('');
 const reportSuccess = ref(false);
 const reportWasFlagged = ref(false);
+const lastReportWasAddress = ref(false);
+const isAddressReportSelected = computed(() => reportReasonCode.value === 'endereco_incorreto');
 let reportOverlayCloseTimer = null;
 
 // "Ocorrência duplicada" só é oferecida quando o próprio registro foi marcado como possível duplicidade
@@ -1257,6 +1265,7 @@ const handleSubmitReport = async () => {
     const res = await reportIncidentInFirebase(id, composedReason, targetIncident);
 
     reportWasFlagged.value = Boolean(res?.flagged);
+    lastReportWasAddress.value = reportReasonCode.value === 'endereco_incorreto';
     reportSuccess.value = true;
 
     if (res?.flagged && id) {

@@ -98,7 +98,8 @@ import {
   mockReviewResolvedIncidentInFirebase,
   mockBackfillCityKeys,
   mockSubscribePanelChanges,
-  mockRequestPanelPasswordReset
+  mockRequestPanelPasswordReset,
+  mockUpdateIncidentAddressInFirebase
 } from './firebaseMockService';
 
 export { isFirebaseMockEnabled, resetFirebaseMockStore, MOCK_BH_DEFAULT_CENTER };
@@ -165,6 +166,7 @@ export type ReportReasonCode =
   | 'rosto_placa'
   | 'sem_problema'
   | 'credencial'
+  | 'endereco_incorreto'
   | 'local_errado'
   | 'duplicada'
   | 'outro';
@@ -174,10 +176,24 @@ export const REPORT_REASON_PRESETS: ReadonlyArray<{ code: ReportReasonCode; labe
   { code: 'rosto_placa', label: 'Meu rosto ou uma placa aparece sem desfoque' },
   { code: 'sem_problema', label: 'Não há infração ou problema na foto' },
   { code: 'credencial', label: 'Veículo com credencial visível' },
-  { code: 'local_errado', label: 'Local ou endereço errado' },
+  { code: 'endereco_incorreto', label: 'Endereço incorreto (rua, bairro ou cidade)' },
+  { code: 'local_errado', label: 'Local errado no mapa (pino fora do lugar)' },
   { code: 'duplicada', label: 'Ocorrência duplicada' },
   { code: 'outro', label: 'Outro motivo' }
 ];
+
+/**
+ * Motivos que não dizem respeito à foto: o reporte vai para a moderação, mas a foto continua
+ * visível (não entra em "Em revisão de denúncia"). A moderação corrige o endereço no painel.
+ */
+const ADDRESS_ONLY_REASON_CODES: ReadonlySet<ReportReasonCode> = new Set(['endereco_incorreto']);
+
+export function isAddressOnlyReportReason(reason: unknown): boolean {
+  const clean = String(reason ?? '').trim();
+  return REPORT_REASON_PRESETS.some(
+    (p) => ADDRESS_ONLY_REASON_CODES.has(p.code) && (clean === p.label || clean.startsWith(`${p.label}: `))
+  );
+}
 
 export const REPORT_DETAILS_MAX_LENGTH = 500;
 export const REPORT_OTHER_DETAILS_MIN_LENGTH = 10;
@@ -1606,8 +1622,12 @@ export async function reportIncidentInFirebase(
     incidentData?.geohash ||
     (latitude && longitude ? geohashForLocation([latitude, longitude]) : '');
 
-  // Opção A: se já foi validada como improcedente, apenas registra o novo report sem ocultar a foto novamente
-  const shouldFlagForReview = wasActive && !alreadyApprovedImprocedente;
+  // Opção A: se já foi validada como improcedente, apenas registra o novo report sem ocultar a foto novamente.
+  // "Endereço incorreto" não envolve a foto: vai para a moderação sem ocultá-la.
+  const isAddressOnly = isAddressOnlyReportReason(cleanReason);
+  const shouldFlagForReview = wasActive && !alreadyApprovedImprocedente && !isAddressOnly;
+  // Um reporte só de endereço nunca desfaz um "Em revisão de denúncia" já existente
+  const keepExistingReviewFlag = isAddressOnly && isIncidentUnderReportReview(existingData);
 
   const resolvedFotoUrl =
     existingData.fotoUrl ||
@@ -1663,10 +1683,10 @@ export async function reportIncidentInFirebase(
         )
       : '',
     ativo: wasActive,
-    [REPORT_REVIEW_FLAG_FIELD]: shouldFlagForReview,
+    [REPORT_REVIEW_FLAG_FIELD]: shouldFlagForReview || keepExistingReviewFlag,
     [REPORT_REVIEW_DATE_FIELD]: shouldFlagForReview
       ? reportedAtIso
-      : String(existingReportData[REPORT_REVIEW_DATE_FIELD] || ''),
+      : String(existingReportData[REPORT_REVIEW_DATE_FIELD] || existingData[REPORT_REVIEW_DATE_FIELD] || ''),
     motivo_denuncia: cleanReason,
     motivo_report: cleanReason,
     data_report: existingReportData.data_report || reportedAtIso,
@@ -4275,6 +4295,116 @@ export async function reviewReportedIncidentInFirebase(params: {
     revisado_por: reviewerEmail,
     observacao_admin: observacaoAdmin.trim()
   };
+}
+
+export interface IncidentAddressInput {
+  rua: string;
+  bairro: string;
+  cidade: string;
+  estado: string;
+}
+
+const ADDRESS_FIELD_LIMITS = { rua: 160, bairro: 120, cidade: 120 } as const;
+
+const cleanAddressText = (raw: unknown, max: number) =>
+  String(raw ?? '')
+    .replace(/[\u0000-\u001F\u007F<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+
+/**
+ * Valida e normaliza o endereço digitado pela moderação. Lança erro com `code = 'INVALID_ADDRESS'`
+ * (mensagem segura para exibir) quando cidade ou UF estiverem ausentes/ inválidas.
+ */
+export function sanitizeIncidentAddressInput(input: Partial<IncidentAddressInput>): IncidentAddressInput {
+  const rua = cleanAddressText(input.rua, ADDRESS_FIELD_LIMITS.rua);
+  const bairro = cleanAddressText(input.bairro, ADDRESS_FIELD_LIMITS.bairro);
+  const cidade = cleanAddressText(input.cidade, ADDRESS_FIELD_LIMITS.cidade);
+  const estado = (normalizeState(cleanAddressText(input.estado, 40)) || '').toUpperCase();
+  const fail = (message: string) => {
+    const err = new Error(message) as Error & { code?: string };
+    err.code = 'INVALID_ADDRESS';
+    return err;
+  };
+  if (!cidade) throw fail('Informe a cidade.');
+  if (!estado || !isValidBrazilUF(estado)) throw fail('Escolha um estado (UF) válido.');
+  return { rua, bairro, cidade, estado };
+}
+
+/**
+ * Moderação (admin) corrige o endereço de uma ocorrência no próprio registro, sem duplicar:
+ * atualiza `ocorrencias/{id}`, os documentos de `reportadas` e `resolvidos` ligados a ela e os
+ * caches locais do mapa. Grava quem corrigiu e quando (trilha de auditoria).
+ */
+export async function updateIncidentAddressInFirebase(params: {
+  item: Pick<ReportedIncidentPanelItem, 'id' | 'ocorrenciaId' | 'legacyDocIds'>;
+  address: Partial<IncidentAddressInput>;
+  editorLabel?: string;
+}): Promise<IncidentAddressInput & { endereco_corrigido_em: string }> {
+  const address = sanitizeIncidentAddressInput(params.address);
+  if (isFirebaseMockEnabled()) {
+    return mockUpdateIncidentAddressInFirebase({ ...params, address });
+  }
+  const ocorrenciaId = String(params.item.ocorrenciaId || params.item.id || '').trim();
+  if (!ocorrenciaId || ocorrenciaId.includes('/')) {
+    throw new Error('ID da ocorrência inválido para correção de endereço.');
+  }
+
+  const { db } = getFirebaseServices();
+  const nowIso = new Date().toISOString();
+  const editor = String(params.editorLabel || '').trim().slice(0, 200);
+  const payload = {
+    ...address,
+    ...buildCityStateKeys(address.cidade, address.estado),
+    endereco_corrigido_em: nowIso,
+    endereco_corrigido_por: editor
+  };
+
+  // 1. Documento principal da ocorrência (o que aparece no mapa)
+  await setDoc(doc(db, OCORRENCIAS_COLLECTION, ocorrenciaId), payload, { merge: true });
+
+  // 2. Cópias ligadas: reportadas (inclui IDs legados) e resolvidos, se existir
+  const reportDocIds = Array.from(
+    new Set(
+      [params.item.id, ocorrenciaId, ...(params.item.legacyDocIds || [])]
+        .map((v) => String(v || '').trim())
+        .filter((v) => v && !v.includes('/'))
+    )
+  );
+  await Promise.all(
+    reportDocIds.map(async (docId) => {
+      try {
+        const ref = doc(db, REPORTADAS_COLLECTION, docId);
+        const snap = await getDoc(ref);
+        if (snap.exists()) await setDoc(ref, payload, { merge: true });
+      } catch {}
+    })
+  );
+  try {
+    const resolvedRef = doc(db, RESOLVIDOS_COLLECTION, ocorrenciaId);
+    const resolvedSnap = await getDoc(resolvedRef);
+    if (resolvedSnap.exists()) await setDoc(resolvedRef, payload, { merge: true });
+  } catch {}
+
+  // 3. Caches locais do mapa refletem o novo endereço imediatamente
+  if (typeof window !== 'undefined') {
+    const patch = (inc: ReportedIncident): ReportedIncident =>
+      inc.id === ocorrenciaId
+        ? ({ ...inc, ...address, description: [address.rua, address.bairro, address.cidade, address.estado].filter(Boolean).join(' - ') } as ReportedIncident)
+        : inc;
+    try {
+      const cached = loadIncidentsFromLocalCache().map(patch);
+      localStorage.setItem('multei_cached_incidents', JSON.stringify(cached));
+    } catch {}
+    try {
+      saveRegionCacheEntries(
+        loadRegionCacheEntries().map((entry) => ({ ...entry, incidents: (entry.incidents || []).map(patch) }))
+      );
+    } catch {}
+  }
+
+  return { ...address, endereco_corrigido_em: nowIso };
 }
 
 /**
