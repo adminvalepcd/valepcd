@@ -1,6 +1,8 @@
 <template>
   <div class="home-page">
     <AppSeo :title="$t('seo.home.title')" :description="$t('seo.home.description')" />
+    <!-- Balão de novidade (aparece uma vez; leva ao card do Multei) -->
+    <HomeNewsBalloon target-id="card-multei" />
     <!-- Hero Section -->
     <section class="hero-section flex-center" aria-labelledby="hero-title">
       <div class="container hero-container">
@@ -52,6 +54,8 @@
 
           <!-- Project 2: Multei (mapa colaborativo com contador em tempo real) -->
           <div
+            id="card-multei"
+            tabindex="-1"
             class="pillar-card multei-live-card glass pulse-hover"
             :class="{ 'is-live-pulsing': isMulteiPulsing }"
             @focusin="isMulteiCardFocused = true"
@@ -644,6 +648,15 @@ function trackDownloadBandeira() {
 }
 
 /* Card Multei com Contador em Tempo Real */
+#card-multei {
+  scroll-margin-top: 100px;
+}
+
+#card-multei:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 4px;
+}
+
 .multei-live-card.is-live-pulsing {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px var(--primary-muted), var(--shadow-md);
