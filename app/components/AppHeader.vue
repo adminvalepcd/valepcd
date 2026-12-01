@@ -57,7 +57,7 @@
                 </NuxtLink>
               </li>
               <li>
-                <NuxtLink :to="{ path: localePath('/multei'), query: { ajuda: 'o-que-registrar' } }" class="dropdown-link" exact-active-class="active" @click="closeMulteiDropdown()">
+                <NuxtLink :to="localePath('/multei/o-que-registrar')" class="dropdown-link" exact-active-class="active" @click="closeMulteiDropdown()">
                   {{ $t('nav.multeiWhatToReport') }}
                 </NuxtLink>
               </li>
@@ -221,7 +221,7 @@
                     </NuxtLink>
                   </li>
                   <li>
-                    <NuxtLink :to="{ path: localePath('/multei'), query: { ajuda: 'o-que-registrar' } }" @click="mobileMenuOpen = false" class="mobile-sub-link">
+                    <NuxtLink :to="localePath('/multei/o-que-registrar')" @click="mobileMenuOpen = false" class="mobile-sub-link">
                       {{ $t('nav.multeiWhatToReport') }}
                     </NuxtLink>
                   </li>
