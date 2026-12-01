@@ -22,7 +22,41 @@
           <li><NuxtLink :to="localePath('/')" class="footer-link">{{ $t('nav.home') }}</NuxtLink></li>
           <li><NuxtLink :to="localePath('/servicos')" class="footer-link">{{ $t('nav.services') }}</NuxtLink></li>
           <li><NuxtLink :to="localePath('/psicoterapia')" class="footer-link">{{ $t('nav.psychotherapy') }}</NuxtLink></li>
-          <li><NuxtLink :to="localePath('/multei')" class="footer-link">{{ $t('nav.multei') }}</NuxtLink></li>
+          <li class="footer-link-group">
+            <span class="footer-group-title">{{ $t('nav.multei') }}</span>
+            <ul class="footer-sub-links">
+              <li>
+                <NuxtLink :to="localePath('/multei')" class="footer-sub-link">
+                  {{ $t('nav.multeiMap') }}
+                </NuxtLink>
+              </li>
+              <li>
+                <NuxtLink :to="localePath('/multei/sobre')" class="footer-sub-link">
+                  {{ $t('nav.multeiAbout') }}
+                </NuxtLink>
+              </li>
+              <li>
+                <NuxtLink :to="localePath('/multei/orientacoes')" class="footer-sub-link">
+                  {{ $t('nav.multeiGuide') }}
+                </NuxtLink>
+              </li>
+              <li>
+                <NuxtLink :to="localePath('/multei/credencial')" class="footer-sub-link">
+                  {{ $t('nav.multeiCredential') }}
+                </NuxtLink>
+              </li>
+              <li>
+                <NuxtLink :to="localePath('/multei/o-que-registrar')" class="footer-sub-link">
+                  {{ $t('nav.multeiWhatToReport') }}
+                </NuxtLink>
+              </li>
+              <li>
+                <NuxtLink :to="localePath('/multei/termos')" class="footer-sub-link">
+                  {{ $t('nav.multeiTerms') }}
+                </NuxtLink>
+              </li>
+            </ul>
+          </li>
           <li><NuxtLink :to="localePath('/blog')" class="footer-link">{{ $t('nav.blog') }}</NuxtLink></li>
           <li class="footer-link-group">
             <span class="footer-group-title">{{ $t('nav.institutional') }}</span>
