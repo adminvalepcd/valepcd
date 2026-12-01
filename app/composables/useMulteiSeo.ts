@@ -4,15 +4,15 @@
  * do Multei aparece no WhatsApp/redes com o card do Vale PcD.
  *
  * Arquivos de marca em public/images/multei/:
- * - og-multei.jpg (1200x630, fundo branco) → imagem de compartilhamento
+ * - og-multei.webp (1200x630, fundo branco) → imagem de compartilhamento
  * - logo-multei.webp (roxa, fundo branco) / logo-multei-dark.webp (branca, fundo preto)
- * - logo-multei-512.png (quadrada, fundo branco) → dados estruturados
+ * - logo-multei-512.webp (quadrada, fundo branco) → dados estruturados
  */
 const SITE_URL = 'https://www.valepcd.com.br';
 
 export const MULTEI_TAGLINE = 'Por cidades mais acessíveis';
-export const MULTEI_OG_IMAGE = `${SITE_URL}/images/multei/og-multei.jpg`;
-export const MULTEI_LOGO_SQUARE = `${SITE_URL}/images/multei/logo-multei-512.png`;
+export const MULTEI_OG_IMAGE = `${SITE_URL}/images/multei/og-multei.webp`;
+export const MULTEI_LOGO_SQUARE = `${SITE_URL}/images/multei/logo-multei-512.webp`;
 
 export function useMulteiSeo(options: {
   /** Título no card de compartilhamento (pode ser diferente do <title>). */
@@ -33,7 +33,7 @@ export function useMulteiSeo(options: {
     ogDescription: options.shareDescription,
     ogImage: MULTEI_OG_IMAGE,
     ogImageSecureUrl: MULTEI_OG_IMAGE,
-    ogImageType: 'image/jpeg',
+    ogImageType: 'image/webp',
     ogImageWidth: 1200,
     ogImageHeight: 630,
     ogImageAlt: imageAlt,
