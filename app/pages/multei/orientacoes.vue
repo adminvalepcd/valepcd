@@ -12,145 +12,222 @@
       </NuxtLink>
     </div>
 
-    <!-- Cabeçalho da Página de Orientações Beta -->
+    <!-- Cabeçalho da página de orientações -->
     <header class="hero-header">
       <div class="badge-group">
-        <span class="badge-pill badge-beta"><span aria-hidden="true">🧪</span> Versão Beta Experimental</span>
-        <span class="badge-pill">Guia do Beta Tester</span>
+        <span class="badge-pill">Guia de uso</span>
+        <span class="badge-pill">Anônimo e gratuito</span>
       </div>
       <h1 class="page-title">
-        Orientações de Uso do <span class="gradient-text">Multei</span>
+        Como usar o <span class="gradient-text">Multei</span>
       </h1>
       <p class="page-subtitle">
-        Obrigado por participar dos testes! Conheça o propósito da ferramenta, aprenda a capturar a foto ideal para a nossa Inteligência Artificial e saiba como enviar seu feedback anônimo.
+        Registre em poucos passos uma vaga PcD ocupada sem direito ou um problema de acessibilidade na sua cidade.
+        Veja como tirar a foto certa e acompanhar o que acontece depois. O registro é anônimo e a sua privacidade é protegida.
       </p>
     </header>
 
     <!-- 1. O que é o Multei -->
-    <section class="info-card glass-panel" aria-labelledby="sec-about">
+    <section class="info-card" aria-labelledby="sec-about">
       <div class="info-card-header">
         <span class="info-icon" aria-hidden="true">🛡️</span>
         <div>
-          <span class="section-tag">O Projeto</span>
+          <span class="section-tag">O projeto</span>
           <h2 id="sec-about" class="card-title">O que é o Multei?</h2>
         </div>
       </div>
       <p class="card-text">
-        O <strong>Multei</strong> é uma plataforma colaborativa e educativa do portal <strong>Vale PcD</strong> para mapeamento de uso irregular de vagas exclusivas para Pessoas com Deficiência. Nosso objetivo é gerar conscientização cidadã e dados estatísticos sobre acessibilidade urbana — <strong>sem expor dados pessoais</strong>.
+        O <strong>Multei</strong> é um mapa colaborativo da ONG <strong>Vale PcD</strong>. Qualquer pessoa pode registrar
+        o uso irregular de vagas exclusivas e os problemas de acessibilidade nas ruas. Os registros viram dados públicos
+        que ajudam a cobrar fiscalização e melhorias, <strong>sem expor ninguém</strong>.
       </p>
       <p class="card-text">
-        Toda imagem enviada passa por uma camada de visão computacional e Inteligência Artificial que <strong>detecta e desfoca automaticamente placas de veículos e rostos de pessoas</strong> antes de a ocorrência aparecer no mapa. O envio é 100% anônimo.
+        Antes de qualquer foto aparecer no mapa, a nossa Inteligência Artificial <strong>desfoca automaticamente placas de
+        veículos e rostos de pessoas</strong>. Você não precisa criar conta nem informar seus dados.
+      </p>
+      <p class="card-text">
+        <strong>Importante:</strong> o Multei não aplica multas e não substitui a fiscalização oficial. Para pedir
+        fiscalização na hora, procure o órgão de trânsito da sua cidade.
       </p>
     </section>
 
-    <!-- 2. Como Utilizar para Denunciar & Dica da Foto Ideal -->
+    <!-- 2. O que dá para registrar -->
+    <section class="guide-section" aria-labelledby="sec-types">
+      <div class="section-heading">
+        <span class="section-tag">Tipos de ocorrência</span>
+        <h2 id="sec-types" class="section-title">O que dá para registrar</h2>
+      </div>
+      <div class="category-grid">
+        <div class="category-card">
+          <span class="category-card-icon" aria-hidden="true">♿</span>
+          <h3 class="step-title">Infração de trânsito</h3>
+          <p class="step-text">
+            Carro sem credencial em vaga exclusiva para pessoa com deficiência ou pessoa idosa, carro parado em área
+            zebrada ou sobre a faixa de pedestres.
+          </p>
+        </div>
+        <div class="category-card">
+          <span class="category-card-icon" aria-hidden="true">🚧</span>
+          <h3 class="step-title">Mobilidade urbana</h3>
+          <p class="step-text">
+            Calçada irregular ou quebrada, obstáculos no caminho, obras sem passagem segura, falta de rampa ou de outros
+            itens de acessibilidade.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Passo a passo e foto ideal -->
     <section class="guide-section" aria-labelledby="sec-how-to">
       <div class="section-heading">
-        <span class="section-tag">Passo a Passo</span>
-        <h2 id="sec-how-to" class="section-title">Como utilizar a plataforma e tirar a foto ideal</h2>
-        <p class="section-desc">
-          Para que a Inteligência Artificial compreenda o contexto da vaga e aprove a ocorrência rapidamente, siga estas recomendações:
-        </p>
+        <span class="section-tag">Passo a passo</span>
+        <h2 id="sec-how-to" class="section-title">Como registrar uma ocorrência</h2>
       </div>
 
-      <!-- Destaque da Foto Ideal -->
-      <div class="photo-tip-box">
-        <div class="photo-tip-badge"><span aria-hidden="true">📸</span> Regra de Ouro da Fotografia</div>
-        <h3 class="photo-tip-title">O que deve aparecer na foto?</h3>
-        <p class="photo-tip-desc">
-          A melhor foto para análise da IA é aquela que mostra claramente <strong>o veículo estacionado sobre a vaga junto com a sinalização vertical (placa PcD) ou a pintura de acessibilidade no chão</strong>.
-        </p>
-        <div class="photo-comparison-grid">
-          <div class="comparison-item is-good">
-            <div class="comparison-status"><span aria-hidden="true">✅</span> Foto Ideal (Recomendada)</div>
-            <p>
-              Enquadra o carro ocupando a vaga <strong>e</strong> o símbolo internacional de acesso (no asfalto ou na placa vertical
-              ao fundo).
-              Nas ocorrências de <strong>infração de trânsito</strong>, você também pode incluir uma <strong>2ª foto complementar</strong> (botão
-              <strong>"<span aria-hidden="true">➕</span> Adicionar outra"</strong>), especialmente <strong>quando a 1ª foto for tirada da traseira do
-                veículo</strong> (exceto motos): tire a 2ª foto da <strong>frente mostrando o painel sem a credencial</strong> e com
-              a <strong>placa visível nas duas fotos (para conferência da IA)</strong> para dar mais credibilidade à ocorrência.
-            </p>
-          </div>
-          <div class="comparison-item is-bad">
-            <div class="comparison-status"><span aria-hidden="true">⚠️</span> Foto Difícil para a IA</div>
-            <p>Fotos muito fechadas apenas no para-choque/vidro, sem mostrar que o local é de fato uma vaga regulamentada para PcD.</p>
-          </div>
-        </div>
-<div class="second-photo-tip-card">
-  <div class="comparison-status"><span aria-hidden="true">➕</span> Quando e como enviar a 2ª foto (Infração de trânsito)?</div>
-  <p>
-    <strong>Quando deve ocorrer:</strong> Sempre que a 1ª foto mostrar apenas a <strong>traseira do carro</strong>
-    (exceto motos) ou quando você quiser complementar a ocorrência com um segundo ângulo. Fotografar a dianteira mostrando
-    o para-brisa/painel sem a credencial PcD aumenta a credibilidade da ocorrência.
-  </p>
-  <p class="mt-2">
-    <strong>Regras para aprovação da 2ª foto:</strong> As duas fotos precisam ser de <strong>ângulos diferentes</strong>
-    e a <strong>placa do veículo deve estar visível e legível tanto na 1ª quanto na 2ª foto</strong> (a IA confere na
-    hora se é o mesmo veículo e, em seguida, aplica o desfoque de privacidade nas placas e nos rostos e <strong>não
-      salva esses dados</strong>).
-  </p>
-</div>
-      </div>
-
-      <!-- Passos de uso -->
       <div class="steps-grid">
         <div class="step-card">
           <span class="step-number">1</span>
-          <h3 class="step-title">Toque em "Registrar"</h3>
-          <p class="step-text">Na tela do mapa, toque no botão flutuante roxo "Registrar", no canto inferior, para registrar uma nova ocorrência. A localização (GPS) só é solicitada quando você escolhe — ao tocar em "Registrar" ou em "Ativar GPS" —, nunca automaticamente ao abrir a página.</p>
+          <h3 class="step-title">Toque em “Registrar”</h3>
+          <p class="step-text">
+            No mapa, toque no botão roxo “Registrar” e escolha o tipo de ocorrência. A localização (GPS) só é pedida
+            quando você toca em “Registrar” ou em “Ativar GPS”, nunca ao abrir a página.
+          </p>
         </div>
 
         <div class="step-card">
           <span class="step-number">2</span>
-          <h3 class="step-title">Capture ou Envie a Foto</h3>
-          <p class="step-text">Tire a foto na hora pela câmera integrada ou escolha da galeria lembrando de incluir a sinalização da vaga + veículo.</p>
+          <h3 class="step-title">Tire ou envie a foto</h3>
+          <p class="step-text">Use a câmera na hora ou escolha uma foto da galeria. Veja abaixo como fazer a foto ideal.</p>
         </div>
 
         <div class="step-card">
           <span class="step-number">3</span>
-          <h3 class="step-title">Análise e Anonimização</h3>
-          <p class="step-text">Aguarde alguns segundos enquanto a IA analisa a ocorrência e aplica o desfoque (blur) em placas e rostos.</p>
+          <h3 class="step-title">Aguarde a análise</h3>
+          <p class="step-text">Em poucos segundos, a IA confere a foto e desfoca placas e rostos.</p>
         </div>
 
         <div class="step-card">
           <span class="step-number">4</span>
-          <h3 class="step-title">Confirme o Local no Mapa</h3>
-          <p class="step-text">Verifique se o pino está no endereço correto (se você autorizou o GPS, a localização é preenchida automaticamente) e conclua o registro da ocorrência!</p>
+          <h3 class="step-title">Confira o local e conclua</h3>
+          <p class="step-text">
+            Veja se o pino está no lugar certo (com o GPS ativo, ele já vem preenchido) e conclua. A ocorrência aparece
+            no mapa.
+          </p>
         </div>
       </div>
     </section>
 
-    <!-- 3. Limites do Gemini & Aviso Experimental -->
+    <section class="guide-section" aria-labelledby="sec-photo">
+      <div class="photo-tip-box">
+        <div class="photo-tip-badge"><span aria-hidden="true">📸</span> Dica de ouro</div>
+        <h2 id="sec-photo" class="photo-tip-title">O que deve aparecer na foto?</h2>
+        <p class="photo-tip-desc">
+          A melhor foto mostra <strong>o problema e o contexto ao mesmo tempo</strong>. Em vagas, por exemplo, mostre o
+          veículo estacionado <strong>junto com a placa de sinalização PcD ou a pintura no chão</strong>.
+        </p>
+        <div class="photo-comparison-grid">
+          <div class="comparison-item is-good">
+            <div class="comparison-status"><span aria-hidden="true">✅</span> Foto recomendada</div>
+            <p>
+              Mostra o carro ocupando a vaga <strong>e</strong> o símbolo de acessibilidade, no asfalto ou na placa ao
+              fundo. Em mobilidade urbana, mostre o obstáculo e um pouco da rua em volta.
+            </p>
+          </div>
+          <div class="comparison-item is-bad">
+            <div class="comparison-status"><span aria-hidden="true">⚠️</span> Foto que pode ser recusada</div>
+            <p>
+              Foto muito fechada, só no para-choque ou no vidro, sem mostrar que o local é uma vaga reservada. Fotos
+              escuras ou tremidas também dificultam a análise.
+            </p>
+          </div>
+        </div>
+        <div class="second-photo-tip-card">
+          <div class="comparison-status"><span aria-hidden="true">➕</span> Segunda foto (infração de trânsito)</div>
+          <p>
+            Se a 1ª foto mostra só a <strong>traseira do carro</strong> (exceto motos), toque em
+            <strong>“<span aria-hidden="true">➕</span> Adicionar outra”</strong> e fotografe a <strong>frente, mostrando o
+            painel sem a credencial</strong>. Isso dá mais credibilidade à ocorrência.
+          </p>
+          <p class="mt-2">
+            As duas fotos precisam ser de <strong>ângulos diferentes</strong> e mostrar a <strong>placa legível</strong>.
+            A IA confere se é o mesmo veículo e depois desfoca placas e rostos. Esses dados <strong>não são salvos</strong>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Depois do registro -->
+    <section class="guide-section" aria-labelledby="sec-after">
+      <div class="section-heading">
+        <span class="section-tag">Depois do registro</span>
+        <h2 id="sec-after" class="section-title">Acompanhe e ajude a manter o mapa certo</h2>
+      </div>
+      <div class="steps-grid">
+        <div class="step-card">
+          <span class="category-card-icon" aria-hidden="true">✅</span>
+          <h3 class="step-title">Problema resolvido</h3>
+          <p class="step-text">
+            Passou por um problema de mobilidade urbana que já foi consertado? Abra a ocorrência, toque em “Problema
+            resolvido” e envie uma foto atual do local. A correção é confirmada pelo órgão responsável ou pela moderação.
+          </p>
+        </div>
+        <div class="step-card">
+          <span class="category-card-icon" aria-hidden="true">📬</span>
+          <h3 class="step-title">Me avise quando resolver</h3>
+          <p class="step-text">
+            Nas ocorrências de mobilidade urbana, deixe seu e-mail e receba <strong>um único aviso</strong> quando o
+            problema for resolvido. O e-mail é guardado de forma protegida e apagado logo depois do aviso.
+          </p>
+        </div>
+        <div class="step-card">
+          <span class="category-card-icon" aria-hidden="true">🚩</span>
+          <h3 class="step-title">Reportar ocorrência</h3>
+          <p class="step-text">
+            Viu uma placa ou um rosto sem desfoque, um registro duplicado ou um endereço errado? Abra a ocorrência e
+            toque em “Reportar ocorrência”. Em casos de privacidade, a foto fica oculta até a moderação revisar.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Bom saber -->
     <section class="warning-banner" aria-labelledby="sec-limits">
       <div class="warning-header">
-        <span class="warning-icon" aria-hidden="true">⚡</span>
+        <span class="warning-icon" aria-hidden="true">💡</span>
         <div>
-          <span class="warning-tag">Importante para Beta Testers</span>
-          <h2 id="sec-limits" class="warning-title">Limites da IA Gemini e Natureza Experimental</h2>
+          <span class="warning-tag">Bom saber</span>
+          <h2 id="sec-limits" class="warning-title">Segurança e funcionamento</h2>
         </div>
       </div>
 
       <ul class="warning-list">
         <li>
-          <strong>Sistema Experimental sujeito a falhas:</strong> Esta é uma versão <em>Beta</em>. A IA pode ocasionalmente recusar uma foto válida, demorar alguns segundos extras ou não identificar um ângulo complexo de primeira.
+          <strong>Sua segurança vem primeiro:</strong> não aborde nem discuta com motoristas e não se coloque em risco
+          para tirar a foto. Fotografe de um lugar seguro.
         </li>
         <li>
-          <strong>Cotas e Limites do Google Gemini:</strong> Utilizamos a API do Google Gemini para visão computacional. Para evitar sobrecarga e manter a ferramenta gratuita para a comunidade, há um limite de requisições por minuto. Para ajudar a custear a análise, um breve anúncio recompensado é exibido a cada 2 ocorrências registradas (antes de começar a próxima) ou a cada 4 análises de fotos, já que a análise por IA é o que mais consome. No uso normal, uma ocorrência com até 2 fotos não é interrompida no meio do registro; o anúncio na 2ª foto só aparece quando há muitas tentativas seguidas.
+          <strong>A IA pode errar:</strong> às vezes uma foto válida é recusada ou a análise demora um pouco mais. Se
+          isso acontecer, tente de outro ângulo, com mais luz e mostrando a sinalização.
         </li>
         <li>
-          <strong>Moderação Comunitária Ativa:</strong> Caso perceba que alguma foto no mapa não borrou adequadamente uma placa ou rosto, clique no pino da ocorrência e utilize o botão <strong>"<span aria-hidden="true">🚩</span> Reportar ocorrência"</strong>. A ocorrência continua no mapa, mas com a foto oculta e o selo <strong>"Em revisão de denúncia"</strong>, até que a moderação a restaure ou a remova.
+          <strong>Por que aparece anúncio:</strong> a análise das fotos por IA tem custo. Para manter o Multei gratuito,
+          um anúncio curto pode aparecer entre um registro e outro, nunca no meio de um registro comum.
+        </li>
+        <li>
+          <strong>Tem direito à vaga e ainda não tem a credencial?</strong>
+          <NuxtLink to="/multei/credencial" class="inline-link">Veja como pedir a credencial de estacionamento no seu estado</NuxtLink>.
         </li>
       </ul>
     </section>
 
-    <!-- 4. Card de Feedback Anônimo -->
+    <!-- 6. Fale com a gente -->
     <section class="feedback-cta-card" aria-labelledby="sec-feedback">
       <div class="feedback-content">
         <span class="feedback-badge"><span aria-hidden="true">💬</span> Sua opinião constrói o Multei</span>
-        <h2 id="sec-feedback" class="feedback-title">Encontrou um bug ou tem uma sugestão?</h2>
+        <h2 id="sec-feedback" class="feedback-title">Encontrou um erro ou tem uma sugestão?</h2>
         <p class="feedback-desc">
-          Como Beta Tester, seu relato é fundamental! Conte para nós se a IA acertou na análise da sua foto, se o GPS funcionou bem no seu aparelho ou o que podemos melhorar. O formulário é rápido e <strong>100% anônimo</strong>.
+          Conte para a gente o que funcionou, o que deu errado e o que podemos melhorar. O formulário é rápido e
+          <strong>100% anônimo</strong>.
         </p>
         <div class="feedback-actions">
           <a
@@ -159,12 +236,13 @@
             rel="noopener noreferrer"
             class="btn-feedback-form"
           >
-            <span><span aria-hidden="true">📝</span> Responder Formulário de Feedback Anônimo</span>
+            <span><span aria-hidden="true">📝</span> Enviar sugestão anônima</span>
             <NewWindowIcon />
+            <span class="sr-only">(abre em nova aba)</span>
           </a>
 
           <NuxtLink to="/multei" class="btn-return-secondary">
-            Voltar para o Mapa Multei
+            Voltar para o mapa
           </NuxtLink>
         </div>
       </div>
@@ -174,11 +252,11 @@
 
 <script setup>
 useHead({
-  title: 'Orientações para Beta Testers - Multei | Vale PcD',
+  title: 'Como usar o Multei: guia para registrar ocorrências | Vale PcD',
   meta: [
     {
       name: 'description',
-      content: 'Guia de orientações para Beta Testers do Multei: como fotografar vagas PcD, funcionamento experimental da IA Gemini e formulário de feedback anônimo.'
+      content: 'Aprenda a registrar no Multei vagas PcD ocupadas sem direito e problemas de acessibilidade: como tirar a foto ideal, acompanhar a resolução e reportar erros.'
     }
   ],
   link: [
@@ -257,10 +335,38 @@ useMulteiSeo({
   letter-spacing: 0.6px;
 }
 
-.badge-beta {
-  background: #fef3c7;
-  color: #b45309;
-  border: 1px solid #fde68a;
+/* Tipos de ocorrência */
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.category-card {
+  background: var(--surface, #ffffff);
+  border: 1px solid rgba(134, 0, 125, 0.16);
+  border-left: 5px solid var(--primary, #86007D);
+  border-radius: 14px;
+  padding: 1.25rem 1.3rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+}
+
+.category-card-icon {
+  display: block;
+  font-size: 1.7rem;
+  line-height: 1;
+  margin-bottom: 0.6rem;
+}
+
+.inline-link {
+  color: #78350f;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.inline-link:hover {
+  text-decoration-thickness: 2px;
 }
 
 .page-title {
@@ -490,7 +596,7 @@ useMulteiSeo({
   margin: 0;
 }
 
-/* Banner de Aviso Experimental & Limites Gemini */
+/* Quadro "Bom saber" (segurança e funcionamento) */
 .warning-banner {
   background: #fffbeb;
   border: 1.5px solid #fde68a;
