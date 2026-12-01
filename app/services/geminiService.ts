@@ -8,14 +8,8 @@ import type {
 } from '../types';
 
 
-const CANDIDATE_MODELS = [
-  'gemini-flash-lite-latest',
-  'gemini-3.1-flash-lite',
-  'gemini-3.5-flash-lite',
-  'gemini-flash-latest',
-  'gemini-3.8-flash',
-  'gemini-3.6-flash'
-];
+// Modelo único (plano pago): sempre e somente o Gemini 3.1 Flash-Lite, sem modelos de reserva.
+const CANDIDATE_MODELS = ['gemini-3.1-flash-lite'];
 
 export function normalizeVehiclePlate(raw?: unknown): string {
   if (typeof raw !== 'string') return '';

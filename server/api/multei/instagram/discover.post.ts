@@ -11,13 +11,8 @@ import {
   type InstagramServerConfig
 } from '../../../utils/instagramGraph';
 
-const DISCOVERY_MODELS = [
-  'gemini-3.8-flash',
-  'gemini-3.6-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite',
-  'gemini-flash-lite-latest'
-];
+// Modelo único (plano pago): sempre e somente o Gemini 3.1 Flash-Lite.
+const DISCOVERY_MODELS = ['gemini-3.1-flash-lite'];
 
 const STOPWORDS = new Set(['de', 'da', 'do', 'das', 'dos', 'e']);
 
