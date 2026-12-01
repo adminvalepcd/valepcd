@@ -58,11 +58,7 @@ export default defineNuxtConfig({
           '/es/multei/painel',
           '/multei/cancelar-aviso',
           '/en/multei/cancelar-aviso',
-          '/es/multei/cancelar-aviso',
-          // Rascunho em revisão: remover estas 3 linhas ao publicar a página de credencial
-          '/multei/credencial',
-          '/en/multei/credencial',
-          '/es/multei/credencial'
+          '/es/multei/cancelar-aviso'
         ]
       },
       blog: {

@@ -227,16 +227,14 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue';
 
-// Já está no menu "Dúvidas?" do Multei. Até o lançamento: noindex abaixo e exclusão no sitemap
-// (nuxt.config.ts). No lançamento: remover o noindex e as 3 linhas de exclusão do sitemap.
+// Página pública: no menu "Dúvidas?" do Multei e no sitemap.
 useHead({
   title: 'Credencial de estacionamento para pessoa com deficiência - Multei | Vale PcD',
   meta: [
     {
       name: 'description',
       content: 'Como conseguir a credencial de estacionamento para pessoa com deficiência em cada estado do Brasil: quem tem direito, documentos e onde pedir.'
-    },
-    { name: 'robots', content: 'noindex, nofollow' }
+    }
   ],
   link: [
     { rel: 'icon', type: 'image/svg+xml', href: '/favicon-multei.svg' },
