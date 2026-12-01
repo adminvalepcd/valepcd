@@ -13,6 +13,7 @@
     </div>
 
     <!-- Cabeçalho da página de orientações -->
+    <MulteiBrandLogo />
     <header class="hero-header">
       <div class="badge-group">
         <span class="badge-pill">Guia de uso</span>
@@ -22,7 +23,7 @@
         Como usar o <span class="gradient-text">Multei</span>
       </h1>
       <p class="page-subtitle">
-        Registre em poucos passos uma vaga PcD ocupada sem direito ou um problema de acessibilidade na sua cidade.
+        Registre em poucos passos uma vaga PcD ocupada sem direito ou problemas de mobilidade urbana (calçadas esburacadas, falta de rampas etc.).
         Veja como tirar a foto certa e acompanhar o que acontece depois. O registro é anônimo e a sua privacidade é protegida.
       </p>
     </header>
@@ -38,7 +39,7 @@
       </div>
       <p class="card-text">
         O <strong>Multei</strong> é um mapa colaborativo da ONG <strong>Vale PcD</strong>. Qualquer pessoa pode registrar
-        o uso irregular de vagas exclusivas e os problemas de acessibilidade nas ruas. Os registros viram dados públicos
+        o uso irregular de vagas exclusivas e os problemas de mobilidade urbana (calçadas esburacadas, falta de rampas etc.). Os registros viram dados públicos
         que ajudam a cobrar fiscalização e melhorias, <strong>sem expor ninguém</strong>.
       </p>
       <p class="card-text">
@@ -256,7 +257,7 @@ useHead({
   meta: [
     {
       name: 'description',
-      content: 'Aprenda a registrar no Multei vagas PcD ocupadas sem direito e problemas de acessibilidade: como tirar a foto ideal, acompanhar a resolução e reportar erros.'
+      content: 'Aprenda a registrar no Multei vagas PcD ocupadas sem direito e problemas de mobilidade urbana, como calçadas esburacadas e falta de rampas: foto ideal, resolução e mais.'
     }
   ],
   link: [
@@ -267,7 +268,7 @@ useHead({
 
 useMulteiSeo({
   shareTitle: 'Orientações de uso do Multei',
-  shareDescription: 'Dicas para registrar ocorrências no Multei: como fotografar vagas PcD e problemas de acessibilidade com segurança.'
+  shareDescription: 'Dicas para registrar ocorrências no Multei: como fotografar vagas PcD e problemas de mobilidade urbana (calçadas esburacadas, falta de rampas etc.) com segurança.'
 });
 </script>
 

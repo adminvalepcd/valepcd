@@ -10,6 +10,7 @@
     </nav>
 
     <!-- Cabeçalho -->
+    <MulteiBrandLogo />
     <header class="hero-header">
       <h1 class="page-title">
         Credencial de estacionamento para <span class="gradient-text">pessoa com deficiência</span>

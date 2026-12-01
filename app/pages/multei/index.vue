@@ -737,7 +737,7 @@ useHead({
   meta: [
     {
       name: 'description',
-      content: 'Viu um carro sem credencial na vaga PcD ou uma calçada inacessível? Registre de forma anônima no mapa do Multei. Rosto e placa são desfocados automaticamente.'
+      content: 'Viu carro sem credencial na vaga PcD, calçada esburacada ou falta de rampa? Registre de forma anônima no Multei. Rosto e placa são desfocados automaticamente.'
     }
   ],
   // Preconnect apenas nesta página (é a única com mapa). Abre a conexão TLS
@@ -753,7 +753,7 @@ useHead({
 
 useMulteiSeo({
   shareTitle: 'Multei — Por cidades mais acessíveis',
-  shareDescription: 'Mapa colaborativo e anônimo de vagas PcD ocupadas sem direito e problemas de acessibilidade. Registre, acompanhe e veja o que já foi resolvido na sua cidade.'
+  shareDescription: 'Mapa colaborativo e anônimo de vagas PcD ocupadas sem direito e problemas de mobilidade urbana (calçadas esburacadas, falta de rampas etc.). Registre, acompanhe e veja o que já foi resolvido na sua cidade.'
 });
 
 const config = useRuntimeConfig();

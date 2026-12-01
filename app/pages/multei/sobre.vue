@@ -17,6 +17,7 @@
     </div>
 
     <!-- Hero & Painel de Impacto em Tempo Real -->
+    <MulteiBrandLogo />
     <header class="hero-header">
       <div class="live-status-pill" role="status" aria-live="polite">
         <span class="live-dot" aria-hidden="true"></span>
@@ -262,7 +263,7 @@
     <section class="bottom-cta-banner">
       <div class="bottom-cta-text">
         <h2 class="bottom-cta-title">Faça parte da mudança na sua cidade</h2>
-        <p class="bottom-cta-desc">Viu uma vaga PcD ocupada irregularmente ou uma calçada inacessível? Registre em segundos.</p>
+        <p class="bottom-cta-desc">Viu uma vaga PcD ocupada irregularmente ou um problema de mobilidade urbana, como calçada esburacada ou falta de rampa? Registre em segundos.</p>
       </div>
       <div class="bottom-cta-buttons">
         <NuxtLink to="/multei" class="btn-cta-primary">

@@ -120,7 +120,7 @@
         </button>
 
         <p class="step-desc">
-          {{ selectedNatureza === 'urbana' ? 'Tire uma foto ou envie uma imagem do problema de acessibilidade.' : 'Tire uma foto ou envie uma imagem da infração.' }}
+          {{ selectedNatureza === 'urbana' ? 'Tire uma foto ou envie uma imagem do problema de mobilidade urbana (calçada esburacada, falta de rampa etc.).' : 'Tire uma foto ou envie uma imagem da infração.' }}
         </p>
 
         <div class="upload-actions">
