@@ -1,6 +1,6 @@
 <template>
   <NuxtLink to="/multei" class="multei-brand-logo" aria-label="Multei: ir para o mapa">
-    <!-- Logo roxa em fundo branco (tema claro) / logo branca em fundo preto (tema escuro) -->
+    <!-- Fundo transparente (usa a cor da seção): logo roxa no tema claro, logo branca no tema escuro -->
     <img
       class="logo-img multei-logo-light"
       src="/images/multei/logo-multei.webp"
@@ -41,13 +41,9 @@
   border-radius: 16px;
 }
 
-.multei-logo-light {
-  background: #ffffff;
-}
 
 .multei-logo-dark {
   display: none;
-  background: #000000;
 }
 
 :global([data-theme="dark"]) .multei-logo-light,
