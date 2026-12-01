@@ -81,7 +81,8 @@
                       class="multei-counter-number"
                       :class="{ 'is-loading': isLoadingMulteiStats }"
                     >
-                      {{ formatMulteiNumber(animatedTotalGeral) }}
+                      <span aria-hidden="true">{{ formatMulteiCompact(animatedTotalGeral) }}</span>
+                      <span class="sr-only">{{ formatMulteiNumber(animatedTotalGeral) }}</span>
                     </span>
                     <transition name="plus-one-pop">
                       <span
@@ -107,7 +108,8 @@
                       class="multei-counter-number is-resolved-number"
                       :class="{ 'is-loading': isLoadingMulteiStats }"
                     >
-                      {{ formatMulteiNumber(animatedResolvidos) }}
+                      <span aria-hidden="true">{{ formatMulteiCompact(animatedResolvidos) }}</span>
+                      <span class="sr-only">{{ formatMulteiNumber(animatedResolvidos) }}</span>
                     </span>
                     <transition name="plus-one-pop">
                       <span
@@ -301,6 +303,16 @@ const frameIds = { total: null, resolved: null }
 const timers = { badge: null, resolvedBadge: null, pulse: null, sr: null }
 
 const formatMulteiNumber = (val) => (Number(val) || 0).toLocaleString(currentLocaleTag())
+
+// Contadores do card: a partir de 1.000 mostra a forma curta (ex.: 1,2k; 3,4M), sempre arredondando
+// para baixo (1.999 → 1,9k). O número completo continua disponível para leitores de tela.
+const formatMulteiCompact = (val) => {
+  const n = Math.max(0, Math.floor(Number(val) || 0))
+  if (n < 1000) return n.toLocaleString(currentLocaleTag())
+  const [div, suffix] = n >= 1_000_000 ? [1_000_000, 'M'] : [1000, 'k']
+  const short = Math.floor((n / div) * 10) / 10
+  return `${short.toLocaleString(currentLocaleTag(), { maximumFractionDigits: 1 })}${suffix}`
+}
 
 const animateValue = (targetRef, frameKey, targetValue) => {
   if (typeof window === 'undefined' || prefersReducedMotion) {
