@@ -5,7 +5,7 @@
  *
  * Para conferir antes da hora (prévia): adicione `?previa=multei` ao endereço.
  */
-export const MULTEI_LAUNCH_AT = '2026-12-03T00:00:00-03:00'; // horário de Brasília
+export const MULTEI_LAUNCH_AT = '2026-12-03T11:58:00-03:00'; // horário de Brasília
 
 const LAUNCH_MS = Date.parse(MULTEI_LAUNCH_AT);
 const MAX_TIMEOUT_MS = 2_147_483_647;
