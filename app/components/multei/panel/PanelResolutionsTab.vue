@@ -557,6 +557,7 @@ import {
 import {
   fetchResolvedIncidentsForPanel,
   reviewResolvedIncidentInFirebase,
+  recalculateAndSyncMulteiStats,
   type ResolvedIncidentPanelItem,
   type ResolutionReviewDecision
 } from '~/services/firebaseService';
@@ -772,6 +773,8 @@ const markUpdated = () => {
   nowTick.value = lastUpdatedAt.value;
 };
 
+let hasResyncedStats = false;
+
 const loadResolutions = async (options?: { silent?: boolean } | Event) => {
   if (!userProfile.value) return;
   const isSilent = Boolean(
@@ -793,6 +796,13 @@ const loadResolutions = async (options?: { silent?: boolean } | Event) => {
     });
     allResolutions.value = items;
     markUpdated();
+
+    // Admin: ao abrir a aba, confere uma vez o total público de resolvidos com as decisões registradas
+    // (corrige contagens antigas, como uma correção rejeitada que ainda contava)
+    if (isAdminRole.value && !hasResyncedStats) {
+      hasResyncedStats = true;
+      void recalculateAndSyncMulteiStats(true).catch(() => {});
+    }
 
     const currentList =
       resolutionActiveTab.value === 'pendentes'

@@ -2082,18 +2082,26 @@ export async function recalculateAndSyncMulteiStats(forceRefresh = false): Promi
     }
   });
 
+  // Decisões registradas em `resolvidos` têm prioridade: uma correção rejeitada (improcedente) não conta,
+  // mesmo que a ocorrência tenha ficado com marcação antiga de "em validação"/"resolvido".
+  const validResolutionIds = new Set<string>();
+  const rejectedResolutionIds = new Set<string>();
   resolvidosSnap.forEach((docSnap) => {
     const d = docSnap.data() || {};
     const statusRaw = String(d.status || '').toLowerCase();
     const resultadoRaw = String(d.resultado_revisao || '').toLowerCase();
+    const key = String(d.ocorrenciaId || docSnap.id || '').trim();
+    if (!key) return;
     if (statusRaw === 'improcedente' || resultadoRaw === 'improcedente') {
+      rejectedResolutionIds.add(key);
       return;
     }
-    const key = String(d.ocorrenciaId || docSnap.id || '').trim();
-    if (key) {
-      resolvedIds.add(key);
-    }
+    validResolutionIds.add(key);
+    resolvedIds.add(key);
   });
+  for (const id of rejectedResolutionIds) {
+    if (!validResolutionIds.has(id)) resolvedIds.delete(id);
+  }
 
   const resolvidos = resolvedIds.size;
   const totalGeral = infracoesTransito + mobilidadeUrbana;
@@ -5302,6 +5310,14 @@ export async function reviewResolvedIncidentInFirebase(params: {
   }
 
   void notifyMulteiLiveDelta('denunciasPainel', 1, resolutionMeta);
+
+  // Recalcula o total a partir das decisões registradas: corrige qualquer desvio do contador
+  // incremental (ex.: correção rejeitada que continuava contando como resolvida).
+  try {
+    await recalculateAndSyncMulteiStats(true);
+  } catch (recalcErr) {
+    console.warn('[firebaseService] Aviso ao recalcular estatísticas após revisão de resolução:', recalcErr);
+  }
 
   return {
     ...item,
