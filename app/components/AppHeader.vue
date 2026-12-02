@@ -22,7 +22,7 @@
           <li>
             <NuxtLink :to="localePath('/psicoterapia')" class="nav-link" active-class="active">{{ $t('nav.psychotherapy') }}</NuxtLink>
           </li>
-          <li class="nav-item-dropdown" @mouseenter="multeiDropdownOpen = true" @mouseleave="multeiDropdownOpen = false"
+          <li v-if="isMulteiLaunched" class="nav-item-dropdown" @mouseenter="multeiDropdownOpen = true" @mouseleave="multeiDropdownOpen = false"
             @focusout="handleMulteiFocusOut" @keydown.esc="closeMulteiDropdown(true)">
             <button
               ref="multeiTriggerRef"
@@ -184,7 +184,7 @@
           <li>
             <NuxtLink :to="localePath('/psicoterapia')" @click="mobileMenuOpen = false" class="mobile-nav-link">{{ $t('nav.psychotherapy') }}</NuxtLink>
           </li>
-          <li>
+          <li v-if="isMulteiLaunched">
             <div class="mobile-nav-group">
               <button
                 type="button"
@@ -302,6 +302,8 @@ const fontSizeLevel = ref(0) // Limits adjustment to up to 3 clicks (-3 to 3)
   const multeiDropdownOpen = ref(false)
   const mobileMulteiOpen = ref(false)
   const multeiTriggerRef = ref(null)
+  // Itens do Multei só aparecem a partir do lançamento oficial
+  const isMulteiLaunched = useMulteiLaunched()
   const isMulteiActive = computed(() => /^\/(?:(?:en|es)\/)?multei(?:\/|$)/.test(route.path))
 
   const handleMulteiFocusOut = (event) => {
