@@ -9,6 +9,7 @@ import {
   enforceAdminRateLimit,
   enforceSameOriginPostRequest
 } from '../../utils/multeiAdminAuth';
+import { firestoreIncrement } from '../../utils/multeiGoogle';
 
 /**
  * Análise de fotos do Multei pela IA (Google Gemini), feita no servidor.
@@ -20,7 +21,7 @@ import {
  * - `duplicidade`: compara a foto nova com uma ocorrência recente próxima
  *
  * TODO(security): o Multei é anônimo por definição (sem login). A proteção do endpoint é:
- * mesma origem, Origin obrigatório, limite por IP, tamanho máximo de imagem e ações fixas.
+ * mesma origem, Origin obrigatório, limite por IP, limite diário global, tamanho máximo de imagem e ações fixas.
  */
 
 // Imagens chegam reduzidas pelo navegador (geminiRemote.ts). Limites com folga, abaixo do teto
@@ -28,6 +29,73 @@ import {
 const MAX_IMAGE_CHARS = 3_000_000;
 const MAX_DUPLICITY_IMAGE_CHARS = 1_800_000;
 const DATA_URL_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+// Teto de gasto: limite diário de análises para o site inteiro (somado entre todos os servidores
+// no Firestore, coleção `ia_uso_diario`, um documento por dia no horário de Brasília).
+// Ajuste pela variável de ambiente MULTEI_IA_LIMITE_DIARIO na Vercel.
+const DEFAULT_DAILY_LIMIT = 1500;
+const DAILY_LIMIT_MSG =
+  'O limite diário de análises do Multei foi atingido. Por favor, tente novamente amanhã.';
+
+function getDailyLimit(): number {
+  const raw = Number(process.env.MULTEI_IA_LIMITE_DIARIO || '');
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_DAILY_LIMIT;
+}
+
+function brazilDayKey(): string {
+  // AAAA-MM-DD no fuso de Brasília
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+}
+
+/** Conta a análise no total do dia. Retorna false quando o limite já foi atingido. */
+async function consumeDailyQuota(): Promise<boolean> {
+  try {
+    const used = await firestoreIncrement('ia_uso_diario', brazilDayKey(), 'total', 1);
+    if (used > getDailyLimit()) {
+      console.warn(`[multei/ia] Limite diário atingido (${used}/${getDailyLimit()}).`);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    // Se o contador estiver indisponível, não bloqueia o registro (o limite por IP continua valendo)
+    console.warn('[multei/ia] Contador diário indisponível:', err instanceof Error ? err.message : String(err));
+    return true;
+  }
+}
+
+function dailyLimitResult(action: unknown) {
+  if (action === 'duplicidade') {
+    return { isPossibleDuplicate: false, confidence: 'baixa', reason: DAILY_LIMIT_MSG, apiError: true };
+  }
+  if (action === 'segunda-foto') {
+    return {
+      isAiGenerated: false,
+      isAppropriate: false,
+      possibleCredential: false,
+      vehiclePlate: '',
+      plates: [],
+      faces: [],
+      rejectionReason: DAILY_LIMIT_MSG,
+      apiError: true
+    };
+  }
+  return {
+    isAiGenerated: false,
+    hasVehicle: false,
+    isAppropriate: false,
+    possibleCredential: false,
+    isRearView: false,
+    isUrbanEnvironment: false,
+    hasTrafficInfractionVehicle: false,
+    urbanDescription: '',
+    rejectionReason: DAILY_LIMIT_MSG,
+    plates: [],
+    faces: [],
+    verification: '',
+    vehiclePlate: '',
+    apiError: true
+  };
+}
 
 let cachedClient: ReturnType<typeof initializeGeminiClient> = null;
 let cachedKey = '';
@@ -73,17 +141,20 @@ export default defineEventHandler(async (event) => {
     if (action === 'analisar') {
       const natureza = body?.natureza === 'urbana' ? 'urbana' : 'infracao_veicular';
       const imagem = readImage(body?.imagem, MAX_IMAGE_CHARS);
+      if (!(await consumeDailyQuota())) return dailyLimitResult(action);
       return await analyzeIncidentImage(client, imagem, natureza);
     }
 
     if (action === 'segunda-foto') {
       const imagem = readImage(body?.imagem, MAX_IMAGE_CHARS);
+      if (!(await consumeDailyQuota())) return dailyLimitResult(action);
       return await analyzeSecondTrafficPhoto(client, imagem);
     }
 
     if (action === 'duplicidade') {
       const anterior = readImage(body?.anterior, MAX_DUPLICITY_IMAGE_CHARS);
       const nova = readImage(body?.nova, MAX_DUPLICITY_IMAGE_CHARS);
+      if (!(await consumeDailyQuota())) return dailyLimitResult(action);
       return await compareVehicleDuplicityWithGemini(client, anterior, nova);
     }
   } catch (err: any) {

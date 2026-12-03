@@ -291,6 +291,41 @@ export async function firestoreQueryEquals(
     }));
 }
 
+/**
+ * Soma `delta` ao campo numérico de um documento de forma atômica (cria o documento se não existir)
+ * e devolve o valor já atualizado. Seguro com várias execuções ao mesmo tempo.
+ */
+export async function firestoreIncrement(
+  collection: string,
+  id: string,
+  field: string,
+  delta = 1
+): Promise<number> {
+  assertSafePath(collection, id);
+  if (!/^[a-zA-Z_]{1,64}$/.test(field)) throw new Error('Campo inválido.');
+  const base = firestoreBase();
+  const documentName = `${base.replace('https://firestore.googleapis.com/v1/', '')}/${collection}/${id}`;
+  const res = await firestoreFetch(`${base}:commit`, {
+    method: 'POST',
+    body: JSON.stringify({
+      writes: [
+        {
+          transform: {
+            document: documentName,
+            fieldTransforms: [{ fieldPath: field, increment: { integerValue: String(Math.trunc(delta)) } }]
+          }
+        }
+      ]
+    })
+  });
+  if (!res.ok) throw new Error(`Firestore INCREMENT falhou (HTTP ${res.status}).`);
+  const data = (await res.json()) as {
+    writeResults?: Array<{ transformResults?: Array<{ integerValue?: string; doubleValue?: number }> }>;
+  };
+  const result = data.writeResults?.[0]?.transformResults?.[0];
+  return Number(result?.integerValue ?? result?.doubleValue ?? 0);
+}
+
 // ---------------------------------------------------------------------------
 // Gmail API (Workspace, delegação em todo o domínio)
 // ---------------------------------------------------------------------------
