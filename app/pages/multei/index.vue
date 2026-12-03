@@ -564,7 +564,7 @@ definePageMeta({
 });
 
 useHead({
-  title: 'Multei: denuncie o uso irregular de vagas PcD | Vale PcD',
+  title: 'Multei: denuncie vagas PcD e calçadas sem acessibilidade | Vale PcD',
   htmlAttrs: {
     class: 'multei-map-lock-scroll'
   },
@@ -574,13 +574,42 @@ useHead({
   meta: [
     {
       name: 'description',
-      content: 'Viu carro sem credencial na vaga PcD, calçada esburacada ou falta de rampa? Registre de forma anônima no Multei. Rosto e placa são desfocados automaticamente.'
+      content: 'Mapa colaborativo, gratuito e anônimo para denunciar carros sem credencial em vagas PcD e calçadas esburacadas ou sem rampa. A IA desfoca rostos e placas.'
+    }
+  ],
+  // Dados estruturados (schema.org) para o Google entender o que é a ferramenta
+  script: [
+    {
+      type: 'application/ld+json',
+      innerHTML: JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'WebApplication',
+        name: 'Multei',
+        alternateName: 'Multei · Vale PcD',
+        url: 'https://www.valepcd.com.br/multei',
+        description:
+          'Mapa colaborativo, gratuito e anônimo para registrar o uso irregular de vagas reservadas para pessoas com deficiência e problemas de mobilidade urbana, como calçadas esburacadas e falta de rampas. A inteligência artificial desfoca rostos e placas antes de qualquer publicação.',
+        applicationCategory: 'UtilitiesApplication',
+        operatingSystem: 'Web',
+        inLanguage: 'pt-BR',
+        isAccessibleForFree: true,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'BRL' },
+        areaServed: { '@type': 'Country', name: 'Brasil' },
+        image: 'https://www.valepcd.com.br/images/multei/og-multei.webp',
+        publisher: {
+          '@type': 'NGO',
+          name: 'Vale PcD',
+          url: 'https://www.valepcd.com.br',
+          logo: 'https://www.valepcd.com.br/images/multei/logo-multei-512.webp'
+        }
+      })
     }
   ],
   // Preconnect apenas nesta página (é a única com mapa). Abre a conexão TLS
   // enquanto o bundle ainda está sendo avaliado, reduzindo o atraso até o
   // primeiro tile do mapa — que é justamente o elemento de LCP aqui.
   link: [
+    { rel: 'canonical', href: 'https://www.valepcd.com.br/multei' },
     { rel: 'icon', type: 'image/svg+xml', href: '/favicon-multei.svg' },
     { rel: 'shortcut icon', href: '/favicon-multei.svg' },
     { rel: 'preconnect', href: 'https://maps.googleapis.com', crossorigin: '' },
@@ -589,8 +618,8 @@ useHead({
 });
 
 useMulteiSeo({
-  shareTitle: 'Multei — Por cidades mais acessíveis',
-  shareDescription: 'Mapa colaborativo e anônimo de vagas PcD ocupadas sem direito e problemas de mobilidade urbana (calçadas esburacadas, falta de rampas etc.). Registre, acompanhe e veja o que já foi resolvido na sua cidade.'
+  shareTitle: 'Multei: denuncie vagas PcD desrespeitadas e calçadas inacessíveis',
+  shareDescription: 'Gratuito, sem cadastro e 100% anônimo. Tire a foto, a IA desfoca rostos e placas, e acompanhe no mapa o que já foi resolvido na sua cidade. Por cidades mais acessíveis.'
 });
 
 const config = useRuntimeConfig();
