@@ -22,7 +22,7 @@
           <li><NuxtLink :to="localePath('/')" class="footer-link">{{ $t('nav.home') }}</NuxtLink></li>
           <li><NuxtLink :to="localePath('/servicos')" class="footer-link">{{ $t('nav.services') }}</NuxtLink></li>
           <li><NuxtLink :to="localePath('/psicoterapia')" class="footer-link">{{ $t('nav.psychotherapy') }}</NuxtLink></li>
-          <li v-if="isMulteiLaunched" class="footer-link-group">
+          <li class="footer-link-group">
             <span class="footer-group-title">{{ $t('nav.multei') }}</span>
             <ul class="footer-sub-links">
               <li>
@@ -91,7 +91,7 @@
           <li>
             <NuxtLink :to="localePath('/privacidade')" class="footer-link">{{ $t('footer.privacy') }}</NuxtLink>
           </li>
-          <li v-if="isMulteiLaunched">
+          <li>
             <NuxtLink :to="localePath('/multei/termos')" class="footer-link">{{ $t('footer.multeiTerms') }}</NuxtLink>
           </li>
           <li>
@@ -125,8 +125,6 @@ import { computed } from 'vue'
 const localePath = useLocalePath()
 const currentTheme = useState('theme', () => useCookie('theme').value || 'light')
 const currentYear = computed(() => new Date().getFullYear())
-// Links do Multei só aparecem a partir do lançamento oficial
-const isMulteiLaunched = useMulteiLaunched()
 
 // Reabre o aviso de cookies (CookieConsent.vue escuta este evento)
 const openCookiePreferences = () => {

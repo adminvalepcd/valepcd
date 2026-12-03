@@ -2,7 +2,7 @@
   <div class="home-page">
     <AppSeo :title="$t('seo.home.title')" :description="$t('seo.home.description')" />
     <!-- Balão de novidade (aparece uma vez; leva ao card do Multei) -->
-    <HomeNewsBalloon v-if="isMulteiLaunched" target-id="card-multei" />
+    <HomeNewsBalloon target-id="card-multei" />
     <!-- Hero Section -->
     <section class="hero-section flex-center" aria-labelledby="hero-title">
       <div class="container hero-container">
@@ -66,10 +66,10 @@
             </div>
 
             <div class="pillar-img-container multei-counter-showcase">
-              <MulteiBrandLogo v-if="isMulteiLaunched" :linked="false" class="home-multei-logo" />
+              <MulteiBrandLogo :linked="false" class="home-multei-logo" />
               <div class="multei-live-pill">
                 <span class="multei-live-dot" aria-hidden="true"></span>
-                <span>{{ isMulteiLaunched ? $t('home.cardMulteiLiveLabel') : $t('home.cardMulteiPreLiveLabel') }}</span>
+                <span>{{ $t('home.cardMulteiLiveLabel') }}</span>
               </div>
 
               <div class="multei-counters-split" :aria-busy="isLoadingMulteiStats ? 'true' : 'false'">
@@ -134,20 +134,11 @@
               </p>
             </div>
 
-            <h3>{{ isMulteiLaunched ? $t('home.cardMulteiTitle') : $t('home.cardMulteiPreTitle') }}</h3>
-            <p>{{ isMulteiLaunched ? $t('home.cardMulteiDesc') : $t('home.cardMulteiPreDesc') }}</p>
-            <NuxtLink v-if="isMulteiLaunched" :to="localePath('/multei')" class="btn btn-primary card-cta">
+            <h3>{{ $t('home.cardMulteiTitle') }}</h3>
+            <p>{{ $t('home.cardMulteiDesc') }}</p>
+            <NuxtLink :to="localePath('/multei')" class="btn btn-primary card-cta">
               {{ $t('home.cardMulteiCta') }}
             </NuxtLink>
-            <a
-              v-else
-              href="https://forms.gle/eYk83VudkMAKuYir6"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="btn btn-primary card-cta"
-            >
-              {{ $t('home.cardMulteiPreCta') }}<NewWindowIcon />
-            </a>
           </div>
 
           <!-- Project 3: Bandeira do Orgulho -->
@@ -254,8 +245,6 @@ import { fetchMulteiStatsOnce } from '~/services/firebaseService'
 
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
-// Antes do lançamento oficial do Multei, o card mostra a versão da fase de testes
-const isMulteiLaunched = useMulteiLaunched()
 
 const LOCALE_MAP = { pt: 'pt-BR', en: 'en-US', es: 'es-ES' }
 const currentLocaleTag = () => LOCALE_MAP[locale.value] || 'pt-BR'
