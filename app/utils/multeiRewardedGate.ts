@@ -72,8 +72,18 @@ const ensureCurrentAdCycle = (): void => {
   }
 };
 
+const isGateDebugEnabled = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  if (import.meta.dev) return true;
+  try {
+    return new URLSearchParams(window.location.search).get('addebug') === '1';
+  } catch {
+    return false;
+  }
+};
+
 const logGate = (event: string, extra?: Record<string, unknown>) => {
-  if (typeof window === 'undefined' || !import.meta.dev) return;
+  if (!isGateDebugEnabled()) return;
   try {
     console.info('[multeiAdGate]', event, {
       day: getAdCycleDayKey(),
@@ -154,9 +164,7 @@ export const resetAdCounters = (): void => {
   logGate('reset');
 };
 
-export const recordRewardedAdFailure = (
-  adUnit?: string
-): { failures: number; bypassed: boolean } => {
+export const recordRewardedAdFailure = (): { failures: number; bypassed: boolean } => {
   const next = readAdFailedAttempts() + 1;
   writeAdFailedAttempts(next);
   try {
@@ -166,9 +174,6 @@ export const recordRewardedAdFailure = (
   }
   const bypassed = next >= MAX_AD_FAILURES_BEFORE_BYPASS;
   logGate('ad-failed', { failures: next, bypassed });
-  if (!bypassed && adUnit) {
-    maybePreloadRewardedAd(adUnit);
-  }
   return { failures: next, bypassed };
 };
 

@@ -2000,6 +2000,9 @@ const successAdSlot = computed(() =>
       const validationAdUnit = computed(() => resolveValidationAdUnit(config.public));
       const isPreparingValidationAd = ref(false);
 
+      // Tempo máximo de verificação silenciosa antes de exibir o aviso de anúncio premiado
+      const AD_PRECHECK_TIMEOUT_MS = 3500;
+
       const enterRewardedOptIn = (target) => {
         invalidateAnalysisRun();
         isAnalyzing.value = false;
@@ -2011,7 +2014,28 @@ const successAdSlot = computed(() =>
           restoreAfterSecondPhotoRun();
         }
         step.value = 'ad-optin';
-        maybePreloadRewardedAd(validationAdUnit.value);
+      };
+
+      // Só exibe o cartão "Apoie o Multei" quando o anúncio premiado realmente está pronto (`rewardedSlotReady`).
+      // Se não houver inventário/adblock/timeout, registra a falha silenciosamente e libera a análise direto.
+      const checkAndPromptRewardedAd = async (target, isStaleFn) => {
+        const unit = validationAdUnit.value;
+        if (!unit) {
+          recordRewardedAdFailure();
+          return false;
+        }
+        if (getReadyRewardedAd(unit)) {
+          enterRewardedOptIn(target);
+          return true;
+        }
+        const prepared = await prepareRewardedAdWithTimeout(unit, AD_PRECHECK_TIMEOUT_MS);
+        if (isStaleFn()) return true;
+        if (prepared?.status === 'ready' && typeof prepared.show === 'function') {
+          enterRewardedOptIn(target);
+          return true;
+        }
+        recordRewardedAdFailure();
+        return false;
       };
 
       const resumePendingAfterAd = async () => {
@@ -2058,7 +2082,7 @@ const successAdSlot = computed(() =>
           }
 
           if (!prepared || prepared.status !== 'ready' || typeof prepared.show !== 'function') {
-            recordRewardedAdFailure(unit);
+            recordRewardedAdFailure();
             await resumePendingAfterAd();
             return;
           }
@@ -2077,7 +2101,7 @@ const successAdSlot = computed(() =>
         }
 
         if (outcome?.failed) {
-          recordRewardedAdFailure(unit);
+          recordRewardedAdFailure();
           await resumePendingAfterAd();
           return;
         }
@@ -2898,8 +2922,8 @@ const processSelectedImage = async (file, { skipAdGate = false } = {}) => {
 
     if (!analysis) {
       if (!skipAdGate && shouldShowRewardedGate()) {
-        enterRewardedOptIn('first');
-        return;
+        const pausedForAd = await checkAndPromptRewardedAd('first', isStale);
+        if (pausedForAd) return;
       }
 
       analyzingStatusText.value = isAutoCategoryMode.value
@@ -3153,8 +3177,8 @@ const processSelectedImage = async (file, { skipAdGate = false } = {}) => {
 
         if (!secondAnalysis) {
           if (!skipAdGate && shouldShowRewardedGate()) {
-            enterRewardedOptIn('second');
-            return;
+            const pausedForAd = await checkAndPromptRewardedAd('second', isStale);
+            if (pausedForAd) return;
           }
           analyzingStatusText.value = 'Verificando placa, credencial e aplicando máscaras na 2ª foto...';
           secondAnalysis = await analyzeSecondTrafficPhoto(geminiClient, secondOptimizedBase64);

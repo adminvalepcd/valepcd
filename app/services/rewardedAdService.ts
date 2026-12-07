@@ -92,12 +92,23 @@ interface InternalRewardedSession {
 
 let gptLoadPromise: Promise<GoogleTagGlobal | null> | null = null;
 let listenersBound = false;
+let servicesEnabled = false;
 let sessionSequence = 0;
 let activeSession: InternalRewardedSession | null = null;
 
-// Diagnóstico apenas em desenvolvimento (localhost): ajuda a entender o ciclo do anúncio premiado
+// Diagnóstico em dev (localhost) ou sob demanda em produção via `?addebug=1`
+const isRewardedDebugEnabled = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  if (import.meta.dev) return true;
+  try {
+    return new URLSearchParams(window.location.search).get('addebug') === '1';
+  } catch {
+    return false;
+  }
+};
+
 const debugRewarded = (...args: unknown[]) => {
-  if (typeof window === 'undefined' || !import.meta.dev) return;
+  if (!isRewardedDebugEnabled()) return;
   try {
     console.info('[rewardedAd]', ...args);
   } catch {
@@ -195,6 +206,7 @@ const loadGptLibrary = (timeoutMs = 3500): Promise<GoogleTagGlobal | null> => {
     document.documentElement.classList.contains('ads-suppressed') ||
     document.body?.classList.contains('ads-suppressed')
   ) {
+    debugRewarded('unavailable', { reason: 'ads-suppressed' });
     return Promise.resolve(null);
   }
 
@@ -362,6 +374,7 @@ const ensurePubAdsListenersBound = (gt: GoogleTagGlobal) => {
     if (!session || session.slot !== event.slot) return;
     debugRewarded('slotRenderEnded', { isEmpty: event.isEmpty });
     if (event.isEmpty && session.status === 'loading') {
+      debugRewarded('unavailable', { reason: 'empty-fill', adUnitPath: session.adUnitPath });
       session.status = 'unavailable';
       const slotToDestroy = session.slot;
       session.slot = null;
@@ -425,9 +438,16 @@ export const getReadyRewardedAd = (configuredUnit: string): PreparedRewardedAdRe
  * Inicia o pré-carregamento silencioso de um Anúncio Premiado (sem exibi-lo na tela).
  */
 export const preloadRewardedAd = (configuredUnit: string): void => {
-  if (typeof window === 'undefined' || !hasRewardedAdConsent()) return;
+  if (typeof window === 'undefined') return;
+  if (!hasRewardedAdConsent()) {
+    debugRewarded('unavailable', { reason: 'no-consent' });
+    return;
+  }
   const effectiveUnit = resolveEffectiveAdUnitPath(configuredUnit);
-  if (!effectiveUnit) return;
+  if (!effectiveUnit) {
+    debugRewarded('unavailable', { reason: 'invalid-unit', configuredUnit });
+    return;
+  }
 
   if (
     activeSession &&
@@ -450,10 +470,12 @@ export const preloadRewardedAd = (configuredUnit: string): void => {
     closeResolver: null
   };
   activeSession = session;
+  debugRewarded('preload-start', { adUnitPath: effectiveUnit, isLocalDev: isLocalDevHost() });
 
   void loadGptLibrary(6000).then((gt) => {
     if (!gt || activeSession?.id !== session.id) {
       if (activeSession?.id === session.id) {
+        debugRewarded('unavailable', { reason: 'gpt-load-failed', adUnitPath: effectiveUnit });
         session.status = 'unavailable';
         activeSession = null;
         settleSessionPreparation(session, buildUnavailableResult());
@@ -466,6 +488,7 @@ export const preloadRewardedAd = (configuredUnit: string): void => {
       try {
         const rewardedFormat = gt.enums?.OutOfPageFormat?.REWARDED;
         if (!rewardedFormat) {
+          debugRewarded('unavailable', { reason: 'no-rewarded-format', adUnitPath: effectiveUnit });
           session.status = 'unavailable';
           activeSession = null;
           settleSessionPreparation(session, buildUnavailableResult());
@@ -475,6 +498,7 @@ export const preloadRewardedAd = (configuredUnit: string): void => {
         ensurePubAdsListenersBound(gt);
         const slot = gt.defineOutOfPageSlot(effectiveUnit, rewardedFormat);
         if (!slot) {
+          debugRewarded('unavailable', { reason: 'slot-null', adUnitPath: effectiveUnit });
           session.status = 'unavailable';
           activeSession = null;
           settleSessionPreparation(session, buildUnavailableResult());
@@ -483,9 +507,17 @@ export const preloadRewardedAd = (configuredUnit: string): void => {
 
         session.slot = slot;
         slot.addService(gt.pubads());
-        gt.enableServices();
+        if (!servicesEnabled) {
+          servicesEnabled = true;
+          gt.enableServices();
+        }
         gt.display(slot);
-      } catch {
+      } catch (err) {
+        debugRewarded('unavailable', {
+          reason: 'exception',
+          adUnitPath: effectiveUnit,
+          message: err instanceof Error ? err.message : String(err)
+        });
         session.status = 'unavailable';
         activeSession = null;
         settleSessionPreparation(session, buildUnavailableResult());
@@ -495,9 +527,9 @@ export const preloadRewardedAd = (configuredUnit: string): void => {
 };
 
 /**
- * Aguarda até `maxWaitMs` (padrão 5000ms = 5s) para que o Anúncio Premiado fique pronto.
+ * Aguarda até `maxWaitMs` (padrão 8000ms) para que o Anúncio Premiado fique pronto.
  * Se já estiver pré-carregado, retorna imediatamente (0ms).
- * Se não houver anúncio ou atingir os 5s, retorna `{ status: 'unavailable' }`.
+ * Se não houver anúncio ou atingir o tempo limite, retorna `{ status: 'unavailable' }`.
  */
 export const prepareRewardedAdWithTimeout = (
   configuredUnit: string,
@@ -542,6 +574,11 @@ export const prepareRewardedAdWithTimeout = (
       if (settled) return;
       settled = true;
       if (activeSession?.id === current.id && current.status === 'loading') {
+        debugRewarded('unavailable', {
+          reason: 'timeout',
+          waitMs: safeWaitMs,
+          adUnitPath: current.adUnitPath
+        });
         disposeRewardedAdSession();
       }
       resolve(buildUnavailableResult());
