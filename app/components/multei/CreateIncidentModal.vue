@@ -5722,8 +5722,8 @@ const handleShareCreatedIncident = async () => {
 }
 
 .optin-icon-badge.is-danger {
-  background: var(--mp-danger-bg, #fee2e2);
-  color: var(--mp-danger-fg, #991b1b);
+  background: var(--mp-danger-tint, #fee2e2);
+  color: var(--mp-danger-ink, #991b1b);
 }
 
 .optin-eyebrow {
@@ -5882,8 +5882,8 @@ const handleShareCreatedIncident = async () => {
   padding: 0.35rem 0.85rem;
   border-radius: 9999px;
   border: 1px solid var(--mp-danger-border, #fca5a5);
-  background: var(--mp-danger-bg, #fef2f2);
-  color: var(--mp-danger-fg, #991b1b);
+  background: var(--mp-danger-tint, #fef2f2);
+  color: var(--mp-danger-ink, #991b1b);
   font-size: 0.8125rem;
   font-weight: 700;
   cursor: pointer;

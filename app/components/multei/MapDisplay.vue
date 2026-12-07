@@ -1,5 +1,12 @@
 <template>
-  <div class="map-display-wrapper" :style="{ height: props.height, minHeight: props.height }">
+  <div
+    class="map-display-wrapper"
+    :style="{
+      height: props.height,
+      minHeight: props.height,
+      '--mp-map-bottom-pad': mapControlsBottomPad
+    }"
+  >
     <!-- Estado de carregamento -->
     <div v-if="!isReady && !mapError" class="map-loading-overlay">
       <LoadingSpinner />
@@ -119,6 +126,58 @@ const mapError = ref(null);
 const isRetryingMap = ref(false);
 const myLocationStatus = ref('');
 const isApiLoaded = ref(false);
+const sharedTheme = useState('theme', () => 'light');
+const isDarkTheme = ref(sharedTheme.value === 'dark');
+let themeObserver = null;
+
+const DARK_MAP_STYLES = [
+  { elementType: 'geometry', stylers: [{ color: '#1d263a' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#0f172a' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#cbd5e1' }] },
+  { featureType: 'administrative.locality', elementType: 'labels.text.fill', stylers: [{ color: '#f1f5f9' }] },
+  { featureType: 'poi', elementType: 'geometry', stylers: [{ color: '#222d44' }] },
+  { featureType: 'poi', elementType: 'labels.text.fill', stylers: [{ color: '#94a3b8' }] },
+  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#17302d' }] },
+  { featureType: 'poi.park', elementType: 'labels.text.fill', stylers: [{ color: '#86efac' }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#2c374e' }] },
+  { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#161d2d' }] },
+  { featureType: 'road', elementType: 'labels.text.fill', stylers: [{ color: '#cbd5e1' }] },
+  { featureType: 'road.arterial', elementType: 'geometry', stylers: [{ color: '#384661' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#475569' }] },
+  { featureType: 'road.highway', elementType: 'geometry.stroke', stylers: [{ color: '#1e293b' }] },
+  { featureType: 'road.highway', elementType: 'labels.text.fill', stylers: [{ color: '#fde68a' }] },
+  { featureType: 'transit', elementType: 'geometry', stylers: [{ color: '#26324a' }] },
+  { featureType: 'transit.station', elementType: 'labels.text.fill', stylers: [{ color: '#cbd5e1' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0f172a' }] },
+  { featureType: 'water', elementType: 'labels.text.fill', stylers: [{ color: '#93c5fd' }] },
+  { featureType: 'water', elementType: 'labels.text.stroke', stylers: [{ color: '#0f172a' }] }
+];
+
+const readIsDarkTheme = () => {
+  if (typeof document !== 'undefined') {
+    const attr = document.documentElement.getAttribute('data-theme');
+    if (attr === 'dark' || attr === 'light') return attr === 'dark';
+  }
+  return sharedTheme.value === 'dark';
+};
+
+const applyMapTheme = () => {
+  if (!map.value) return;
+  const dark = isDarkTheme.value;
+  map.value.setOptions({
+    styles: dark ? DARK_MAP_STYLES : [],
+    backgroundColor: dark ? '#0f172a' : '#e5e7eb'
+  });
+};
+
+watch(sharedTheme, () => {
+  isDarkTheme.value = readIsDarkTheme();
+});
+
+watch(isDarkTheme, () => {
+  applyMapTheme();
+});
+
 let authFailureHandler = null;
 let listenerRef = null;
 let dragendListenerRef = null;
@@ -207,6 +266,13 @@ const updateRadiusBoundaryCircle = () => {
     radiusBoundaryCircle.setMap(null);
   }
 };
+
+const mapControlsBottomPad = computed(() => {
+  const raw = Math.max(0, Number(props.bottomPadding) || 0);
+  if (raw <= 0) return '0px';
+  // Limita o deslocamento em telas muito baixas para não colidir com o topo do mapa
+  return `${Math.min(200, Math.round(raw + 4))}px`;
+});
 
 const isReady = computed(() => {
   return (props.isMapApiLoaded || isApiLoaded.value) && !!map.value;
@@ -443,7 +509,7 @@ watch(() => props.showUserLocationDot, (visible) => {
     }
   }
   if (myLocationSvgEl) {
-    myLocationSvgEl.style.fill = visible ? '#86007D' : '#475569';
+    myLocationSvgEl.style.fill = visible ? 'var(--mp-brand, #86007D)' : 'var(--mp-muted, #475569)';
   }
 });
 
@@ -457,6 +523,7 @@ watch(() => props.bottomPadding, (newPad) => {
 
 const createMyLocationControl = (mapInstance, googleMaps) => {
   const controlDiv = document.createElement('div');
+  controlDiv.className = 'multei-my-location-control';
   controlDiv.style.margin = '10px 10px 12px';
 
   const controlButton = document.createElement('button');
@@ -483,7 +550,7 @@ const createMyLocationControl = (mapInstance, googleMaps) => {
   svg.setAttribute('width', '20');
   svg.setAttribute('height', '20');
   svg.setAttribute('aria-hidden', 'true');
-  svg.style.fill = props.showUserLocationDot ? '#86007D' : '#475569';
+  svg.style.fill = props.showUserLocationDot ? 'var(--mp-brand, #86007D)' : 'var(--mp-muted, #475569)';
   svg.style.transition = 'fill 0.2s ease';
   myLocationSvgEl = svg;
 
@@ -514,10 +581,10 @@ const createMyLocationControl = (mapInstance, googleMaps) => {
     controlButton.style.opacity = '0.7';
     controlButton.title = 'Obtendo sua localização...';
     myLocationStatus.value = 'Obtendo sua localização...';
-    svg.style.fill = '#86007D';
+    svg.style.fill = 'var(--mp-brand, #86007D)';
     try {
       const coords = await requestUserLocation();
-      svg.style.fill = '#86007D';
+      svg.style.fill = 'var(--mp-brand, #86007D)';
       controlButton.title = 'Centralizar na minha localização';
       myLocationStatus.value = 'Mapa centralizado na sua localização.';
 
@@ -533,7 +600,7 @@ const createMyLocationControl = (mapInstance, googleMaps) => {
       }
       emit('userLocationFound', { latitude: coords.latitude, longitude: coords.longitude });
     } catch (err) {
-      svg.style.fill = '#b91c1c';
+      svg.style.fill = 'var(--mp-danger-bg, #b91c1c)';
       controlButton.title = 'Não foi possível obter sua localização. Toque para tentar novamente.';
       myLocationStatus.value = 'Não foi possível obter sua localização. Verifique a permissão de GPS.';
       console.warn('[MapDisplay] Não foi possível obter GPS pelo botão Minha Localização:', err?.message || err);
@@ -569,6 +636,7 @@ const initMap = () => {
       ? { lat: Number(rawLat), lng: Number(rawLng) }
       : { lat: -23.55052, lng: -46.633308 };
 
+    isDarkTheme.value = readIsDarkTheme();
     const initialBottomPad = Math.max(0, Number(props.bottomPadding) || 0);
     map.value = markRaw(new googleMaps.Map(mapContainer.value, {
       center,
@@ -578,6 +646,8 @@ const initMap = () => {
       streetViewControl: false,
       mapTypeControl: false,
       gestureHandling: 'greedy',
+      backgroundColor: isDarkTheme.value ? '#0f172a' : '#e5e7eb',
+      styles: isDarkTheme.value ? DARK_MAP_STYLES : [],
       ...(initialBottomPad > 0 ? { padding: { bottom: initialBottomPad } } : {})
     }));
 
@@ -1246,6 +1316,17 @@ const centerOnCoords = (latitude, longitude, zoom = 16) => {
 defineExpose({ centerOnCoords });
 
 onMounted(async () => {
+  isDarkTheme.value = readIsDarkTheme();
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    themeObserver = new MutationObserver(() => {
+      isDarkTheme.value = readIsDarkTheme();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme']
+    });
+  }
+
   authFailureHandler = () => {
     console.error('[MapDisplay] Google Maps authentication failure (gmp-auth-failure).');
     mapError.value = 'O serviço de mapa está temporariamente indisponível.';
@@ -1261,6 +1342,10 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  if (themeObserver) {
+    themeObserver.disconnect();
+    themeObserver = null;
+  }
   if (authFailureHandler && typeof window !== 'undefined') {
     window.removeEventListener('gmp-auth-failure', authFailureHandler);
     authFailureHandler = null;
@@ -1406,6 +1491,35 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 
+/* Mantém zoom, tela cheia e "Minha localização" acima da barra inferior (Registrar / Dúvidas?) */
+.map-display-wrapper :deep(.gm-bundled-control-on-bottom),
+.map-display-wrapper :deep(.multei-my-location-control),
+.map-display-wrapper :deep(.gm-fullscreen-control) {
+  translate: 0 calc(-1 * var(--mp-map-bottom-pad, 0px));
+  transition: translate 0.2s ease;
+}
+
+.map-display-wrapper :deep(.gm-bundled-control-on-bottom .gm-fullscreen-control),
+.map-display-wrapper :deep(.gm-bundled-control-on-bottom .multei-my-location-control) {
+  translate: none;
+}
+
+:global([data-theme="dark"]) .map-display-wrapper {
+  background: #0f172a;
+  color-scheme: dark;
+}
+
+:global([data-theme="dark"]) .map-display-wrapper :deep(.gm-bundled-control .gmnoprint > div),
+:global([data-theme="dark"]) .map-display-wrapper :deep(.gm-fullscreen-control) {
+  background-color: #161d2d !important;
+  border: 1px solid #33415c !important;
+}
+
+:global([data-theme="dark"]) .map-display-wrapper :deep(.gm-bundled-control .gm-control-active > img),
+:global([data-theme="dark"]) .map-display-wrapper :deep(.gm-fullscreen-control > img) {
+  filter: invert(1) hue-rotate(180deg) brightness(1.1);
+}
+
 /* Pino Vermelho Centralizado (isolado dentro de .map-display-wrapper — F67) */
 .map-center-pin {
   position: absolute;
@@ -1455,6 +1569,12 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .pin-marker {
     animation: none;
+  }
+
+  .map-display-wrapper :deep(.gm-bundled-control-on-bottom),
+  .map-display-wrapper :deep(.multei-my-location-control),
+  .map-display-wrapper :deep(.gm-fullscreen-control) {
+    transition: none;
   }
 }
 </style>

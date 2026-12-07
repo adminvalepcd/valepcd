@@ -52,6 +52,21 @@
   --mp-focus-offset: 2px;
   --mp-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --mp-radius-modal: 18px;
+
+  /* Aliases semânticos consumidos pelos modais e auxiliares */
+  --mp-text: var(--mp-fg);
+  --mp-text-muted: var(--mp-muted);
+  --mp-primary: var(--mp-brand);
+  --mp-primary-hover: var(--mp-brand-hover);
+  --mp-primary-soft: var(--mp-brand-tint);
+  --mp-primary-ink: var(--mp-brand-ink);
+  --mp-success-bg: var(--mp-ok-tint);
+  --mp-success-fg: var(--mp-ok-ink);
+  --mp-success-border: var(--mp-ok-border);
+  --mp-warn-bg: var(--mp-urban-tint);
+  --mp-warn-fg: var(--mp-urban-ink);
+  --mp-warn-border: var(--mp-urban-border);
+  --mp-info-fg: var(--mp-info-ink);
 }
 
 [data-theme="dark"] {
@@ -102,6 +117,20 @@
   --mp-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.52);
 
   --mp-focus-ring: #f687d4;
+
+  --mp-text: var(--mp-fg);
+  --mp-text-muted: var(--mp-muted);
+  --mp-primary: var(--mp-brand);
+  --mp-primary-hover: var(--mp-brand-hover);
+  --mp-primary-soft: var(--mp-brand-tint);
+  --mp-primary-ink: var(--mp-brand-ink);
+  --mp-success-bg: var(--mp-ok-tint);
+  --mp-success-fg: var(--mp-ok-ink);
+  --mp-success-border: var(--mp-ok-border);
+  --mp-warn-bg: var(--mp-urban-tint);
+  --mp-warn-fg: var(--mp-urban-ink);
+  --mp-warn-border: var(--mp-urban-border);
+  --mp-info-fg: var(--mp-info-ink);
 }
 
 /* Foco visível unificado na superfície pública e em modais teleportados (F45) */

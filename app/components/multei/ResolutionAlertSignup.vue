@@ -559,9 +559,9 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 0.55rem 0.75rem;
   border-radius: 10px;
-  background: var(--mp-danger-bg, #fef2f2);
+  background: var(--mp-danger-tint, #fef2f2);
   border: 1px solid var(--mp-danger-border, #fca5a5);
-  color: var(--mp-danger-fg, #991b1b);
+  color: var(--mp-danger-ink, #991b1b);
   font-size: 0.85rem;
   font-weight: 700;
   display: flex;
@@ -574,9 +574,9 @@ onBeforeUnmount(() => {
   min-height: 40px;
   padding: 0.35rem 0.85rem;
   border-radius: 9999px;
-  border: 1px solid var(--mp-danger-fg, #991b1b);
+  border: 1px solid var(--mp-danger-ink, #991b1b);
   background: var(--mp-surface, #ffffff);
-  color: var(--mp-danger-fg, #991b1b);
+  color: var(--mp-danger-ink, #991b1b);
   font-family: inherit;
   font-size: 0.8125rem;
   font-weight: 700;

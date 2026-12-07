@@ -1,5 +1,5 @@
 <template>
-  <div class="multei-page-root" :class="{ 'is-modal-open': isAnyModalOpen, 'is-standalone': isStandaloneApp }">
+  <div class="multei-page-root" :class="{ 'is-modal-open': isAnyModalOpen, 'is-standalone': isStandaloneApp, 'is-list-mode': viewMode === 'list' }">
     <div
       class="multei-fullscreen-page"
       :style="fullscreenPageStyle"
@@ -507,40 +507,43 @@
                 <p class="help-group-label">Saiba mais</p>
                 <ul class="help-menu-list">
                   <li>
-                    <component
-                      :is="isStandaloneApp ? 'a' : NuxtLinkComp"
-                      v-bind="externalSafeLinkProps('/multei/sobre')"
+                    <a
+                      href="/multei/sobre"
+                      target="_blank"
+                      rel="noopener noreferrer"
                       class="help-menu-item"
                       @click="isHelpMenuOpen = false"
                     >
                       <MulteiIcon name="book" :size="17" />
-                      <span>Sobre o Multei</span>
+                      <span>Sobre o Multei<span class="sr-only"> (abre em nova aba)</span></span>
                       <MulteiIcon name="arrow-up-right" :size="14" class="help-menu-ext" />
-                    </component>
+                    </a>
                   </li>
                   <li>
-                    <component
-                      :is="isStandaloneApp ? 'a' : NuxtLinkComp"
-                      v-bind="externalSafeLinkProps('/multei/orientacoes')"
+                    <a
+                      href="/multei/orientacoes"
+                      target="_blank"
+                      rel="noopener noreferrer"
                       class="help-menu-item"
                       @click="isHelpMenuOpen = false"
                     >
                       <MulteiIcon name="file-text" :size="17" />
-                      <span>Orientações de uso</span>
+                      <span>Orientações de uso<span class="sr-only"> (abre em nova aba)</span></span>
                       <MulteiIcon name="arrow-up-right" :size="14" class="help-menu-ext" />
-                    </component>
+                    </a>
                   </li>
                   <li>
-                    <component
-                      :is="isStandaloneApp ? 'a' : NuxtLinkComp"
-                      v-bind="externalSafeLinkProps('/multei/credencial')"
+                    <a
+                      href="/multei/credencial"
+                      target="_blank"
+                      rel="noopener noreferrer"
                       class="help-menu-item"
                       @click="isHelpMenuOpen = false"
                     >
                       <MulteiIcon name="card" :size="17" />
-                      <span>Credencial de estacionamento</span>
+                      <span>Credencial de estacionamento<span class="sr-only"> (abre em nova aba)</span></span>
                       <MulteiIcon name="arrow-up-right" :size="14" class="help-menu-ext" />
-                    </component>
+                    </a>
                   </li>
                 </ul>
               </nav>
@@ -749,13 +752,6 @@
                 <div class="terms-popup-topbar">
                   <span class="what-to-report-badge">Termos e Privacidade</span>
                   <div class="terms-popup-topbar-actions">
-                    <component
-                      :is="isStandaloneApp ? 'a' : NuxtLinkComp"
-                      v-bind="externalSafeLinkProps('/multei/termos')"
-                      class="terms-popup-page-link"
-                    >
-                      Abrir página completa
-                    </component>
                     <button
                       type="button"
                       class="what-to-report-close-btn"
@@ -895,7 +891,6 @@
     setMulteiConsent
   } from '~/plugins/analytics.client';
 
-const NuxtLinkComp = resolveComponent('NuxtLink');
 const { currentTheme, fontSizeLevel, toggleTheme, changeFontSize } = useSitePreferences();
 
 definePageMeta({
@@ -983,17 +978,6 @@ const detectStandaloneMode = () => {
 const isStandaloneApp = ref(false);
 const handleStandaloneChange = (val) => {
   isStandaloneApp.value = Boolean(val || detectStandaloneMode());
-};
-
-const externalSafeLinkProps = (path) => {
-  if (isStandaloneApp.value) {
-    return {
-      href: path,
-      target: '_blank',
-      rel: 'noopener noreferrer'
-    };
-  }
-  return { to: path };
 };
 
 const mapDisplayRef = ref(null);
@@ -1911,9 +1895,11 @@ const focusPinOnMap = (pin) => {
   }
 };
 
-const listViewPaddingStyle = computed(() => ({
-  paddingBottom: `${Math.max(100, mapBottomPaddingPx.value + 20)}px`
-}));
+const listViewPaddingStyle = computed(() =>
+  viewMode.value === 'list'
+    ? {}
+    : { paddingBottom: `${Math.max(100, mapBottomPaddingPx.value + 20)}px` }
+);
 
 const mapStatusPillText = computed(() => {
   if (isWaitingForInitialAd.value || isAnyModalOpen.value || isConsentVisible.value || gpsPanelMode.value) return '';
@@ -4489,6 +4475,49 @@ onMounted(async () => {
   .incidents-list-view {
     padding-top: 162px;
   }
+}
+
+/* Modo lista: topo e rodapé sólidos em fluxo flex (impede sobreposição e cliques vazados) */
+.multei-page-root.is-list-mode .top-header-bar {
+  order: 1;
+  flex: 0 0 auto;
+  background: var(--mp-surface, #ffffff);
+  border-bottom: 1px solid var(--mp-border, #cbd5e1);
+  box-shadow: var(--mp-shadow-sm);
+  padding-bottom: 10px;
+  pointer-events: auto;
+}
+
+.multei-page-root.is-list-mode .multei-center-spacer {
+  display: none;
+}
+
+.multei-page-root.is-list-mode .fullscreen-map-container {
+  order: 2;
+  position: relative;
+  inset: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  width: 100%;
+  overflow: hidden;
+}
+
+.multei-page-root.is-list-mode .incidents-list-view {
+  padding: 12px 14px 20px;
+}
+
+.multei-page-root.is-list-mode .bottom-action-zone {
+  order: 3;
+  flex: 0 0 auto;
+  background: var(--mp-surface, #ffffff);
+  border-top: 1px solid var(--mp-border, #cbd5e1);
+  padding-top: 10px;
+  pointer-events: auto;
+}
+
+.multei-page-root.is-list-mode .multei-consent-bar {
+  order: 4;
 }
 
 /* PWA instalado (standalone / fullscreen / minimal-ui): oculta Voltar e respeita notch */

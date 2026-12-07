@@ -2375,13 +2375,13 @@ watch(isUnderReportReview, (flagged) => {
 
 .btn-report {
   background: transparent;
-  color: var(--mp-danger-fg, #b91c1c);
+  color: var(--mp-danger-ink, #b91c1c);
   border: 1.5px solid var(--mp-danger-border, rgba(185, 28, 28, 0.4));
 }
 
 .btn-report:hover {
-  background: var(--mp-danger-bg, #fee2e2);
-  border-color: var(--mp-danger-fg, #b91c1c);
+  background: var(--mp-danger-tint, #fee2e2);
+  border-color: var(--mp-danger-ink, #b91c1c);
 }
 
 .share-btn-tooltip-wrap {
@@ -2621,7 +2621,7 @@ watch(isUnderReportReview, (flagged) => {
 }
 
 .report-title {
-  color: var(--mp-danger-fg, #b91c1c);
+  color: var(--mp-danger-ink, #b91c1c);
 }
 
 .resolve-title {
@@ -2814,7 +2814,7 @@ watch(isUnderReportReview, (flagged) => {
   margin-top: 0.6rem;
   padding: 0.65rem 0.8rem;
   border-radius: 10px;
-  background: var(--mp-danger-bg, #fef2f2);
+  background: var(--mp-danger-tint, #fef2f2);
   border: 1px solid var(--mp-danger-border, #fca5a5);
   display: flex;
   flex-direction: column;
@@ -2823,7 +2823,7 @@ watch(isUnderReportReview, (flagged) => {
 }
 
 .report-error-msg {
-  color: var(--mp-danger-fg, #991b1b);
+  color: var(--mp-danger-ink, #991b1b);
   font-size: 0.84rem;
   font-weight: 600;
   margin: 0.45rem 0 0;
@@ -2841,9 +2841,9 @@ watch(isUnderReportReview, (flagged) => {
   min-height: 40px;
   padding: 0.35rem 0.85rem;
   border-radius: 9999px;
-  border: 1px solid var(--mp-danger-fg, #991b1b);
+  border: 1px solid var(--mp-danger-ink, #991b1b);
   background: var(--mp-surface, #ffffff);
-  color: var(--mp-danger-fg, #991b1b);
+  color: var(--mp-danger-ink, #991b1b);
   font-family: inherit;
   font-size: 0.8125rem;
   font-weight: 700;
@@ -3092,12 +3092,12 @@ watch(isUnderReportReview, (flagged) => {
 }
 
 .report-reason-option:hover {
-  border-color: var(--mp-danger-fg, #b91c1c);
+  border-color: var(--mp-danger-ink, #b91c1c);
 }
 
 .report-reason-option.is-selected {
-  border-color: var(--mp-danger-fg, #b91c1c);
-  background: var(--mp-danger-bg, #fef2f2);
+  border-color: var(--mp-danger-ink, #b91c1c);
+  background: var(--mp-danger-tint, #fef2f2);
 }
 
 .report-reason-radio {
