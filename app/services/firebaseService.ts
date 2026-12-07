@@ -3340,11 +3340,14 @@ export async function createPanelUserInFirebase(
       'A senha deve ter pelo menos 6 caracteres, com letra maiúscula, letra minúscula, número e caractere especial.'
     );
   }
-  if (!cleanCidade) {
+  if (cleanRole === 'parceria' && !cleanCidade) {
     throw new Error('Informe a cidade do usuário.');
   }
-  if (!cleanEstado || cleanEstado.length !== 2) {
+  if (cleanRole === 'parceria' && (!cleanEstado || cleanEstado.length !== 2)) {
     throw new Error('Informe a UF (estado com 2 letras, ex: SP).');
+  }
+  if (cleanEstado && cleanEstado.length !== 2) {
+    throw new Error('A UF deve conter 2 letras (ex: SP).');
   }
   const rawPassword = providedPassword || generateStrongRandomPassword();
 
@@ -3451,11 +3454,14 @@ export async function updatePanelUserInFirebase(
   if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     throw new Error('Informe um endereço de e-mail válido.');
   }
-  if (!cleanCidade) {
+  if (cleanRole === 'parceria' && !cleanCidade) {
     throw new Error('Informe a cidade do usuário.');
   }
-  if (!cleanEstado || cleanEstado.length !== 2) {
+  if (cleanRole === 'parceria' && (!cleanEstado || cleanEstado.length !== 2)) {
     throw new Error('Informe a UF (estado com 2 letras, ex: SP).');
+  }
+  if (cleanEstado && cleanEstado.length !== 2) {
+    throw new Error('A UF deve conter 2 letras (ex: SP).');
   }
 
   const nowIso = new Date().toISOString();
