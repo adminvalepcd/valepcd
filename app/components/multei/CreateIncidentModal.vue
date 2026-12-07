@@ -5976,40 +5976,40 @@ const handleShareCreatedIncident = async () => {
   border-radius: 10px;
 }
 
-/* Ajustes para tema escuro herdado de [data-theme="dark"] */
-:global([data-theme="dark"]) .modal-card .location-box,
-:global([data-theme="dark"]) .modal-card .urban-description-box,
-:global([data-theme="dark"]) .modal-card .verificacao-card,
-:global([data-theme="dark"]) .modal-card .edit-address-panel,
-:global([data-theme="dark"]) .modal-card .switch-natureza-card {
+/* Ajustes para tema escuro herdado de [data-theme="dark"] (sem :global() para evitar truncamento no Vite 8 / LightningCSS) */
+[data-theme="dark"] .modal-card .location-box,
+[data-theme="dark"] .modal-card .urban-description-box,
+[data-theme="dark"] .modal-card .verificacao-card,
+[data-theme="dark"] .modal-card .edit-address-panel,
+[data-theme="dark"] .modal-card .switch-natureza-card {
   background: var(--mp-surface-subtle, #1e293b);
   border-color: var(--mp-border, rgba(148, 163, 184, 0.25));
   color: var(--mp-text, #f8fafc);
 }
 
-:global([data-theme="dark"]) .modal-card .btn-category-title,
-:global([data-theme="dark"]) .modal-card .verificacao-title,
-:global([data-theme="dark"]) .modal-card .edit-address-title {
+[data-theme="dark"] .modal-card .btn-category-title,
+[data-theme="dark"] .modal-card .verificacao-title,
+[data-theme="dark"] .modal-card .edit-address-title {
   color: var(--mp-text, #f8fafc);
 }
 
-:global([data-theme="dark"]) .modal-card .btn-category-desc,
-:global([data-theme="dark"]) .modal-card .edit-address-status {
+[data-theme="dark"] .modal-card .btn-category-desc,
+[data-theme="dark"] .modal-card .edit-address-status {
   color: var(--mp-text-muted, #cbd5e1);
 }
 
-:global([data-theme="dark"]) .modal-card .verificacao-chip {
+[data-theme="dark"] .modal-card .verificacao-chip {
   background: var(--mp-surface, #0f172a);
   border-color: var(--mp-border-strong, #475569);
   color: var(--mp-text, #f8fafc);
 }
 
-:global([data-theme="dark"]) .modal-card .restart-confirm {
+[data-theme="dark"] .modal-card .restart-confirm {
   background: #450a0a;
   border-color: #b91c1c;
 }
 
-:global([data-theme="dark"]) .modal-card .restart-confirm-text {
+[data-theme="dark"] .modal-card .restart-confirm-text {
   color: #fecaca;
 }
 

@@ -247,8 +247,8 @@ defineEmits<{
   color: var(--td-text-primary);
 }
 
-:global([data-theme="dark"]) .multei-terms-doc,
-:global(.theme-dark) .multei-terms-doc {
+[data-theme="dark"] .multei-terms-doc,
+.theme-dark .multei-terms-doc {
   --td-text-primary: #f8fafc;
   --td-text-secondary: #cbd5e1;
   --td-surface: #171c26;

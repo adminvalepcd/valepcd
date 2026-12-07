@@ -1,5 +1,5 @@
 <template>
-  <div class="multei-page-root" :class="{ 'is-modal-open': isAnyModalOpen, 'is-standalone': isStandaloneApp, 'is-list-mode': viewMode === 'list' }">
+  <div class="multei-page-root" :class="{ 'is-modal-open': isAnyModalOpen, 'is-standalone': isStandaloneApp, 'is-list-mode': viewMode === 'list', 'is-dark': currentTheme === 'dark' }">
     <div
       class="multei-fullscreen-page"
       :style="fullscreenPageStyle"
@@ -2929,11 +2929,11 @@ onMounted(async () => {
   display: none;
 }
 
-:global([data-theme="dark"]) .brand-logo-light {
+.multei-page-root.is-dark .brand-logo-light {
   display: none;
 }
 
-:global([data-theme="dark"]) .brand-logo-dark {
+.multei-page-root.is-dark .brand-logo-dark {
   display: block;
 }
 
@@ -3294,7 +3294,7 @@ onMounted(async () => {
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
-:global([data-theme="dark"]) .quick-type-select {
+.multei-page-root.is-dark .quick-type-select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
 }
 

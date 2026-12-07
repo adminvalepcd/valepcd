@@ -1,6 +1,7 @@
 <template>
   <div
     class="map-display-wrapper"
+    :class="{ 'is-dark-theme': isDarkTheme }"
     :style="{
       height: props.height,
       minHeight: props.height,
@@ -1504,20 +1505,9 @@ onBeforeUnmount(() => {
   translate: none;
 }
 
-:global([data-theme="dark"]) .map-display-wrapper {
+.map-display-wrapper.is-dark-theme {
   background: #0f172a;
   color-scheme: dark;
-}
-
-:global([data-theme="dark"]) .map-display-wrapper :deep(.gm-bundled-control .gmnoprint > div),
-:global([data-theme="dark"]) .map-display-wrapper :deep(.gm-fullscreen-control) {
-  background-color: #161d2d !important;
-  border: 1px solid #33415c !important;
-}
-
-:global([data-theme="dark"]) .map-display-wrapper :deep(.gm-bundled-control .gm-control-active > img),
-:global([data-theme="dark"]) .map-display-wrapper :deep(.gm-fullscreen-control > img) {
-  filter: invert(1) hue-rotate(180deg) brightness(1.1);
 }
 
 /* Pino Vermelho Centralizado (isolado dentro de .map-display-wrapper — F67) */
@@ -1580,6 +1570,18 @@ onBeforeUnmount(() => {
 </style>
 
 <style>
+/* Controles nativos do Google Maps no tema escuro (sem :global() para evitar truncamento no Vite 8 / LightningCSS) */
+.map-display-wrapper.is-dark-theme .gm-bundled-control .gmnoprint > div,
+.map-display-wrapper.is-dark-theme .gm-fullscreen-control {
+  background-color: #161d2d !important;
+  border: 1px solid #33415c !important;
+}
+
+.map-display-wrapper.is-dark-theme .gm-bundled-control .gm-control-active > img,
+.map-display-wrapper.is-dark-theme .gm-fullscreen-control > img {
+  filter: invert(1) hue-rotate(180deg) brightness(1.1);
+}
+
 /* Anel do pino destacado (criado via JS dentro do painel do Google Maps, por isso fora do escopo) */
 .multei-highlight-pulse {
   position: absolute;
