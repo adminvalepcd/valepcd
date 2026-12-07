@@ -4,7 +4,7 @@
       class="multei-fullscreen-page"
       :style="fullscreenPageStyle"
     >
-      <!-- Zona Superior em fluxo normal: Botão Voltar + Filtro + Status/GPS + Busca de Endereço + Avisos do mapa -->
+      <!-- Zona Superior em fluxo normal: Voltar (web) + Logo oficial + GPS + Mapa/Lista + Busca + Linha alinhada de contagem/filtro/legenda -->
       <header
         class="top-header-bar"
         ref="searchContainerRef"
@@ -14,108 +14,160 @@
         <h1 class="sr-only">Multei — mapa colaborativo de ocorrências de acessibilidade</h1>
 
         <div class="top-left-controls">
-          <NuxtLink to="/" class="btn-back-home" aria-label="Voltar para a página inicial do Vale PCD">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-              stroke-linecap="round" stroke-linejoin="round" class="back-icon" aria-hidden="true" focusable="false">
-              <line x1="19" y1="12" x2="5" y2="12"></line>
-              <polyline points="12 19 5 12 12 5"></polyline>
-            </svg>
+          <NuxtLink
+            v-if="!isStandaloneApp"
+            to="/"
+            class="btn-back-home"
+            aria-label="Voltar para a página inicial do Vale PcD"
+          >
+            <MulteiIcon name="arrow-left" :size="18" :stroke-width="2.4" />
             <span class="back-label">Voltar</span>
           </NuxtLink>
 
-          <!-- Filtro de Tipo de Ocorrência (filtra apenas o que é exibido em tela, sem nova busca).
-               O <select> nativo fica transparente sobre o chip compacto: mantém o seletor nativo
-               acessível (leitores de tela/teclado) ocupando pouco espaço no celular. -->
-          <div
-            class="incident-type-filter-wrapper"
-            :class="{ 'is-filter-active': selectedIncidentType !== 'all' }"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
-              stroke-linecap="round" stroke-linejoin="round" class="filter-icon" aria-hidden="true" focusable="false">
-              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
-            </svg>
-            <span class="filter-current-label" aria-hidden="true">{{ selectedIncidentTypeShortLabel }}</span>
-            <span v-if="selectedIncidentType !== 'all'" class="filter-active-dot" aria-hidden="true"></span>
-            <select
-              v-model="selectedIncidentType"
-              class="incident-type-select"
-              aria-label="Filtrar ocorrências exibidas no mapa"
-            >
-              <option value="all">Todas as ocorrências</option>
-              <option value="transito">Infrações de trânsito</option>
-              <option value="urbana">Mobilidade urbana</option>
-            </select>
-          </div>
+          <span class="brand-logo-pill" aria-label="Multei">
+            <img
+              class="brand-logo-img brand-logo-light"
+              src="/images/multei/logo-multei.webp"
+              alt="Multei"
+              width="704"
+              height="266"
+              decoding="async"
+            />
+            <img
+              class="brand-logo-img brand-logo-dark"
+              src="/images/multei/logo-multei-dark.webp"
+              alt="Multei"
+              width="704"
+              height="266"
+              decoding="async"
+            />
+          </span>
 
-          <div class="top-bar-pills glass-panel">
-            <span v-if="isLoadingSheet" class="badge-status">Buscando...</span>
-            <span v-else-if="hasLoadedOnce && visibleIncidentsCount > 0" class="badge-status is-active">
-              {{ visibleIncidentsCount }} na região
-            </span>
-
-            <span
-              v-if="locationState === 'granted'"
-              class="badge-status is-gps"
-            >
-              <span aria-hidden="true">📍</span> GPS ativo
+          <div class="top-right-controls">
+            <span v-if="locationState === 'granted'" class="gps-chip is-gps">
+              <MulteiIcon name="map-pin" :size="14" />
+              <span class="gps-chip-label">GPS ativo</span>
             </span>
             <button
               v-else
               type="button"
-              class="badge-status is-clickable-gps is-gps-off"
+              class="gps-chip is-gps-off"
               :disabled="locationState === 'requesting'"
               :aria-expanded="gpsPanelMode ? 'true' : 'false'"
               aria-controls="multei-gps-panel"
               @click="handleGpsActivateClick"
             >
-              <span aria-hidden="true">📍</span>
-              {{ locationState === 'requesting' ? 'Localizando...' : 'Ativar GPS' }}
+              <MulteiIcon name="map-pin" :size="14" />
+              <span>{{ locationState === 'requesting' ? 'Localizando...' : 'Ativar GPS' }}</span>
             </button>
+
+            <div class="view-mode-toggle" role="tablist" aria-label="Modo de visualização das ocorrências">
+              <button
+                type="button"
+                role="tab"
+                class="view-mode-btn"
+                :class="{ 'is-active': viewMode === 'map' }"
+                :aria-selected="viewMode === 'map' ? 'true' : 'false'"
+                @click="viewMode = 'map'"
+              >
+                <MulteiIcon name="map" :size="15" />
+                <span>Mapa</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="view-mode-btn"
+                :class="{ 'is-active': viewMode === 'list' }"
+                :aria-selected="viewMode === 'list' ? 'true' : 'false'"
+                @click="viewMode = 'list'"
+              >
+                <MulteiIcon name="list" :size="15" />
+                <span>Lista ({{ visibleIncidentsCount }})</span>
+              </button>
+            </div>
           </div>
         </div>
 
         <!-- Barra de Busca de Endereços -->
         <div class="address-search-wrapper">
-          <form class="address-search-box glass-panel" @submit.prevent="handleSearchSubmit" role="search">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-              stroke-linecap="round" stroke-linejoin="round" class="search-icon" aria-hidden="true" focusable="false">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-        
-            <input ref="searchInputRef" v-model="searchQuery" type="search" class="address-search-input"
-              placeholder="Buscar endereço, rua, bairro ou cidade..." aria-label="Buscar endereço no mapa" autocomplete="off"
-              role="combobox" aria-autocomplete="list" aria-controls="multei-address-suggestions"
-              :aria-expanded="showSuggestions && (searchResults.length > 0 || searchNoResults) ? 'true' : 'false'"
+          <form class="address-search-box" @submit.prevent="handleSearchSubmit" role="search">
+            <MulteiIcon name="search" :size="17" class="search-icon" />
+
+            <input
+              ref="searchInputRef"
+              v-model="searchQuery"
+              type="search"
+              class="address-search-input"
+              placeholder="Buscar endereço, rua, bairro ou cidade..."
+              aria-label="Buscar endereço no mapa"
+              autocomplete="off"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-controls="multei-address-suggestions"
+              :aria-expanded="showSuggestions && (searchResults.length > 0 || searchNoResults || Boolean(searchError)) ? 'true' : 'false'"
               :aria-activedescendant="showSuggestions && highlightedIndex >= 0 ? `multei-address-option-${highlightedIndex}` : undefined"
-              @input="handleSearchInput" @focus="handleSearchFocus" @keydown.down.prevent="moveHighlight(1)"
-              @keydown.up.prevent="moveHighlight(-1)" @keydown.esc="closeSuggestions" />
-        
+              @input="handleSearchInput"
+              @focus="handleSearchFocus"
+              @keydown.down.prevent="moveHighlight(1)"
+              @keydown.up.prevent="moveHighlight(-1)"
+              @keydown.esc="closeSuggestions"
+            />
+
             <span v-if="isSearchingAddress" class="search-spinner" role="status" aria-label="Buscando endereço"></span>
-        
-            <button v-if="searchQuery" type="button" class="btn-clear-search" @click="clearSearch"
-              aria-label="Limpar busca">
-              <span aria-hidden="true">✕</span>
+
+            <button
+              v-if="searchQuery"
+              type="button"
+              class="btn-clear-search"
+              aria-label="Limpar busca"
+              @click="clearSearch"
+            >
+              <MulteiIcon name="x" :size="15" />
             </button>
-        
-            <button type="submit" class="btn-submit-search" :disabled="isSearchingAddress || searchQuery.trim().length < 2">
+
+            <button
+              type="submit"
+              class="btn-submit-search"
+              :disabled="isSearchingAddress || searchQuery.trim().length < 2"
+            >
               Buscar
             </button>
           </form>
-        
+
+          <p class="sr-only" role="status" aria-live="polite">{{ searchLiveAnnouncement }}</p>
+
           <!-- Lista de Sugestões de Endereço -->
           <Transition name="fade-slide">
-            <ul v-if="showSuggestions && (searchResults.length > 0 || searchNoResults)" id="multei-address-suggestions"
-              class="address-suggestions-list" role="listbox" aria-label="Sugestões de endereço">
-              <li v-if="searchNoResults && searchResults.length === 0" class="suggestion-empty" role="option" aria-disabled="true">
+            <ul
+              v-if="showSuggestions && (searchResults.length > 0 || searchNoResults || Boolean(searchError))"
+              id="multei-address-suggestions"
+              class="address-suggestions-list"
+              role="listbox"
+              aria-label="Sugestões de endereço"
+            >
+              <li v-if="searchError" class="suggestion-empty is-error" role="option" aria-disabled="true">
+                {{ searchError }}
+              </li>
+              <li
+                v-else-if="searchNoResults && searchResults.length === 0"
+                class="suggestion-empty"
+                role="option"
+                aria-disabled="true"
+              >
                 Nenhum endereço encontrado para "{{ searchQuery }}"
               </li>
-              <li v-for="(item, index) in searchResults" :id="`multei-address-option-${index}`"
+              <li
+                v-for="(item, index) in searchResults"
+                :id="`multei-address-option-${index}`"
                 :key="`${item.latitude}_${item.longitude}_${index}`"
-                class="suggestion-item" :class="{ 'is-highlighted': index === highlightedIndex }" role="option"
-                :aria-selected="index === highlightedIndex ? 'true' : 'false'" @mousedown.prevent="selectSearchResult(item)"
-                @mouseenter="highlightedIndex = index">
-                <span class="suggestion-pin" aria-hidden="true">📍</span>
+                class="suggestion-item"
+                :class="{ 'is-highlighted': index === highlightedIndex }"
+                role="option"
+                :aria-selected="index === highlightedIndex ? 'true' : 'false'"
+                @mousedown.prevent="selectSearchResult(item)"
+                @mouseenter="highlightedIndex = index"
+              >
+                <MulteiIcon name="map-pin" :size="16" class="suggestion-pin" />
                 <div class="suggestion-texts">
                   <span class="suggestion-label">{{ item.label }}</span>
                   <span v-if="item.sublabel" class="suggestion-sublabel">{{ item.sublabel }}</span>
@@ -125,24 +177,145 @@
           </Transition>
         </div>
 
-        <!-- Avisos do mapa (em fluxo, logo abaixo da busca): permissão de GPS, atualizar região e estado vazio -->
+        <!-- Linha alinhada (mesma altura 36px): contagem + seletor Todas/Trânsito/Urbana + Legenda/Status -->
+        <div class="map-quick-row">
+          <span class="quick-count-pill" role="status" aria-live="polite">
+            <span class="count-live-dot" :class="{ 'is-loading': isLoadingSheet }" aria-hidden="true"></span>
+            <span v-if="isLoadingSheet">Buscando...</span>
+            <span v-else-if="hasLoadedOnce">{{ visibleIncidentsCount }} na região</span>
+            <span v-else>Mapa pronto</span>
+            <button
+              v-if="hasLoadedOnce && !isLoadingSheet && isBoundsZoomedEnough(mapBounds)"
+              type="button"
+              class="quick-refresh-icon-btn"
+              aria-label="Recarregar ocorrências desta região"
+              title="Recarregar região"
+              @click="handleRegionButtonClick"
+            >
+              <MulteiIcon name="refresh" :size="13" />
+            </button>
+          </span>
+
+          <select
+            v-model="selectedIncidentType"
+            class="quick-type-select"
+            :class="{ 'is-filtered': selectedIncidentType !== 'all' }"
+            aria-label="Filtrar ocorrências por tipo"
+          >
+            <option value="all">Todas</option>
+            <option value="transito">Trânsito</option>
+            <option value="urbana">Urbana</option>
+          </select>
+
+          <button
+            ref="legendToggleRef"
+            type="button"
+            class="quick-legend-btn"
+            :class="{ 'is-active': isLegendOpen || selectedStatusFilter !== 'all' }"
+            :aria-expanded="isLegendOpen ? 'true' : 'false'"
+            aria-controls="multei-legend-popover"
+            @click="isLegendOpen = !isLegendOpen"
+          >
+            <span>Legenda{{ selectedStatusFilter !== 'all' ? ` · ${selectedStatusFilter === 'open' ? 'Abertas' : 'Resolvidas'}` : '' }}</span>
+          </button>
+        </div>
+
+        <Transition name="fade-slide">
+          <div
+            v-if="isLegendOpen"
+            id="multei-legend-popover"
+            ref="legendPopoverRef"
+            class="legend-popover"
+            role="region"
+            aria-label="Legenda dos pinos e filtro de status"
+          >
+            <div class="legend-items-row">
+              <span class="legend-item">
+                <span class="legend-swatch is-traffic" aria-hidden="true"></span>
+                Trânsito
+              </span>
+              <span class="legend-item">
+                <span class="legend-swatch is-urban" aria-hidden="true"></span>
+                Mobilidade urbana
+              </span>
+              <span class="legend-item">
+                <span class="legend-swatch is-resolved" aria-hidden="true"></span>
+                Resolvida
+              </span>
+            </div>
+            <div class="legend-status-row" role="group" aria-label="Filtrar por situação">
+              <button
+                type="button"
+                class="legend-status-btn"
+                :class="{ 'is-active': selectedStatusFilter === 'all' }"
+                :aria-pressed="selectedStatusFilter === 'all' ? 'true' : 'false'"
+                @click="selectedStatusFilter = 'all'"
+              >
+                Todas
+              </button>
+              <button
+                type="button"
+                class="legend-status-btn"
+                :class="{ 'is-active': selectedStatusFilter === 'open' }"
+                :aria-pressed="selectedStatusFilter === 'open' ? 'true' : 'false'"
+                @click="selectedStatusFilter = 'open'"
+              >
+                Em aberto
+              </button>
+              <button
+                type="button"
+                class="legend-status-btn"
+                :class="{ 'is-active': selectedStatusFilter === 'resolved' }"
+                :aria-pressed="selectedStatusFilter === 'resolved' ? 'true' : 'false'"
+                @click="selectedStatusFilter = 'resolved'"
+              >
+                Resolvidas
+              </button>
+            </div>
+          </div>
+        </Transition>
+
+        <!-- Avisos do mapa (serializados: GPS só aparece depois da escolha de cookies — F15) -->
         <div class="map-status-stack">
           <Transition name="fade-slide">
+            <div v-if="loadIncidentsError" class="map-inline-alert is-danger" role="alert">
+              <span>{{ loadIncidentsError }}</span>
+              <button type="button" class="map-inline-alert-btn" @click="handleRegionButtonClick">
+                Tentar novamente
+              </button>
+            </div>
+          </Transition>
+
+          <Transition name="fade-slide">
+            <div v-if="shareLinkNotice" class="map-inline-alert" role="status">
+              <span>{{ shareLinkNotice }}</span>
+              <button
+                type="button"
+                class="map-inline-alert-close"
+                aria-label="Fechar aviso"
+                @click="shareLinkNotice = ''"
+              >
+                <MulteiIcon name="x" :size="16" />
+              </button>
+            </div>
+          </Transition>
+
+          <Transition name="fade-slide">
             <section
-              v-if="gpsPanelMode && !isWaitingForInitialAd"
+              v-if="gpsPanelMode && !isConsentVisible && !isWaitingForInitialAd"
               id="multei-gps-panel"
               class="gps-panel-card"
               :aria-labelledby="gpsPanelMode === 'prompt' ? 'multei-gps-prompt-title' : undefined"
               :aria-label="gpsPanelMode === 'denied' ? 'Localização bloqueada' : undefined"
             >
               <button type="button" class="gps-panel-close" aria-label="Fechar aviso de localização" @click="dismissGpsPanel">
-                <span aria-hidden="true">✕</span>
+                <MulteiIcon name="x" :size="18" />
               </button>
 
               <template v-if="gpsPanelMode === 'prompt'">
                 <h2 id="multei-gps-prompt-title" class="gps-panel-title">Veja as ocorrências perto de você</h2>
                 <p class="gps-panel-desc">
-                  Use sua localização para abrir o mapa na sua região. Ela é usada só neste aparelho para posicionar o mapa
+                  Use sua localização para abrir o mapa na sua região. Ela é usada só neste aparelho para validar o local
                   e não é armazenada.
                 </p>
                 <p v-if="gpsErrorMessage" class="gps-panel-error" role="alert">{{ gpsErrorMessage }}</p>
@@ -153,7 +326,7 @@
                     :disabled="locationState === 'requesting'"
                     @click="requestLocation"
                   >
-                    <span aria-hidden="true">📍</span>
+                    <MulteiIcon name="map-pin" :size="16" />
                     {{ locationState === 'requesting' ? 'Obtendo localização...' : 'Usar minha localização' }}
                   </button>
                   <button type="button" class="gps-panel-btn-secondary" @click="focusAddressSearch">
@@ -175,22 +348,22 @@
             </section>
           </Transition>
 
-          <!-- Botão de atualização da região (também dispara sozinho após 3s com o mapa parado) -->
+          <!-- Botão de atualização da região (avisa que também atualiza automaticamente após 3s — F58) -->
           <Transition name="fade-slide">
             <button
-              v-if="showRefreshButton"
+              v-if="showRefreshButton && viewMode === 'map'"
               type="button"
               class="btn-floating-refresh"
               @click="handleRegionButtonClick"
             >
-              <span aria-hidden="true">🔄</span>
-              <span>Atualizar região</span>
+              <MulteiIcon name="refresh" :size="16" />
+              <span>Atualizar região (auto em 3s)</span>
             </button>
           </Transition>
 
           <!-- Pill de estado do mapa (região sem ocorrências / zoom muito aberto) -->
           <Transition name="fade-slide">
-            <p v-if="mapStatusPillText" class="map-status-pill" aria-hidden="true">
+            <p v-if="mapStatusPillText && viewMode === 'map'" class="map-status-pill" aria-hidden="true">
               {{ mapStatusPillText }}
             </p>
           </Transition>
@@ -200,7 +373,7 @@
         </div>
       </header>
 
-      <!-- Zona Central em fluxo normal: ocupa a tela durante o pré-render / "Carregando mapa..." para forçar a publicidade na área inferior -->
+      <!-- Zona Central em fluxo normal (usada apenas em preview explícito ?adsense_preview=1) -->
       <section
         v-if="isWaitingForInitialAd"
         class="multei-center-loading-zone"
@@ -218,6 +391,7 @@
 
       <!-- Zona Inferior em fluxo normal: Botões Flutuantes (Registrar + Dúvidas?) -->
       <footer
+        ref="bottomZoneRef"
         class="bottom-action-zone"
         :class="{ 'has-consent-bar': isConsentVisible && !isWaitingForInitialAd && !isAnyModalOpen }"
         :style="bottomActionContainerStyle"
@@ -226,20 +400,29 @@
       >
         <MulteiInstallAppBanner
           :suppressed="isWaitingForInitialAd || isAnyModalOpen || isConsentVisible || Boolean(gpsPanelMode) || isHelpMenuOpen"
-          @standalone-change="isStandaloneApp = $event"
+          :has-created-incident="hasCreatedIncident"
+          @standalone-change="handleStandaloneChange"
         />
 
         <div class="bottom-action-container">
           <div class="report-btn-wrap">
             <Transition name="fade-slide">
-              <span
+              <div
                 v-if="!isCurrentLocationInBrazil"
                 id="multei-report-outside-br-tip"
                 class="report-outside-tooltip"
-                role="tooltip"
+                role="status"
               >
-                Disponível somente no Brasil
-              </span>
+                <span>Disponível somente no Brasil</span>
+                <button
+                  v-if="lastKnownUserGps && isUserGpsInBrazil"
+                  type="button"
+                  class="report-outside-action"
+                  @click="centerOnMyGps"
+                >
+                  Centralizar no meu GPS
+                </button>
+              </div>
             </Transition>
             <button
               type="button"
@@ -250,95 +433,165 @@
               aria-label="Registrar nova ocorrência"
               @click="handleOpenCreateModal"
             >
-              <span class="btn-report-icon" aria-hidden="true">+</span>
+              <MulteiIcon name="camera" :size="18" />
               <span>Registrar</span>
             </button>
           </div>
 
           <div class="help-menu-wrapper" ref="helpMenuRef" @keydown.esc="closeHelpMenu(true)">
             <Transition name="help-menu-pop">
-              <nav v-if="isHelpMenuOpen" id="multei-help-menu" class="help-upward-menu" aria-label="Ajuda do Multei">
+              <nav
+                v-if="isHelpMenuOpen"
+                id="multei-help-menu"
+                ref="helpMenuNavRef"
+                class="help-upward-menu"
+                aria-label="Ajuda e opções do Multei"
+              >
+                <p class="help-group-label">Ajuda rápida</p>
                 <ul class="help-menu-list">
                   <li>
-                    <NuxtLink to="/multei/sobre" class="help-menu-item" @click="isHelpMenuOpen = false">
-                      <span class="help-menu-icon" aria-hidden="true">📊</span>
-                      <span>Sobre o Multei</span>
-                    </NuxtLink>
-                  </li>
-                  <li>
-                    <NuxtLink to="/multei/orientacoes" class="help-menu-item" @click="isHelpMenuOpen = false">
-                      <span class="help-menu-icon" aria-hidden="true">ℹ️</span>
-                      <span>Orientações de uso</span>
-                    </NuxtLink>
-                  </li>
-                  <li>
-                    <NuxtLink to="/multei/credencial" class="help-menu-item" @click="isHelpMenuOpen = false">
-                      <span class="help-menu-icon" aria-hidden="true">♿</span>
-                      <span>Credencial de estacionamento</span>
-                    </NuxtLink>
-                  </li>
-                  <li>
                     <button type="button" class="help-menu-item" @click="openWhatToReportModal">
-                      <span class="help-menu-icon" aria-hidden="true">📋</span>
+                      <MulteiIcon name="info" :size="17" />
                       <span>O que posso registrar?</span>
                     </button>
                   </li>
                   <li>
                     <button type="button" class="help-menu-item" @click="openTermsModal">
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        class="help-menu-svg-icon"
-                        aria-hidden="true"
-                        focusable="false"
-                      >
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                        <polyline points="14 2 14 8 20 8"></polyline>
-                        <line x1="16" y1="13" x2="8" y2="13"></line>
-                        <line x1="16" y1="17" x2="8" y2="17"></line>
-                      </svg>
+                      <MulteiIcon name="shield" :size="17" />
                       <span>Termos e Privacidade</span>
                     </button>
                   </li>
                   <li>
                     <button type="button" class="help-menu-item" @click="openConsentPreferences">
-                      <span class="help-menu-icon" aria-hidden="true">🍪</span>
+                      <MulteiIcon name="sliders" :size="17" />
                       <span>Preferências de cookies</span>
                     </button>
+                  </li>
+                </ul>
+
+                <div class="help-menu-divider" role="separator"></div>
+                <p class="help-group-label">Aparência</p>
+                <div class="help-appearance-row">
+                  <button
+                    type="button"
+                    class="help-appearance-btn"
+                    :aria-pressed="currentTheme === 'dark' ? 'true' : 'false'"
+                    @click="toggleTheme"
+                  >
+                    <MulteiIcon :name="currentTheme === 'dark' ? 'sun' : 'moon'" :size="16" />
+                    <span>{{ currentTheme === 'dark' ? 'Tema claro' : 'Tema escuro' }}</span>
+                  </button>
+                  <div class="help-font-group" role="group" aria-label="Tamanho da fonte">
+                    <button
+                      type="button"
+                      class="help-font-btn"
+                      :disabled="fontSizeLevel <= -3"
+                      aria-label="Diminuir fonte"
+                      @click="changeFontSize(-1)"
+                    >
+                      A-
+                    </button>
+                    <button
+                      type="button"
+                      class="help-font-btn"
+                      :disabled="fontSizeLevel >= 3"
+                      aria-label="Aumentar fonte"
+                      @click="changeFontSize(1)"
+                    >
+                      A+
+                    </button>
+                  </div>
+                </div>
+
+                <div class="help-menu-divider" role="separator"></div>
+                <p class="help-group-label">Saiba mais</p>
+                <ul class="help-menu-list">
+                  <li>
+                    <component
+                      :is="isStandaloneApp ? 'a' : NuxtLinkComp"
+                      v-bind="externalSafeLinkProps('/multei/sobre')"
+                      class="help-menu-item"
+                      @click="isHelpMenuOpen = false"
+                    >
+                      <MulteiIcon name="book" :size="17" />
+                      <span>Sobre o Multei</span>
+                      <MulteiIcon name="arrow-up-right" :size="14" class="help-menu-ext" />
+                    </component>
+                  </li>
+                  <li>
+                    <component
+                      :is="isStandaloneApp ? 'a' : NuxtLinkComp"
+                      v-bind="externalSafeLinkProps('/multei/orientacoes')"
+                      class="help-menu-item"
+                      @click="isHelpMenuOpen = false"
+                    >
+                      <MulteiIcon name="file-text" :size="17" />
+                      <span>Orientações de uso</span>
+                      <MulteiIcon name="arrow-up-right" :size="14" class="help-menu-ext" />
+                    </component>
+                  </li>
+                  <li>
+                    <component
+                      :is="isStandaloneApp ? 'a' : NuxtLinkComp"
+                      v-bind="externalSafeLinkProps('/multei/credencial')"
+                      class="help-menu-item"
+                      @click="isHelpMenuOpen = false"
+                    >
+                      <MulteiIcon name="card" :size="17" />
+                      <span>Credencial de estacionamento</span>
+                      <MulteiIcon name="arrow-up-right" :size="14" class="help-menu-ext" />
+                    </component>
                   </li>
                 </ul>
               </nav>
             </Transition>
 
-            <button ref="helpToggleRef" type="button" class="btn-floating-help" :class="{ 'is-open': isHelpMenuOpen }"
-              :aria-expanded="isHelpMenuOpen ? 'true' : 'false'" aria-controls="multei-help-menu" @click="toggleHelpMenu">
+            <button
+              ref="helpToggleRef"
+              type="button"
+              class="btn-floating-help"
+              :class="{ 'is-open': isHelpMenuOpen }"
+              :aria-expanded="isHelpMenuOpen ? 'true' : 'false'"
+              aria-controls="multei-help-menu"
+              @click="toggleHelpMenu"
+            >
+              <MulteiIcon name="help" :size="18" />
               <span>Dúvidas?</span>
             </button>
           </div>
         </div>
       </footer>
 
-      <!-- Pop-up / Barra de Consentimento de Cookies do Multei -->
+      <!-- Barra de Consentimento de Cookies do Multei (pesos equivalentes na paleta Vale PcD — F39) -->
       <Transition name="multei-consent-slide">
         <div
           v-if="isConsentVisible && !isWaitingForInitialAd && !isAnyModalOpen"
           id="multei-cookie-consent-bar"
+          ref="consentBarRef"
           class="multei-consent-bar"
           role="region"
           aria-label="Preferências de cookies e privacidade"
+          @keydown.esc="closeConsentIfSaved"
         >
+          <button
+            v-if="currentConsentChoice"
+            type="button"
+            class="multei-consent-close"
+            aria-label="Fechar preferências de cookies"
+            @click="closeConsentIfSaved"
+          >
+            <MulteiIcon name="x" :size="18" />
+          </button>
+
           <p class="multei-consent-text">
             <span v-if="currentConsentChoice" class="multei-consent-current">
               Sua escolha atual: <strong>{{ currentConsentChoice === 'all' ? 'Aceitar todos' : 'Apenas essenciais' }}</strong>.
-              Você pode mudar quando quiser.
+              <template v-if="currentConsentChoice === 'all'">
+                Trocar para apenas essenciais recarregará esta página preservando sua posição no mapa.
+              </template>
             </span>
-            Utilizamos cookies essenciais para o mapa funcionar, e cookies do Google para exibir anúncios e métricas que mantêm o projeto gratuito.
-            Saiba mais nos <button type="button" class="multei-consent-link" @click="openTermsModal">Termos de Uso e Política de Privacidade</button>.
+            Utilizamos cookies essenciais para o mapa funcionar e, com sua permissão, anúncios e métricas do Google que mantêm o Multei gratuito.
+            Leia os <button type="button" class="multei-consent-link" @click="openTermsModal">Termos de Uso e Privacidade</button>.
           </p>
           <div class="multei-consent-actions">
             <button
@@ -348,7 +601,7 @@
               :aria-pressed="currentConsentChoice ? (currentConsentChoice === 'essentials' ? 'true' : 'false') : undefined"
               @click="acceptOnlyEssentials"
             >
-              Apenas Essenciais
+              Apenas essenciais
             </button>
             <button
               type="button"
@@ -356,140 +609,214 @@
               :aria-pressed="currentConsentChoice ? (currentConsentChoice === 'all' ? 'true' : 'false') : undefined"
               @click="acceptAll"
             >
-              Aceitar Todos
+              Aceitar todos
             </button>
           </div>
         </div>
       </Transition>
 
-      <!-- Mapa em Tela Cheia (montado após o ciclo inicial de carregamento/anúncio) -->
+      <!-- Conteúdo principal acessível (id="main-content" no <main> ativo — F65) -->
       <main
         v-if="!isWaitingForInitialAd"
-        id="multei-map"
+        id="main-content"
         class="fullscreen-map-container"
-        aria-label="Mapa de ocorrências"
+        :aria-label="viewMode === 'list' ? 'Lista de ocorrências na região' : 'Mapa de ocorrências'"
         :inert="isAnyModalOpen || undefined"
         :aria-hidden="isAnyModalOpen ? 'true' : undefined"
       >
         <MulteiMapDisplay
+          v-show="viewMode === 'map'"
+          ref="mapDisplayRef"
           :incidents="filteredIncidents"
           :initial-center="initialCenter"
           :initial-zoom="initialCenter.zoom || 15"
           :show-user-location-dot="locationState === 'granted'"
-          :bottom-padding="effectiveBottomOffset"
+          :bottom-padding="mapBottomPaddingPx"
           height="100%"
           @marker-click="handleMarkerClick"
           @bounds-change="handleBoundsChange"
           @user-location-found="handleUserLocationFound"
           @user-location-error="handleMapLocationError"
         />
+
+        <!-- Visão alternativa em lista acessível (F10) -->
+        <section
+          v-if="viewMode === 'list'"
+          class="incidents-list-view"
+          aria-label="Ocorrências visíveis na área atual"
+          :style="listViewPaddingStyle"
+        >
+          <div class="incidents-list-inner">
+            <div v-if="isLoadingSheet" class="incidents-list-empty" role="status">
+              <MulteiLoadingSpinner />
+              <p>Buscando ocorrências na região...</p>
+            </div>
+            <div v-else-if="visiblePins.length === 0" class="incidents-list-empty">
+              <p class="incidents-list-empty-title">
+                {{ !hasLoadedOnce ? 'Busque um endereço ou ative o GPS' : 'Nenhuma ocorrência visível nesta área' }}
+              </p>
+              <p class="incidents-list-empty-sub">
+                {{ !hasLoadedOnce ? 'As ocorrências aparecerão aqui assim que você selecionar uma região.' : 'Ajuste os filtros ou volte ao mapa para explorar ruas próximas.' }}
+              </p>
+              <button type="button" class="incidents-list-back-btn" @click="viewMode = 'map'">
+                Voltar para o mapa
+              </button>
+            </div>
+            <ul v-else class="incidents-list-grid">
+              <li v-for="pin in visiblePins" :key="pin.id || `${pin.latitude}_${pin.longitude}`" class="incident-list-card">
+                <div class="incident-list-badges">
+                  <span class="incident-list-badge" :class="getPinListBadgeClass(pin)">
+                    {{ getPinListBadgeLabel(pin) }}
+                  </span>
+                  <span v-if="(pin.displayGroupCount || pin.groupCount || 1) > 1" class="incident-list-count">
+                    {{ pin.displayGroupCount || pin.groupCount }} registros
+                  </span>
+                </div>
+                <h2 class="incident-list-address">{{ formatPinListAddress(pin) }}</h2>
+                <p class="incident-list-meta">
+                  <span>{{ formatPinListCity(pin) }}</span>
+                  <span>{{ formatPinListDate(pin.timestamp) }}</span>
+                </p>
+                <div class="incident-list-actions">
+                  <button type="button" class="incident-list-btn-primary" @click="handleMarkerClick(pin)">
+                    Ver detalhes
+                  </button>
+                  <button type="button" class="incident-list-btn-secondary" @click="focusPinOnMap(pin)">
+                    <MulteiIcon name="map-pin" :size="15" />
+                    <span>Ver no mapa</span>
+                  </button>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </section>
       </main>
-
-      <!-- Modal Tela Cheia: O que posso registrar? -->
-      <Transition name="fade-modal">
-        <div
-          v-show="isWhatToReportModalOpen"
-          ref="whatToReportModalRef"
-          class="what-to-report-fullscreen-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="what-to-report-title"
-          :inert="!isWhatToReportModalOpen || undefined"
-          :aria-hidden="!isWhatToReportModalOpen ? 'true' : undefined"
-        >
-          <div class="what-to-report-content">
-            <div class="what-to-report-topbar">
-              <span class="what-to-report-badge">Guia de ocorrências</span>
-              <button type="button" class="what-to-report-close-btn" aria-label="Fechar guia de ocorrências"
-                @click="isWhatToReportModalOpen = false">
-                <span aria-hidden="true">✕</span> Fechar
-              </button>
-            </div>
-      
-            <MulteiWhatToReportContent :heading-level="2" title-id="what-to-report-title" />
-
-            <div class="what-to-report-footer">
-              <button type="button" class="btn btn-primary what-to-report-cta" @click="isWhatToReportModalOpen = false">
-                Entendi, voltar ao mapa
-              </button>
-            </div>
-          </div>
-        </div>
-      </Transition>
-
-      <!-- Pop-up no Mapa: Termos de Uso e Política de Privacidade Completos -->
-      <Transition name="fade-modal">
-        <div
-          v-if="isTermsModalOpen"
-          class="terms-popup-backdrop"
-          @click.self="closeTermsModal"
-        >
-          <div
-            ref="termsModalRef"
-            class="terms-popup-card"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="multei-terms-popup-title"
-          >
-            <div class="terms-popup-topbar">
-              <span class="what-to-report-badge">Termos e Privacidade</span>
-              <div class="terms-popup-topbar-actions">
-                <NuxtLink to="/multei/termos" class="terms-popup-page-link">
-                  Abrir página completa
-                </NuxtLink>
-                <button
-                  type="button"
-                  class="what-to-report-close-btn"
-                  aria-label="Fechar janela de termos e privacidade"
-                  @click="closeTermsModal"
-                >
-                  ✕ Fechar
-                </button>
-              </div>
-            </div>
-
-            <div class="terms-popup-scroll-body">
-              <MulteiTermsContent
-                heading-tag="h2"
-                title-id="multei-terms-popup-title"
-                @navigate-map="closeTermsModal"
-              />
-            </div>
-
-            <div class="terms-popup-footer">
-              <button type="button" class="btn btn-primary what-to-report-cta" @click="closeTermsModal">
-                Fechar e voltar ao mapa
-              </button>
-            </div>
-          </div>
-        </div>
-      </Transition>
-
-      <!-- Modal para Inclusão de Nova Ocorrência com IA Gemini -->
-      <MulteiCreateIncidentModal
-        v-if="isCreateModalOpen"
-        :current-location="currentMapCenter || initialCenter"
-        :apps-script-url="appsScriptUrl"
-        :is-gps-enabled="locationState === 'granted'"
-        @close="isCreateModalOpen = false"
-        @incident-created="handleIncidentCreated"
-        @gps-enabled="handleUserLocationFound"
-      />
-
-      <!-- Modal de Detalhes da Ocorrência Clicada -->
-      <MulteiIncidentModal v-if="selectedIncident" :incident="selectedIncident" :apps-script-url="appsScriptUrl"
-        @close="selectedIncident = null" @incident-reported="handleIncidentReported" />
     </div>
 
-    <!-- Conteúdo semântico em fluxo normal abaixo da dobra (100vh) para garantir altura rolável (> 100vh)
-         e análise de conteúdo pelo Google AdSense sem nunca sobrepor o mapa.
-         Fica fora da árvore de acessibilidade (aria-hidden + inert): esta tela expõe somente o mapa. -->
-    <div id="main-content" class="multei-seo-backdrop" aria-hidden="true" inert>
+    <!-- Modais teleportados para <body> para escapar do stacking context z-index: 10 (F67) -->
+    <ClientOnly>
+      <Teleport to="body">
+        <div class="multei-teleport-root">
+          <!-- Modal Tela Cheia: O que posso registrar? -->
+          <Transition name="fade-modal">
+            <div
+              v-if="isWhatToReportModalOpen"
+              ref="whatToReportModalRef"
+              class="what-to-report-fullscreen-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="what-to-report-title"
+            >
+              <div class="what-to-report-content">
+                <div class="what-to-report-topbar">
+                  <span class="what-to-report-badge">Guia de ocorrências</span>
+                  <button
+                    type="button"
+                    class="what-to-report-close-btn"
+                    aria-label="Fechar guia de ocorrências"
+                    @click="isWhatToReportModalOpen = false"
+                  >
+                    <MulteiIcon name="x" :size="16" />
+                    <span>Fechar</span>
+                  </button>
+                </div>
+
+                <MulteiWhatToReportContent :heading-level="2" title-id="what-to-report-title" />
+
+                <div class="what-to-report-footer">
+                  <button type="button" class="btn btn-primary what-to-report-cta" @click="isWhatToReportModalOpen = false">
+                    Entendi, voltar ao mapa
+                  </button>
+                </div>
+              </div>
+            </div>
+          </Transition>
+
+          <!-- Pop-up no Mapa: Termos de Uso e Política de Privacidade Completos -->
+          <Transition name="fade-modal">
+            <div
+              v-if="isTermsModalOpen"
+              class="terms-popup-backdrop"
+              @click.self="closeTermsModal"
+            >
+              <div
+                ref="termsModalRef"
+                class="terms-popup-card"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="multei-terms-popup-title"
+              >
+                <div class="terms-popup-topbar">
+                  <span class="what-to-report-badge">Termos e Privacidade</span>
+                  <div class="terms-popup-topbar-actions">
+                    <component
+                      :is="isStandaloneApp ? 'a' : NuxtLinkComp"
+                      v-bind="externalSafeLinkProps('/multei/termos')"
+                      class="terms-popup-page-link"
+                    >
+                      Abrir página completa
+                    </component>
+                    <button
+                      type="button"
+                      class="what-to-report-close-btn"
+                      aria-label="Fechar janela de termos e privacidade"
+                      @click="closeTermsModal"
+                    >
+                      <MulteiIcon name="x" :size="16" />
+                      <span>Fechar</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="terms-popup-scroll-body">
+                  <MulteiTermsContent
+                    heading-tag="h2"
+                    title-id="multei-terms-popup-title"
+                    @navigate-map="closeTermsModal"
+                  />
+                </div>
+
+                <div class="terms-popup-footer">
+                  <button type="button" class="btn btn-primary what-to-report-cta" @click="closeTermsModal">
+                    Fechar e voltar ao mapa
+                  </button>
+                </div>
+              </div>
+            </div>
+          </Transition>
+
+          <!-- Modal para Inclusão de Nova Ocorrência (camera-first vertical 9:16 em 2 toques) -->
+          <MulteiCreateIncidentModal
+            v-if="isCreateModalOpen"
+            :current-location="lastKnownUserGps"
+            :fallback-location="currentMapCenter || initialCenter"
+            :apps-script-url="appsScriptUrl"
+            :is-gps-enabled="locationState === 'granted'"
+            @close="isCreateModalOpen = false"
+            @incident-created="handleIncidentCreated"
+            @gps-enabled="handleUserLocationFound"
+          />
+
+          <!-- Modal de Detalhes da Ocorrência Clicada -->
+          <MulteiIncidentModal
+            v-if="selectedIncident"
+            :incident="selectedIncident"
+            :apps-script-url="appsScriptUrl"
+            @close="selectedIncident = null"
+            @incident-reported="handleIncidentReported"
+            @incident-updated="handleIncidentUpdated"
+          />
+        </div>
+      </Teleport>
+    </ClientOnly>
+
+    <!-- Conteúdo semântico oculto (<h2> em vez de segundo <h1>, sem id="main-content" nem 180vh — F54, F65) -->
+    <div class="multei-seo-backdrop" aria-hidden="true" inert>
       <article class="multei-seo-article">
         <header>
-          <h1 class="seo-main-heading">Multei - Denúncia anônima de uso irregular de vagas para PcD e Mobilidade Urbana</h1>
+          <h2 class="seo-main-heading">Multei - Registro anônimo de uso irregular de vagas para PcD e Mobilidade Urbana</h2>
           <p>
-            Plataforma pública e colaborativa do projeto Vale PCD para mapeamento de infrações em vagas exclusivas para
+            Plataforma pública e colaborativa do projeto Vale PcD para mapeamento de infrações em vagas exclusivas para
             pessoas com deficiência e barreiras de acessibilidade nas cidades brasileiras.
           </p>
         </header>
@@ -497,7 +824,7 @@
         <section>
           <h2>Mapeamento colaborativo de acessibilidade e fiscalização cidadã</h2>
           <p>
-            O Multei é uma iniciativa da ONG Vale PCD dedicada ao mapeamento colaborativo de infrações de trânsito e
+            O Multei é uma iniciativa da ONG Vale PcD dedicada ao mapeamento colaborativo de infrações de trânsito e
             barreiras de mobilidade urbana que prejudicam a autonomia e a segurança de pessoas com deficiência (PcD) e
             pessoas com mobilidade reduzida em todo o Brasil. Utilizando recursos de geolocalização e inteligência
             artificial para proteção automática de privacidade (anonimização de placas veiculares e rostos), a plataforma
@@ -541,8 +868,9 @@
 </template>
 
 <script setup>
-  import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
+  import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, resolveComponent } from 'vue';
   import { useRoute } from 'vue-router';
+  import '~/assets/css/multei-public.css';
   import {
     fetchIncidentsByVisibleArea,
     subscribeToMulteiLiveEvents,
@@ -556,13 +884,19 @@
     checkIfCoordsInBrazil
   } from '~/services/geoService';
   import { decodeIncidentShareToken } from '~/services/imageProcessor';
+  import { disposeRewardedAdSession } from '~/services/rewardedAdService';
+  import { maybePreloadRewardedAd, resolveValidationAdUnit } from '~/utils/multeiRewardedGate';
   import { useModalAccessibility } from '~/composables/useModalAccessibility';
+  import { useSitePreferences } from '~/composables/useSitePreferences';
   import {
     syncAdSenseSuppressionForPath,
     ensureAdSenseScriptLoaded,
     getMulteiConsent,
     setMulteiConsent
   } from '~/plugins/analytics.client';
+
+const NuxtLinkComp = resolveComponent('NuxtLink');
+const { currentTheme, fontSizeLevel, toggleTheme, changeFontSize } = useSitePreferences();
 
 definePageMeta({
   layout: false
@@ -631,7 +965,53 @@ const config = useRuntimeConfig();
 const route = useRoute();
 const appsScriptUrl = ref(config.public.appsScriptUrl || '');
 
+const detectStandaloneMode = () => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const mediaStandalone =
+      typeof window.matchMedia === 'function' &&
+      (window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: fullscreen)').matches ||
+        window.matchMedia('(display-mode: minimal-ui)').matches);
+    const iosStandalone = Boolean(window.navigator?.standalone);
+    return Boolean(mediaStandalone || iosStandalone);
+  } catch {
+    return false;
+  }
+};
+
 const isStandaloneApp = ref(false);
+const handleStandaloneChange = (val) => {
+  isStandaloneApp.value = Boolean(val || detectStandaloneMode());
+};
+
+const externalSafeLinkProps = (path) => {
+  if (isStandaloneApp.value) {
+    return {
+      href: path,
+      target: '_blank',
+      rel: 'noopener noreferrer'
+    };
+  }
+  return { to: path };
+};
+
+const mapDisplayRef = ref(null);
+const bottomZoneRef = ref(null);
+const consentBarRef = ref(null);
+const bottomZoneHeightPx = ref(0);
+const consentBarHeightPx = ref(0);
+let bottomResizeObserver = null;
+const viewMode = ref('map'); // 'map' | 'list'
+const isLegendOpen = ref(false);
+const legendToggleRef = ref(null);
+const legendPopoverRef = ref(null);
+const selectedStatusFilter = ref('all'); // 'all' | 'open' | 'resolved'
+const hasCreatedIncident = ref(false);
+const loadIncidentsError = ref('');
+const shareLinkNotice = ref('');
+const lastKnownUserGps = ref(null);
+
 const isCreateModalOpen = ref(false);
 const selectedIncident = ref(null);
 const isLoadingSheet = ref(false);
@@ -645,15 +1025,25 @@ const isRetryingGps = ref(false);
 const searchInputRef = ref(null);
 const hasLoadedOnce = ref(false);
 
-// Trava geográfica: ocorrências só podem ser incluídas no Brasil
+// Trava geográfica: com GPS concedido, valida pela posição real do usuário (F41)
 const isUserGpsInBrazil = ref(true);
 const isMapCenterInBrazil = ref(true);
 let mapCenterCountryTimer = null;
 let latestCenterCheckId = 0;
 
-const isCurrentLocationInBrazil = computed(
-  () => isUserGpsInBrazil.value && isMapCenterInBrazil.value
+const isCurrentLocationInBrazil = computed(() =>
+  locationState.value === 'granted' ? isUserGpsInBrazil.value : isMapCenterInBrazil.value
 );
+
+const centerOnMyGps = () => {
+  if (!lastKnownUserGps.value) return;
+  const coords = { ...lastKnownUserGps.value };
+  viewMode.value = 'map';
+  initialCenter.value = { ...coords, zoom: 16 };
+  currentMapCenter.value = coords;
+  mapDisplayRef.value?.centerOnCoords?.(coords.latitude, coords.longitude, 16);
+  verifyMapCenterInBrazil(coords, true);
+};
 
 const verifyMapCenterInBrazil = (coords, immediate = false) => {
   if (!coords || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) {
@@ -705,9 +1095,15 @@ const verifyUserGpsInBrazil = async (coords) => {
 const handleOpenCreateModal = async () => {
   // Fora do Brasil o botão fica visível (aria-disabled) com o aviso "Disponível somente no Brasil"
   if (!isCurrentLocationInBrazil.value) return;
-  const center = currentMapCenter.value || initialCenter.value;
-  if (center && !isCoordinateInBrazilBounds(center.latitude, center.longitude)) {
-    isMapCenterInBrazil.value = false;
+  const checkCoords = locationState.value === 'granted' && lastKnownUserGps.value
+    ? lastKnownUserGps.value
+    : (currentMapCenter.value || initialCenter.value);
+  if (checkCoords && !isCoordinateInBrazilBounds(checkCoords.latitude, checkCoords.longitude)) {
+    if (locationState.value === 'granted') {
+      isUserGpsInBrazil.value = false;
+    } else {
+      isMapCenterInBrazil.value = false;
+    }
     return;
   }
   isCreateModalOpen.value = true;
@@ -762,9 +1158,18 @@ const handleOpenCreateModal = async () => {
   });
 
   const helpToggleRef = ref(null);
+  const helpMenuNavRef = ref(null);
 
   const toggleHelpMenu = () => {
-    isHelpMenuOpen.value = !isHelpMenuOpen.value;
+    const opening = !isHelpMenuOpen.value;
+    isHelpMenuOpen.value = opening;
+    if (opening) {
+      isLegendOpen.value = false;
+      nextTick(() => {
+        const first = helpMenuNavRef.value?.querySelector?.('button, a[href]');
+        first?.focus?.();
+      });
+    }
   };
 
   const closeHelpMenu = (returnFocus = false) => {
@@ -805,8 +1210,16 @@ const handleOpenCreateModal = async () => {
     });
   };
 
+  const closeConsentIfSaved = () => {
+    if (!currentConsentChoice.value) return;
+    isConsentVisible.value = false;
+    helpToggleRef.value?.focus?.();
+  };
+
   const disableNonEssentialCookies = () => {
     if (typeof window === 'undefined') return;
+    disposeRewardedAdSession();
+    stopAdMutationObservers();
     if (window.gtag) {
       window.gtag('consent', 'update', {
         ad_storage: 'denied',
@@ -840,7 +1253,9 @@ const handleOpenCreateModal = async () => {
 
     syncAdSenseSuppressionForPath(window.location.pathname, config.public.adsenseClient);
     ensureAdSenseScriptLoaded(config.public.adsenseClient);
+    startAdMutationObservers();
     scheduleAdOffsetChecks();
+    maybePreloadRewardedAd(resolveValidationAdUnit(config.public));
   };
 
   const acceptOnlyEssentials = () => {
@@ -849,8 +1264,17 @@ const handleOpenCreateModal = async () => {
     currentConsentChoice.value = 'essentials';
     isConsentVisible.value = false;
     disableNonEssentialCookies();
-    // Scripts de anúncio já carregados só deixam de rodar após recarregar a página
+    // Scripts de anúncio já carregados só deixam de rodar após recarregar a página; preserva lat/lng na URL
     if (previousChoice === 'all' && typeof window !== 'undefined') {
+      try {
+        const c = currentMapCenter.value;
+        if (c && Number.isFinite(c.latitude) && Number.isFinite(c.longitude)) {
+          const url = new URL(window.location.href);
+          url.searchParams.set('lat', String(Number(c.latitude).toFixed(6)));
+          url.searchParams.set('lng', String(Number(c.longitude).toFixed(6)));
+          window.history.replaceState({}, '', url.toString());
+        }
+      } catch {}
       window.location.reload();
     }
   };
@@ -871,6 +1295,16 @@ const handleOpenCreateModal = async () => {
   const isSearchingAddress = ref(false);
   const showSuggestions = ref(false);
   const searchNoResults = ref(false);
+  const searchError = ref('');
+  const searchLiveAnnouncement = computed(() => {
+    if (isSearchingAddress.value) return 'Buscando endereço...';
+    if (searchError.value) return searchError.value;
+    if (searchNoResults.value) return `Nenhum endereço encontrado para ${searchQuery.value}.`;
+    if (showSuggestions.value && searchResults.value.length > 0) {
+      return `${searchResults.value.length} sugestão${searchResults.value.length > 1 ? 'ões' : ''} encontrada${searchResults.value.length > 1 ? 's' : ''}.`;
+    }
+    return '';
+  });
   const highlightedIndex = ref(-1);
   let searchDebounceTimer = null;
   let boundsFetchDebounceTimer = null;
@@ -906,12 +1340,14 @@ const lastQueriedBounds = ref(null);
     if (clean.length < 2) {
       searchResults.value = [];
       searchNoResults.value = false;
+      searchError.value = '';
       isSearchingAddress.value = false;
       return [];
     }
 
     isSearchingAddress.value = true;
     searchNoResults.value = false;
+    searchError.value = '';
     try {
       const results = await searchAddresses(clean);
       searchResults.value = results;
@@ -922,7 +1358,9 @@ const lastQueriedBounds = ref(null);
     } catch (err) {
       console.warn('[multei] Erro ao buscar endereço:', err);
       searchResults.value = [];
-      searchNoResults.value = true;
+      searchNoResults.value = false;
+      searchError.value = 'Não foi possível buscar o endereço agora. Verifique sua conexão e tente novamente.';
+      showSuggestions.value = true;
       return [];
     } finally {
       isSearchingAddress.value = false;
@@ -935,6 +1373,7 @@ const lastQueriedBounds = ref(null);
     if (clean.length < 2) {
       searchResults.value = [];
       searchNoResults.value = false;
+      searchError.value = '';
       showSuggestions.value = false;
       isSearchingAddress.value = false;
       return;
@@ -945,7 +1384,7 @@ const lastQueriedBounds = ref(null);
   };
 
   const handleSearchFocus = () => {
-    if (searchResults.value.length > 0 || searchNoResults.value) {
+    if (searchResults.value.length > 0 || searchNoResults.value || searchError.value) {
       showSuggestions.value = true;
     }
   };
@@ -960,8 +1399,12 @@ const lastQueriedBounds = ref(null);
     searchQuery.value = '';
     searchResults.value = [];
     searchNoResults.value = false;
+    searchError.value = '';
     showSuggestions.value = false;
     highlightedIndex.value = -1;
+    nextTick(() => {
+      searchInputRef.value?.focus?.();
+    });
   };
 
   const moveHighlight = (delta) => {
@@ -1019,6 +1462,15 @@ const lastQueriedBounds = ref(null);
     }
     if (helpMenuRef.value && !helpMenuRef.value.contains(e.target)) {
       isHelpMenuOpen.value = false;
+    }
+    if (
+      isLegendOpen.value &&
+      legendPopoverRef.value &&
+      !legendPopoverRef.value.contains(e.target) &&
+      legendToggleRef.value &&
+      !legendToggleRef.value.contains(e.target)
+    ) {
+      isLegendOpen.value = false;
     }
   };
 
@@ -1359,8 +1811,21 @@ const groupDuplicateIncidents = (rawList) => {
   return groupedResult;
 };
 
+const isIncidentItemResolved = (inc) => {
+  if (!inc) return false;
+  if (inc.resolvido === true || inc.resolved === true) return true;
+  const st = String(inc.status_resolucao || inc.status || '').trim().toLowerCase();
+  return st === 'resolvido' || st === 'resolvida' || st === 'aprovado';
+};
+
+const countPinValidIncidents = (inc) => {
+  const items = Array.isArray(inc?.groupItems) && inc.groupItems.length > 0 ? inc.groupItems : [inc];
+  const nonDupCount = items.filter((item) => !item?.possivel_duplicidade).length;
+  return Math.max(1, nonDupCount);
+};
+
 const filteredIncidents = computed(() => {
-  const baseList =
+  const byType =
     selectedIncidentType.value === 'all'
       ? incidents.value
       : incidents.value.filter((inc) => {
@@ -1370,36 +1835,89 @@ const filteredIncidents = computed(() => {
           return true;
         });
 
-  return groupDuplicateIncidents(baseList);
+  const byStatus =
+    selectedStatusFilter.value === 'all'
+      ? byType
+      : byType.filter((inc) => {
+          const resolved = isIncidentItemResolved(inc);
+          return selectedStatusFilter.value === 'resolved' ? resolved : !resolved;
+        });
+
+  // F40: unifica o total válido exibido no pino com a contagem "X na região" do topo
+  return groupDuplicateIncidents(byStatus).map((pin) => ({
+    ...pin,
+    displayGroupCount: countPinValidIncidents(pin)
+  }));
 });
 
+const visiblePins = computed(() => {
+  const sourceList = filteredIncidents.value;
+  if (!mapBounds.value) return sourceList;
+  const { north, south, east, west } = mapBounds.value;
+  return sourceList.filter((inc) => {
+    const lat = Number(inc.latitude);
+    const lng = Number(inc.longitude);
+    if (Number.isNaN(lat) || Number.isNaN(lng)) return false;
+    const inLat = lat >= south && lat <= north;
+    const inLng = west <= east ? lng >= west && lng <= east : lng >= west || lng <= east;
+    return inLat && inLng;
+  });
+});
 
-const countPinValidIncidents = (inc) => {
-  const items = Array.isArray(inc?.groupItems) && inc.groupItems.length > 0 ? inc.groupItems : [inc];
-  const nonDupCount = items.filter((item) => !item?.possivel_duplicidade).length;
-  return Math.max(1, nonDupCount);
+const visibleIncidentsCount = computed(() =>
+  visiblePins.value.reduce((acc, inc) => acc + (inc.displayGroupCount || countPinValidIncidents(inc)), 0)
+);
+
+const getPinListBadgeClass = (pin) => {
+  const items = Array.isArray(pin?.groupItems) && pin.groupItems.length > 0 ? pin.groupItems : [pin];
+  if (items.every((item) => isIncidentItemResolved(item))) return 'is-resolved';
+  return String(pin?.natureza || '').trim().toLowerCase() === 'urbana' ? 'is-urban' : 'is-traffic';
 };
 
-const visibleIncidentsCount = computed(() => {
-  const sourceList = filteredIncidents.value;
-  const visiblePins = !mapBounds.value
-    ? sourceList
-    : sourceList.filter((inc) => {
-        const { north, south, east, west } = mapBounds.value;
-        const lat = Number(inc.latitude);
-        const lng = Number(inc.longitude);
-        if (isNaN(lat) || isNaN(lng)) return false;
-        const inLat = lat >= south && lat <= north;
-        const inLng = west <= east ? lng >= west && lng <= east : lng >= west || lng <= east;
-        return inLat && inLng;
-      });
+const getPinListBadgeLabel = (pin) => {
+  const cls = getPinListBadgeClass(pin);
+  if (cls === 'is-resolved') return 'Resolvida';
+  if (cls === 'is-urban') return 'Mobilidade urbana';
+  return 'Infração de trânsito';
+};
 
-  return visiblePins.reduce((acc, inc) => acc + countPinValidIncidents(inc), 0);
-});
+const formatPinListAddress = (pin) => {
+  if (pin?.rua) {
+    return [pin.rua, pin.numero].filter(Boolean).join(', ') + (pin.bairro ? ` — ${pin.bairro}` : '');
+  }
+  return pin?.description || 'Endereço em verificação';
+};
+
+const formatPinListCity = (pin) => {
+  return [pin?.cidade, pin?.estado].filter(Boolean).join(' - ') || 'Brasil';
+};
+
+const formatPinListDate = (timestamp) => {
+  if (!timestamp) return '';
+  const d = new Date(timestamp);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+};
+
+const focusPinOnMap = (pin) => {
+  if (!pin) return;
+  viewMode.value = 'map';
+  const lat = Number(pin.latitude);
+  const lng = Number(pin.longitude);
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    nextTick(() => {
+      mapDisplayRef.value?.centerOnCoords?.(lat, lng, 17);
+    });
+  }
+};
+
+const listViewPaddingStyle = computed(() => ({
+  paddingBottom: `${Math.max(100, mapBottomPaddingPx.value + 20)}px`
+}));
 
 const mapStatusPillText = computed(() => {
-  if (isWaitingForInitialAd.value || isAnyModalOpen.value || gpsPanelMode.value) return '';
-  if (isLoadingSheet.value) return '';
+  if (isWaitingForInitialAd.value || isAnyModalOpen.value || isConsentVisible.value || gpsPanelMode.value) return '';
+  if (loadIncidentsError.value || isLoadingSheet.value) return '';
   const bounds = mapBounds.value;
   if (!isValidBounds(bounds)) return '';
   if (!isBoundsZoomedEnough(bounds)) {
@@ -1407,9 +1925,9 @@ const mapStatusPillText = computed(() => {
   }
   if (!hasLoadedOnce.value || needsRegionRefresh.value) return '';
   if (visibleIncidentsCount.value === 0) {
-    return selectedIncidentType.value === 'all'
+    return selectedIncidentType.value === 'all' && selectedStatusFilter.value === 'all'
       ? 'Nenhuma ocorrência na região'
-      : 'Nenhuma ocorrência deste tipo na região';
+      : 'Nenhuma ocorrência com este filtro na região';
   }
   return '';
 });
@@ -1419,6 +1937,7 @@ const handleMarkerClick = (incident) => {
 };
 
 const handleIncidentCreated = (newIncident) => {
+  hasCreatedIncident.value = true;
   if (newIncident?.id) {
     // Mantém a ocorrência recém-criada mesmo que uma consulta seguinte venha de um cache anterior a ela
     locallyAddedIncidentIds.add(String(newIncident.id).trim());
@@ -1433,6 +1952,31 @@ const handleIncidentCreated = (newIncident) => {
     latitude: newIncident.latitude,
     longitude: newIncident.longitude
   };
+};
+
+// Atualização imutável vinda do modal de detalhes (ex.: envio de foto de resolução — F76)
+const handleIncidentUpdated = (updatedData) => {
+  if (!updatedData || typeof updatedData !== 'object' || !updatedData.id) return;
+  const targetId = String(updatedData.id).trim();
+  const { groupItems, groupCount, displayGroupCount, initialPageIndex, ...cleanPatch } = updatedData;
+  incidents.value = incidents.value.map((inc) =>
+    inc?.id && String(inc.id).trim() === targetId ? { ...inc, ...cleanPatch, id: inc.id } : inc
+  );
+  if (selectedIncident.value) {
+    const cur = selectedIncident.value;
+    if (Array.isArray(cur.groupItems) && cur.groupItems.length > 0) {
+      const nextItems = cur.groupItems.map((item) =>
+        item?.id && String(item.id).trim() === targetId ? { ...item, ...cleanPatch, id: item.id } : item
+      );
+      selectedIncident.value = {
+        ...cur,
+        ...(cur.id && String(cur.id).trim() === targetId ? cleanPatch : {}),
+        groupItems: nextItems
+      };
+    } else if (cur.id && String(cur.id).trim() === targetId) {
+      selectedIncident.value = { ...cur, ...cleanPatch, id: cur.id };
+    }
+  }
 };
 
 // Ao reportar, a ocorrência NÃO sai do mapa: passa a ficar "Em revisão de denúncia" (foto oculta).
@@ -1490,6 +2034,7 @@ const loadIncidents = async (scope = filterScope.value, customCenter = null, cus
   clearAutoRefreshTimer();
   const requestId = ++latestLoadRequestId;
   isLoadingSheet.value = true;
+  loadIncidentsError.value = '';
   filterScope.value = scope;
 
   // Se customCenter foi passado explicitamente (ex: busca de endereço ou GPS inicial)
@@ -1526,6 +2071,7 @@ const loadIncidents = async (scope = filterScope.value, customCenter = null, cus
   } catch (e) {
     if (requestId !== latestLoadRequestId) return;
     console.warn('Não foi possível sincronizar com o Firebase no momento:', e?.message || e);
+    loadIncidentsError.value = 'Não foi possível carregar as ocorrências desta região.';
   } finally {
     if (requestId === latestLoadRequestId) {
       isLoadingSheet.value = false;
@@ -1550,6 +2096,7 @@ const setFilterScope = (scope) => {
 };
 
 const handleUserLocationFound = (coords) => {
+  lastKnownUserGps.value = { latitude: Number(coords.latitude), longitude: Number(coords.longitude) };
   initialCenter.value = coords;
   currentMapCenter.value = coords;
   locationState.value = 'granted';
@@ -1582,6 +2129,7 @@ const requestLocation = async () => {
   gpsErrorMessage.value = '';
   try {
     const coords = await requestUserLocation();
+    lastKnownUserGps.value = { latitude: Number(coords.latitude), longitude: Number(coords.longitude) };
     initialCenter.value = coords;
     currentMapCenter.value = coords;
     locationState.value = 'granted';
@@ -1672,15 +2220,27 @@ const handleGeoPermissionChange = () => {
   }
 };
 
-// Ajuste dinâmico dos botões inferiores ("Incluir" e "Dúvidas?") e altura visível considerando a barra de navegação mobile (botões de retornar) e o anúncio âncora do AdSense
+// Ajuste dinâmico dos botões inferiores e padding real do Google Maps (F16)
 const bottomAdOffset = ref(0);
 const viewportHeightPx = ref(0);
-const isWaitingForInitialAd = ref(true);
+// F27: monta o mapa imediatamente sem atraso artificial de 1,2s (usa reserva antecipada do anúncio âncora)
+const isWaitingForInitialAd = ref(false);
 let adMutationObserver = null;
 let adCheckInterval = null;
+let adRafId = null;
 let initialAdWaitTimer = null;
 let initialAdPollInterval = null;
 const adFollowUpTimers = [];
+
+const measureBottomChrome = () => {
+  bottomZoneHeightPx.value = bottomZoneRef.value ? Math.ceil(bottomZoneRef.value.getBoundingClientRect().height) : 0;
+  consentBarHeightPx.value = consentBarRef.value ? Math.ceil(consentBarRef.value.getBoundingClientRect().height) : 0;
+};
+
+const mapBottomPaddingPx = computed(() => {
+  const chromeTotal = bottomZoneHeightPx.value + consentBarHeightPx.value;
+  return Math.max(effectiveBottomOffset.value, chromeTotal);
+});
 
 const fullscreenPageStyle = computed(() => {
   const dynamicHeight = viewportHeightPx.value > 0 ? `${viewportHeightPx.value}px` : '100dvh';
@@ -1692,7 +2252,7 @@ const fullscreenPageStyle = computed(() => {
     minHeight: dynamicHeight,
     maxHeight: dynamicHeight,
     overflow: 'hidden',
-    background: '#0f172a',
+    background: 'var(--mp-bg, #f1f5f9)',
     display: 'flex',
     flexDirection: 'column',
     justifyContent: 'space-between'
@@ -1766,64 +2326,24 @@ const keepViewportAtTopWhenMapActive = () => {
 };
 
 const waitForAdSenseDuringLoadingScreen = () => {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
+  if (typeof window === 'undefined') {
     isWaitingForInitialAd.value = false;
     return Promise.resolve();
   }
-
-  // Se estiver dentro do iframe de preview do painel do Google AdSense, mantém o layout
-  // de pré-render ("Carregando mapa...") visível em fluxo normal para inspeção de áreas.
+  // F27: modo de pré-visualização só com query param explícito `?adsense_preview=1` em iframe
+  let explicitPreview = false;
   try {
-    if (window.self !== window.top) {
-      return Promise.resolve();
-    }
+    explicitPreview =
+      window.self !== window.top &&
+      new URLSearchParams(window.location.search).get('adsense_preview') === '1';
   } catch {
-    return Promise.resolve();
+    explicitPreview = false;
   }
-
-  // Se a pessoa ainda não aceitou todos os cookies (ou escolheu apenas essenciais),
-  // o AdSense não será carregado inicialmente — libera o mapa imediatamente.
-  const hasFullConsent = getMulteiConsent() === 'all';
-  if (!hasFullConsent) {
-    isWaitingForInitialAd.value = false;
-    return Promise.resolve();
-  }
-
-  // Se o anúncio âncora já existe no DOM (ex: veio da Home), libera o mapa imediatamente
-  if (hasAdSenseContainerInDom()) {
-    isWaitingForInitialAd.value = false;
+  isWaitingForInitialAd.value = explicitPreview;
+  if (!explicitPreview && getMulteiConsent() === 'all') {
     scheduleAdOffsetChecks();
-    return Promise.resolve();
   }
-
-  return new Promise((resolve) => {
-    let finished = false;
-    const finishWait = () => {
-      if (finished) return;
-      finished = true;
-      if (initialAdWaitTimer) {
-        clearTimeout(initialAdWaitTimer);
-        initialAdWaitTimer = null;
-      }
-      if (initialAdPollInterval) {
-        clearInterval(initialAdPollInterval);
-        initialAdPollInterval = null;
-      }
-      isWaitingForInitialAd.value = false;
-      scheduleAdOffsetChecks();
-      resolve();
-    };
-
-    initialAdPollInterval = setInterval(() => {
-      if (hasAdSenseContainerInDom()) {
-        finishWait();
-      }
-    }, 80);
-
-    // Timeout máximo de segurança (1.2s) para nunca travar o carregamento do mapa
-    // caso o usuário utilize bloqueador de anúncios ou o AdSense não preencha
-    initialAdWaitTimer = setTimeout(finishWait, 1200);
-  });
+  return Promise.resolve();
 };
 
 const calculateBottomAdOffset = () => {
@@ -1961,43 +2481,41 @@ const scheduleAdOffsetChecks = () => {
   });
 };
 
-const setupBottomAdObserver = () => {
+const scheduleAdOffsetViaRaf = () => {
+  if (typeof window === 'undefined' || adRafId !== null) return;
+  adRafId = window.requestAnimationFrame(() => {
+    adRafId = null;
+    updateBottomAdOffset();
+    measureBottomChrome();
+  });
+};
+
+// F53: observa apenas filhos diretos de document.body e só quando consentimento === 'all'
+const startAdMutationObservers = () => {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
-
-  syncViewportHeight();
-  scheduleAdOffsetChecks();
-  window.addEventListener('resize', scheduleAdOffsetChecks, { passive: true });
-  window.addEventListener('orientationchange', scheduleAdOffsetChecks, { passive: true });
-  window.addEventListener('scroll', keepViewportAtTopWhenMapActive, { passive: true });
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', scheduleAdOffsetChecks, { passive: true });
-    window.visualViewport.addEventListener('scroll', scheduleAdOffsetChecks, { passive: true });
-  }
-
-  if (typeof MutationObserver !== 'undefined' && document.body) {
+  if (getMulteiConsent() !== 'all') return;
+  if (!adMutationObserver && typeof MutationObserver !== 'undefined' && document.body) {
     adMutationObserver = new MutationObserver(() => {
-      scheduleAdOffsetChecks();
+      scheduleAdOffsetViaRaf();
     });
     adMutationObserver.observe(document.body, {
       childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['style', 'class', 'data-anchor-status', 'data-ad-status', 'data-anchor-shown']
+      subtree: false
     });
   }
-
-  adCheckInterval = setInterval(updateBottomAdOffset, 400);
+  if (!adCheckInterval) {
+    adCheckInterval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        updateBottomAdOffset();
+      }
+    }, 1000);
+  }
 };
 
-const cleanupBottomAdObserver = () => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('resize', scheduleAdOffsetChecks);
-    window.removeEventListener('orientationchange', scheduleAdOffsetChecks);
-    window.removeEventListener('scroll', keepViewportAtTopWhenMapActive);
-    if (window.visualViewport) {
-      window.visualViewport.removeEventListener('resize', scheduleAdOffsetChecks);
-      window.visualViewport.removeEventListener('scroll', scheduleAdOffsetChecks);
-    }
+const stopAdMutationObservers = () => {
+  if (adRafId !== null && typeof window !== 'undefined') {
+    window.cancelAnimationFrame(adRafId);
+    adRafId = null;
   }
   if (adMutationObserver) {
     adMutationObserver.disconnect();
@@ -2007,6 +2525,63 @@ const cleanupBottomAdObserver = () => {
     clearInterval(adCheckInterval);
     adCheckInterval = null;
   }
+};
+
+const handleViewportMetricsChange = () => {
+  syncViewportHeight();
+  measureBottomChrome();
+  if (getMulteiConsent() === 'all') {
+    scheduleAdOffsetChecks();
+  }
+};
+
+const setupBottomAdObserver = () => {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+  syncViewportHeight();
+  measureBottomChrome();
+  window.addEventListener('resize', handleViewportMetricsChange, { passive: true });
+  window.addEventListener('orientationchange', handleViewportMetricsChange, { passive: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', handleViewportMetricsChange, { passive: true });
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    bottomResizeObserver = new ResizeObserver(() => {
+      measureBottomChrome();
+    });
+    if (bottomZoneRef.value) bottomResizeObserver.observe(bottomZoneRef.value);
+    if (consentBarRef.value) bottomResizeObserver.observe(consentBarRef.value);
+  }
+  if (getMulteiConsent() === 'all') {
+    startAdMutationObservers();
+    scheduleAdOffsetChecks();
+  }
+};
+
+watch([isConsentVisible, gpsPanelMode, viewMode, effectiveBottomOffset], () => {
+  nextTick(() => {
+    if (bottomResizeObserver) {
+      bottomResizeObserver.disconnect();
+      if (bottomZoneRef.value) bottomResizeObserver.observe(bottomZoneRef.value);
+      if (consentBarRef.value) bottomResizeObserver.observe(consentBarRef.value);
+    }
+    measureBottomChrome();
+  });
+});
+
+const cleanupBottomAdObserver = () => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', handleViewportMetricsChange);
+    window.removeEventListener('orientationchange', handleViewportMetricsChange);
+    if (window.visualViewport) {
+      window.visualViewport.removeEventListener('resize', handleViewportMetricsChange);
+    }
+  }
+  if (bottomResizeObserver) {
+    bottomResizeObserver.disconnect();
+    bottomResizeObserver = null;
+  }
+  stopAdMutationObservers();
   if (initialAdWaitTimer) {
     clearTimeout(initialAdWaitTimer);
     initialAdWaitTimer = null;
@@ -2022,6 +2597,7 @@ const cleanupBottomAdObserver = () => {
 };
 
 onMounted(async () => {
+  isStandaloneApp.value = detectStandaloneMode();
   setupBottomAdObserver();
 
   if (typeof window !== 'undefined') {
@@ -2033,15 +2609,17 @@ onMounted(async () => {
     if (!savedConsent) {
       isConsentVisible.value = true;
     } else if (savedConsent === 'all') {
+      currentConsentChoice.value = 'all';
       startAdSpaceReservation();
       enableNonEssentialCookies(false);
     } else if (savedConsent === 'essentials') {
+      currentConsentChoice.value = 'essentials';
       disableNonEssentialCookies();
     }
   }
 
   if (typeof document !== 'undefined') {
-    document.addEventListener('mousedown', handleDocumentClick);
+    document.addEventListener('pointerdown', handleDocumentClick);
   }
   if (typeof window !== 'undefined') {
     try {
@@ -2072,6 +2650,9 @@ onMounted(async () => {
 
   const rawShareToken = typeof route.query?.p === 'string' ? route.query.p : '';
   const decodedShare = rawShareToken ? decodeIncidentShareToken(rawShareToken) : null;
+  if (rawShareToken && !decodedShare) {
+    shareLinkNotice.value = 'Esta ocorrência não está mais disponível ou o link é inválido.';
+  }
 
   const qLat = decodedShare ? decodedShare.latitude : Number(route.query?.lat);
   const qLng = decodedShare ? decodedShare.longitude : Number(route.query?.lng);
@@ -2138,7 +2719,11 @@ onMounted(async () => {
           ...bestPin,
           initialPageIndex: bestPageIndex
         };
+      } else {
+        shareLinkNotice.value = 'Esta ocorrência não está mais disponível ou não foi encontrada nesta região.';
       }
+    } else if (decodedShare) {
+      shareLinkNotice.value = 'Esta ocorrência não está mais disponível ou não foi encontrada nesta região.';
     }
     return;
   }
@@ -2166,6 +2751,7 @@ onMounted(async () => {
 
   onBeforeUnmount(() => {
     cleanupBottomAdObserver();
+    disposeRewardedAdSession();
     if (unsubscribeMockLiveSync) {
       unsubscribeMockLiveSync();
       unsubscribeMockLiveSync = null;
@@ -2175,7 +2761,7 @@ onMounted(async () => {
     clearAutoRefreshTimer();
     if (mapCenterCountryTimer) clearTimeout(mapCenterCountryTimer);
     if (typeof document !== 'undefined') {
-      document.removeEventListener('mousedown', handleDocumentClick);
+      document.removeEventListener('pointerdown', handleDocumentClick);
       document.documentElement.classList.remove('multei-modal-scroll-locked');
       document.body?.classList.remove('multei-modal-scroll-locked');
     }
@@ -2205,52 +2791,38 @@ onMounted(async () => {
 
 :global(html.multei-modal-scroll-locked),
 :global(body.multei-modal-scroll-locked) {
-  overflow: hidden !important;
-  overscroll-behavior: none !important;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 .multei-page-root {
   position: relative;
   width: 100%;
-  min-height: 180vh;
-  background: #0f172a;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--mp-bg, #f1f5f9);
+  color: var(--mp-fg, #0f172a);
 }
 
 .multei-page-root.is-modal-open {
-  min-height: 100dvh;
+  max-height: 100vh;
   max-height: 100dvh;
   overflow: hidden;
 }
 
 .multei-seo-backdrop {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  max-width: 960px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
   pointer-events: none;
-  margin: 0 auto;
-  padding: 3rem 1.5rem 6rem;
-  color: #cbd5e1;
-  background: #0f172a;
-}
-
-.multei-seo-article {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-
-.seo-main-heading {
-  font-size: 1.75rem;
-  line-height: 1.3;
-  margin-bottom: 0.75rem;
 }
 
 .multei-fullscreen-page {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
+  inset: 0;
   z-index: 10;
   width: 100%;
   height: 100vh;
@@ -2263,7 +2835,7 @@ onMounted(async () => {
   overflow: hidden;
   margin: 0;
   padding: 0;
-  background: #0f172a;
+  background: var(--mp-bg, #f1f5f9);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -2281,90 +2853,181 @@ onMounted(async () => {
   border-radius: 0;
   border: none;
   box-shadow: none;
-  height: 100% !important;
-  min-height: 100% !important;
 }
 
+/* Cabeçalho acima da barra de cookies para que sugestões de busca nunca sejam cortadas (F67) */
 .top-header-bar {
   position: relative;
-  z-index: 35;
+  z-index: 55;
   width: 100%;
-  padding: 14px 16px 8px;
+  padding: 12px 14px 6px;
   box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  pointer-events: none;
-}
-
-.multei-center-loading-zone {
-  position: relative;
-  z-index: 20;
-  flex: 1 1 auto;
-  width: 100%;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 2rem 1.5rem;
-  box-sizing: border-box;
-  background: #f8fafc;
-  text-align: center;
-}
-
-.multei-loading-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  max-width: 420px;
-}
-
-.multei-loading-title {
-  margin-top: 1rem;
-  margin-bottom: 0.35rem;
-  font-size: 1rem;
-  font-weight: 600;
-  color: #334155;
-}
-
-.multei-loading-subtitle {
-  margin: 0;
-  font-size: 0.85rem;
-  color: #64748b;
-  line-height: 1.45;
-}
-
-.multei-center-spacer {
-  flex: 1 1 auto;
-  width: 100%;
+  gap: 0.48rem;
   pointer-events: none;
-}
-
-.bottom-action-zone {
-  position: relative;
-  z-index: 30;
-  width: 100%;
-  padding: 8px 20px 24px;
-  box-sizing: border-box;
-  pointer-events: none;
-  transition: padding-bottom 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .top-left-controls {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.45rem;
   flex-wrap: wrap;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.top-left-controls > * {
   pointer-events: auto;
+}
+
+.top-right-controls {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.btn-back-home {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 0.95rem;
+  border-radius: 9999px;
+  background: var(--mp-surface-glass, rgba(255, 255, 255, 0.95));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: var(--mp-fg, #0f172a);
+  font-weight: 700;
+  font-size: 0.88rem;
+  text-decoration: none;
+  border: 1px solid var(--mp-border, #cbd5e1);
+  box-shadow: var(--mp-shadow-sm);
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.btn-back-home:hover {
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-brand-ink, #6d0066);
+  border-color: var(--mp-brand-border, #c06cb9);
+}
+
+.brand-logo-pill {
+  height: 44px;
+  padding: 0 0.72rem;
+  border-radius: 9999px;
+  border: 1px solid var(--mp-border, #cbd5e1);
+  background: var(--mp-surface-glass, rgba(255, 255, 255, 0.95));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--mp-shadow-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.brand-logo-img {
+  display: block;
+  height: 26px;
+  width: auto;
+}
+
+.brand-logo-dark {
+  display: none;
+}
+
+:global([data-theme="dark"]) .brand-logo-light {
+  display: none;
+}
+
+:global([data-theme="dark"]) .brand-logo-dark {
+  display: block;
+}
+
+.gps-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  padding: 0 0.8rem;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: var(--mp-shadow-sm);
+  border: 1px solid var(--mp-border, #cbd5e1);
+}
+
+.gps-chip.is-gps {
+  background: var(--mp-ok-tint, #ecfdf5);
+  color: var(--mp-ok-ink, #14532d);
+  border-color: var(--mp-ok-border, #34d399);
+}
+
+.gps-chip.is-gps-off {
+  background: var(--mp-surface-glass, rgba(255, 255, 255, 0.95));
+  color: var(--mp-fg, #0f172a);
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.gps-chip.is-gps-off:hover:not(:disabled) {
+  background: var(--mp-brand, #86007d);
+  color: var(--mp-brand-fg, #ffffff);
+  border-color: var(--mp-brand, #86007d);
+}
+
+.gps-chip.is-gps-off:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.view-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: var(--mp-surface-glass, rgba(255, 255, 255, 0.95));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--mp-border, #cbd5e1);
+  border-radius: 9999px;
+  padding: 3px;
+  box-shadow: var(--mp-shadow-sm);
+}
+
+.view-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  min-height: 38px;
+  padding: 0 0.72rem;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--mp-muted, #475569);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.view-mode-btn.is-active {
+  background: var(--mp-brand, #86007d);
+  color: var(--mp-brand-fg, #ffffff);
 }
 
 .address-search-wrapper {
   position: relative;
-  flex: 1;
-  min-width: 260px;
-  max-width: 480px;
+  width: 100%;
+  max-width: 520px;
   pointer-events: auto;
 }
 
@@ -2372,40 +3035,42 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   width: 100%;
-  gap: 0.45rem;
-  padding: 0.32rem 0.4rem 0.32rem 0.85rem;
+  min-height: 46px;
+  gap: 0.35rem;
+  padding: 2px 4px 2px 0.85rem;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
-  border: 1.5px solid rgba(134, 0, 125, 0.18);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  background: var(--mp-surface-glass, rgba(255, 255, 255, 0.96));
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--mp-shadow-sm);
+  border: 1.5px solid var(--mp-border, #cbd5e1);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .address-search-box:focus-within {
-  border-color: var(--primary, #86007D);
-  box-shadow: 0 6px 20px rgba(134, 0, 125, 0.26);
+  border-color: var(--mp-brand, #86007d);
+  box-shadow: var(--mp-shadow-md);
 }
 
 .search-icon {
-  width: 17px;
-  height: 17px;
-  color: var(--primary, #86007D);
+  color: var(--mp-brand-ink, #6d0066);
   flex-shrink: 0;
 }
 
 .address-search-input {
   flex: 1;
   min-width: 0;
+  min-height: 40px;
   border: none;
-  outline: none;
   background: transparent;
-  font-size: 0.88rem;
-  color: #1e293b;
+  font-size: 1rem; /* 16px evita auto-zoom no iOS Safari (F42) */
+  color: var(--mp-fg, #0f172a);
   font-weight: 500;
 }
 
 .address-search-input::placeholder {
-  color: #64748b;
+  color: var(--mp-muted, #475569);
+  font-size: 0.9rem;
   font-weight: 400;
 }
 
@@ -2414,10 +3079,10 @@ onMounted(async () => {
 }
 
 .search-spinner {
-  width: 15px;
-  height: 15px;
-  border: 2px solid rgba(134, 0, 125, 0.2);
-  border-top-color: var(--primary, #86007D);
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--mp-border, #cbd5e1);
+  border-top-color: var(--mp-brand, #86007d);
   border-radius: 50%;
   animation: spinSearch 0.7s linear infinite;
   flex-shrink: 0;
@@ -2433,38 +3098,38 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   border: none;
-  background: rgba(0, 0, 0, 0.06);
-  color: #64748b;
-  font-size: 0.75rem;
+  background: transparent;
+  color: var(--mp-muted, #475569);
   cursor: pointer;
   flex-shrink: 0;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .btn-clear-search:hover {
-  background: rgba(0, 0, 0, 0.12);
-  color: #1e293b;
+  background: var(--mp-surface-subtle, #e2e8f0);
+  color: var(--mp-fg, #0f172a);
 }
 
 .btn-submit-search {
-  background: var(--primary, #86007D);
-  color: #ffffff;
+  background: var(--mp-brand, #86007d);
+  color: var(--mp-brand-fg, #ffffff);
   border: none;
   border-radius: 9999px;
-  padding: 0.36rem 0.85rem;
-  font-size: 0.8125rem;
+  min-height: 40px;
+  padding: 0 0.95rem;
+  font-size: 0.84rem;
   font-weight: 700;
   cursor: pointer;
   flex-shrink: 0;
-  transition: all 0.2s ease;
+  transition: background-color 0.16s ease, opacity 0.16s ease;
 }
 
 .btn-submit-search:hover:not(:disabled) {
-  filter: brightness(1.1);
+  background: var(--mp-brand-hover, #6a0063);
 }
 
 .btn-submit-search:disabled {
@@ -2480,41 +3145,47 @@ onMounted(async () => {
   margin: 0;
   padding: 0.35rem;
   list-style: none;
-  background: rgba(255, 255, 255, 0.98);
+  background: var(--mp-surface, #ffffff);
+  -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
   border-radius: 16px;
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.24);
-  border: 1px solid rgba(134, 0, 125, 0.15);
+  box-shadow: var(--mp-shadow-md);
+  border: 1px solid var(--mp-border, #cbd5e1);
   max-height: 290px;
   overflow-y: auto;
-  z-index: 50;
+  z-index: 60;
 }
 
 .suggestion-empty {
-  padding: 0.75rem 0.9rem;
-  font-size: 0.84rem;
-  color: #64748b;
+  padding: 0.8rem 0.9rem;
+  font-size: 0.86rem;
+  color: var(--mp-muted, #475569);
   text-align: center;
+}
+
+.suggestion-empty.is-error {
+  color: var(--mp-danger-ink, #991b1b);
+  font-weight: 600;
 }
 
 .suggestion-item {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.6rem;
+  min-height: 44px;
   padding: 0.55rem 0.75rem;
   border-radius: 11px;
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.14s ease;
 }
 
 .suggestion-item:hover,
 .suggestion-item.is-highlighted {
-  background: rgba(134, 0, 125, 0.09);
+  background: var(--mp-brand-tint, #fdf2fc);
 }
 
 .suggestion-pin {
-  font-size: 0.95rem;
-  line-height: 1.3;
+  color: var(--mp-brand-ink, #6d0066);
   flex-shrink: 0;
 }
 
@@ -2525,9 +3196,9 @@ onMounted(async () => {
 }
 
 .suggestion-label {
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--mp-fg, #0f172a);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2535,730 +3206,297 @@ onMounted(async () => {
 
 .suggestion-sublabel {
   font-size: 0.8125rem;
-  color: #64748b;
+  color: var(--mp-muted, #475569);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.btn-back-home {
-  display: inline-flex;
+/* Linha alinhada (altura visual uniforme de 36px; hit area expandida para 44px via ::after) */
+.map-quick-row {
+  display: flex;
   align-items: center;
   gap: 0.45rem;
-  background: #ffffff;
-  color: #1e293b;
-  font-weight: 700;
-  font-size: 0.88rem;
-  padding: 0.55rem 1.05rem;
+  flex-wrap: wrap;
+  width: 100%;
+  max-width: 520px;
+  pointer-events: none;
+}
+
+.map-quick-row > * {
+  pointer-events: auto;
+}
+
+.quick-count-pill {
+  height: 36px;
+  padding: 0 0.7rem;
   border-radius: 9999px;
-  text-decoration: none;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  background: var(--mp-surface-glass, rgba(255, 255, 255, 0.95));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--mp-border, #cbd5e1);
+  color: var(--mp-fg, #0f172a);
+  font-size: 0.8125rem;
+  line-height: 1;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  white-space: nowrap;
+  box-shadow: var(--mp-shadow-sm);
 }
 
-.btn-back-home:hover {
-  background: #f8fafc;
-  color: var(--primary, #86007D);
-  transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+.count-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mp-ok-bg, #166534);
+  flex-shrink: 0;
 }
 
-.back-icon {
-  width: 17px;
-  height: 17px;
-  stroke: currentColor;
+.count-live-dot.is-loading {
+  background: var(--mp-brand, #86007d);
 }
 
-.incident-type-filter-wrapper {
+.quick-refresh-icon-btn {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: -0.25rem;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--mp-muted, #475569);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.quick-refresh-icon-btn::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+
+.quick-refresh-icon-btn:hover {
+  background: var(--mp-surface-subtle, #e2e8f0);
+  color: var(--mp-fg, #0f172a);
+}
+
+.quick-type-select {
+  position: relative;
+  height: 36px;
+  padding: 0 1.85rem 0 0.78rem;
+  border-radius: 9999px;
+  background-color: var(--mp-surface-glass, rgba(255, 255, 255, 0.95));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 13px 13px;
+  -webkit-appearance: none;
+  appearance: none;
+  border: 1px solid var(--mp-border, #cbd5e1);
+  color: var(--mp-fg, #0f172a);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  line-height: 1;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--mp-shadow-sm);
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+:global([data-theme="dark"]) .quick-type-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+}
+
+.quick-type-select.is-filtered {
+  background-color: var(--mp-brand-tint, #fdf2fc);
+  border-color: var(--mp-brand-border, #c06cb9);
+  color: var(--mp-brand-ink, #6d0066);
+}
+
+.quick-legend-btn {
+  position: relative;
+  height: 36px;
+  padding: 0 0.78rem;
+  margin-left: auto;
+  border-radius: 9999px;
+  background: var(--mp-surface-glass, rgba(255, 255, 255, 0.95));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--mp-border, #cbd5e1);
+  color: var(--mp-fg, #0f172a);
+  font-size: 0.8125rem;
+  line-height: 1;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: var(--mp-shadow-sm);
+  display: inline-flex;
+  align-items: center;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.quick-legend-btn::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.quick-legend-btn.is-active {
+  background: var(--mp-brand-tint, #fdf2fc);
+  border-color: var(--mp-brand-border, #c06cb9);
+  color: var(--mp-brand-ink, #6d0066);
+  font-weight: 700;
+}
+
+.legend-popover {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 520px;
+  background: var(--mp-surface, #ffffff);
+  border: 1px solid var(--mp-border, #cbd5e1);
+  border-radius: 14px;
+  padding: 0.7rem 0.85rem;
+  box-shadow: var(--mp-shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.legend-items-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--mp-fg, #0f172a);
+}
+
+.legend-item {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  min-height: 40px;
-  padding: 0.45rem 0.9rem;
-  background: #ffffff;
-  color: #0f172a;
-  font-weight: 700;
-  font-size: 0.85rem;
-  border-radius: 9999px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.incident-type-filter-wrapper:hover {
-  border-color: var(--primary, #86007D);
-  color: var(--primary, #86007D);
-}
-
-.incident-type-filter-wrapper:focus-within {
-  outline: 3px solid var(--primary, #86007D);
-  outline-offset: 2px;
-}
-
-.incident-type-filter-wrapper.is-filter-active {
-  border-color: var(--primary, #86007D);
-  color: var(--primary, #86007D);
-}
-
-.filter-icon {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
-.filter-current-label {
-  white-space: nowrap;
-}
-
-.filter-active-dot {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 9px;
-  height: 9px;
+.legend-swatch {
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: #dc2626;
-  border: 2px solid #ffffff;
+  display: inline-block;
 }
 
-/* <select> nativo transparente por cima do chip: abre o seletor do sistema e mantém o nome acessível */
-.incident-type-select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-  font-size: 16px; /* evita zoom automático no iOS ao focar */
-  border: none;
-  appearance: none;
-  -webkit-appearance: none;
+.legend-swatch.is-traffic {
+  background: #86007d;
 }
 
-.glass-panel {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(14px);
-  padding: 0.35rem 0.75rem;
-  border-radius: 9999px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.7);
+.legend-swatch.is-urban {
+  background: #854d0e;
+}
+
+.legend-swatch.is-resolved {
+  background: #166534;
+}
+
+.legend-status-row {
+  display: flex;
   flex-wrap: wrap;
+  gap: 0.4rem;
 }
 
-.badge-brand {
-  background: linear-gradient(135deg, var(--primary, #86007D), #bf4848);
-  color: #ffffff;
-  font-weight: 800;
-  font-size: 0.72rem;
-  padding: 0.2rem 0.55rem;
+.legend-status-btn {
+  min-height: 38px;
+  padding: 0 0.75rem;
   border-radius: 9999px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.scope-toggle {
-  display: inline-flex;
-  align-items: center;
-  background: rgba(0, 0, 0, 0.06);
-  border-radius: 9999px;
-  padding: 2px;
-  gap: 2px;
-}
-
-.scope-btn {
-  background: transparent;
-  border: none;
-  font-size: 0.76rem;
-  font-weight: 600;
-  padding: 0.2rem 0.55rem;
-  border-radius: 9999px;
-  color: var(--text-muted, #475466);
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.scope-btn:hover {
-  color: var(--text, #1e293b);
-}
-
-.scope-btn.is-active {
-  background: #ffffff;
-  color: var(--primary, #86007D);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-}
-
-.scope-btn.is-refresh-alert {
-  background: linear-gradient(135deg, var(--primary, #86007D), #d97706);
-  color: #ffffff;
-  font-weight: 700;
-  box-shadow: 0 2px 8px rgba(134, 0, 125, 0.35);
-  animation: pulseRefresh 1.8s infinite ease-in-out;
-}
-
-.scope-btn.is-refresh-alert:hover {
-  color: #ffffff;
-  filter: brightness(1.08);
-}
-
-@keyframes pulseRefresh {
-  0%, 100% {
-    box-shadow: 0 2px 8px rgba(134, 0, 125, 0.35);
-  }
-  50% {
-    box-shadow: 0 2px 14px rgba(217, 119, 6, 0.55);
-  }
-}
-
-.badge-status {
+  border: 1px solid var(--mp-border, #cbd5e1);
+  background: var(--mp-surface-alt, #f8fafc);
+  color: var(--mp-fg, #0f172a);
   font-size: 0.8125rem;
-  color: var(--text-muted, #475466);
-  background: rgba(0, 0, 0, 0.05);
-  padding: 0.18rem 0.55rem;
-  border-radius: 9999px;
-  font-weight: 500;
-}
-
-.badge-status.is-active {
-  color: #166534;
-  background: #dcfce7;
-}
-
-.badge-status.is-gps {
-  color: #0369a1;
-  background: #e0f2fe;
-}
-
-.is-clickable-gps {
-  border: 1px solid rgba(3, 105, 161, 0.25);
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.is-clickable-gps:hover {
-  background: #0369a1;
-  color: #ffffff;
-}
-
-.badge-status.is-gps-off {
-  color: #334155;
-  background: #f1f5f9;
-  border: 1px solid #94a3b8;
-  font-weight: 700;
-}
-
-.badge-status.is-gps-off:hover {
-  background: var(--primary, #86007D);
-  color: #ffffff;
-  border-color: var(--primary, #86007D);
-}
-
-.btn-floating-refresh {
-  position: relative;
-  z-index: 30;
-  pointer-events: auto;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  background: #ffffff;
-  color: var(--primary, #86007D);
-  border: 1.5px solid var(--primary, #86007D);
-  padding: 0.5rem 1.15rem;
-  border-radius: 9999px;
-  font-weight: 700;
-  font-size: 0.85rem;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.btn-floating-refresh:hover {
-  background: var(--primary, #86007D);
-  color: #ffffff;
-  transform: translateY(-1px);
-  box-shadow: 0 8px 22px rgba(134, 0, 125, 0.35);
-}
-
-.fade-slide-enter-active,
-.fade-slide-leave-active {
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.fade-slide-enter-from,
-.fade-slide-leave-to {
-  opacity: 0;
-  transform: translateY(-8px);
-}
-
-.badge-location-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  font-size: 0.76rem;
-  background: rgba(134, 0, 125, 0.1);
-  color: var(--primary, #86007D);
-  border: 1px solid rgba(134, 0, 125, 0.25);
-  padding: 0.18rem 0.55rem;
-  border-radius: 9999px;
-  cursor: pointer;
   font-weight: 600;
-  transition: all 0.2s;
-}
-
-.badge-location-btn:hover {
-  background: var(--primary, #86007D);
-  color: #fff;
-}
-
-.bottom-action-container {
-  position: relative;
-  z-index: 30;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.75rem;
-  pointer-events: auto;
-}
-
-.btn-floating-report {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.85rem 1.5rem;
-  font-weight: 700;
-  font-size: 0.98rem;
-  border-radius: 9999px;
-  box-shadow: 0 10px 25px rgba(134, 0, 125, 0.4);
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  backdrop-filter: blur(8px);
   cursor: pointer;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
-.btn-floating-report:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 14px 28px rgba(134, 0, 125, 0.5);
+.legend-status-btn.is-active {
+  background: var(--mp-brand, #86007d);
+  border-color: var(--mp-brand, #86007d);
+  color: var(--mp-brand-fg, #ffffff);
 }
 
-.btn-report-icon {
-  font-size: 1.15rem;
-}
-
-.help-menu-wrapper {
-  position: relative;
-  display: inline-flex;
-}
-
-.btn-floating-help {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  padding: 0.85rem 1.35rem;
-  font-weight: 700;
-  font-size: 0.95rem;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.95);
-  color: #1e293b;
-  text-decoration: none;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
-  border: 1.5px solid rgba(134, 0, 125, 0.25);
-  backdrop-filter: blur(10px);
-  cursor: pointer;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.btn-floating-help:hover,
-.btn-floating-help.is-open {
-  background: #ffffff;
-  color: var(--primary, #86007D);
-  border-color: var(--primary, #86007D);
-  transform: translateY(-2px);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.28);
-}
-
-.help-upward-menu {
-  position: absolute;
-  bottom: calc(100% + 10px);
-  left: 0;
-  min-width: 210px;
-  background: rgba(255, 255, 255, 0.98);
-  backdrop-filter: blur(14px);
-  border-radius: 16px;
-  padding: 0.4rem;
-  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.24);
-  border: 1px solid rgba(134, 0, 125, 0.18);
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  z-index: 45;
-}
-
-.help-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  width: 100%;
-  padding: 0.7rem 0.9rem;
-  border-radius: 12px;
-  border: none;
-  background: transparent;
-  color: #1e293b;
-  font-size: 0.9rem;
-  font-weight: 700;
-  text-decoration: none;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease;
-}
-
-.help-menu-item:hover {
-  background: rgba(134, 0, 125, 0.09);
-  color: var(--primary, #86007D);
-}
-
-.help-menu-icon {
-  font-size: 1.05rem;
-  line-height: 1;
-}
-
-.help-menu-pop-enter-active,
-.help-menu-pop-leave-active {
-  transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
-  transform-origin: bottom left;
-}
-
-.help-menu-pop-enter-from,
-.help-menu-pop-leave-to {
-  opacity: 0;
-  transform: translateY(8px) scale(0.95);
-}
-
-/* Modal Tela Cheia: O que posso denunciar? */
-.what-to-report-fullscreen-modal {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
-  z-index: 100;
-  background: #f8fafc;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-}
-
-.what-to-report-content {
-  width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 1.5rem 1.25rem 3rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  flex: 1;
-}
-
-.what-to-report-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.what-to-report-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.3rem 0.85rem;
-  border-radius: 9999px;
-  background: rgba(134, 0, 125, 0.1);
-  color: var(--primary, #86007D);
-  font-size: 0.8125rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.what-to-report-close-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.5rem 1rem;
-  border-radius: 9999px;
-  border: 1.5px solid rgba(15, 23, 42, 0.12);
-  background: #ffffff;
-  color: #1e293b;
-  font-weight: 700;
-  font-size: 0.86rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.what-to-report-close-btn:hover {
-  border-color: var(--primary, #86007D);
-  color: var(--primary, #86007D);
-  background: rgba(134, 0, 125, 0.05);
-}
-
-.what-to-report-footer {
-  margin-top: auto;
-  padding-top: 0.75rem;
-  display: flex;
-  justify-content: center;
-}
-
-.what-to-report-cta {
-  width: 100%;
-  max-width: 360px;
-  padding: 0.9rem 1.5rem;
-  border-radius: 9999px;
-  font-weight: 700;
-  font-size: 0.98rem;
-  text-align: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.help-menu-svg-icon {
-  width: 17px;
-  height: 17px;
-  flex-shrink: 0;
-  color: currentColor;
-}
-
-/* Pop-up no Mapa: Termos de Uso e Política de Privacidade */
-.terms-popup-backdrop {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
-  z-index: 105;
-  background: rgba(15, 23, 42, 0.62);
-  backdrop-filter: blur(6px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-}
-
-.terms-popup-card {
-  width: 100%;
-  max-width: 840px;
-  max-height: min(88dvh, 860px);
-  background: #f8fafc;
-  border-radius: 22px;
-  border: 1.5px solid rgba(15, 23, 42, 0.14);
-  box-shadow: 0 24px 55px rgba(15, 23, 42, 0.35);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.terms-popup-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  padding: 1rem 1.35rem;
-  background: #ffffff;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
-  flex-shrink: 0;
-}
-
-.terms-popup-topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-}
-
-.terms-popup-page-link {
-  font-size: 0.84rem;
-  font-weight: 700;
-  color: var(--primary, #86007D);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  padding: 0.35rem 0.55rem;
-}
-
-.terms-popup-scroll-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 1.5rem 1.45rem;
-  -webkit-overflow-scrolling: touch;
-}
-
-.terms-popup-footer {
-  padding: 0.95rem 1.35rem;
-  background: #ffffff;
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
-  display: flex;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-@media (max-width: 640px) {
-  .terms-popup-backdrop {
-    padding: 0.5rem;
-  }
-
-  .terms-popup-card {
-    max-height: 92dvh;
-    border-radius: 18px;
-  }
-
-  .terms-popup-topbar {
-    padding: 0.85rem 1rem;
-  }
-
-  .terms-popup-scroll-body {
-    padding: 1.15rem 1rem;
-  }
-
-  .terms-popup-footer {
-    padding: 0.85rem 1rem;
-  }
-}
-
-.fade-modal-enter-active,
-.fade-modal-leave-active {
-  transition: opacity 0.22s ease, transform 0.22s ease;
-}
-
-.fade-modal-enter-from,
-.fade-modal-leave-to {
-  opacity: 0;
-  transform: translateY(12px);
-}
-
-@media (max-width: 768px) {
-  .bottom-action-zone {
-    padding: 8px 16px calc(20px + env(safe-area-inset-bottom, 0px));
-  }
-}
-
-@media (max-width: 640px) {
-  .top-header-bar {
-    padding: 10px 8px 6px;
-    gap: 0.4rem;
-  }
-  .top-left-controls {
-    width: 100%;
-    flex-wrap: nowrap;
-    justify-content: space-between;
-    gap: 0.25rem;
-  }
-  .address-search-wrapper {
-    width: 100%;
-    max-width: 100%;
-    flex: 1 1 100%;
-  }
-  /* Topo compacto no celular: Voltar e Filtro viram botões de ícone (44px) com nome acessível */
-  .btn-back-home {
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .back-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-  .back-icon {
-    width: 18px;
-    height: 18px;
-  }
-  .incident-type-filter-wrapper {
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .filter-current-label {
-    display: none;
-  }
-  .filter-icon {
-    width: 18px;
-    height: 18px;
-  }
-  .top-bar-pills.glass-panel {
-    margin-left: auto;
-  }
-  .top-bar-pills.glass-panel {
-    padding: 0.2rem 0.3rem;
-    gap: 0.22rem;
-    flex-wrap: nowrap;
-    flex-shrink: 0;
-  }
-  .badge-status {
-    font-size: 0.8125rem;
-    padding: 0.2rem 0.42rem;
-    white-space: nowrap;
-  }
-  .bottom-action-zone {
-    padding: 8px 16px calc(20px + env(safe-area-inset-bottom, 0px));
-  }
-  .bottom-action-zone.has-consent-bar {
-    padding-bottom: 10px;
-  }
-  .bottom-action-container {
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    gap: 0.65rem;
-  }
-  .report-btn-wrap,
-  .help-menu-wrapper {
-    flex: 1;
-    max-width: 160px;
-  }
-  .btn-floating-report,
-  .btn-floating-help {
-    width: 100%;
-    justify-content: center;
-    padding: 0.8rem 1rem;
-  }
-  .help-upward-menu {
-    left: auto;
-    right: 0;
-  }
-}
-
-/* Avisos do mapa em fluxo logo abaixo da busca */
+/* Avisos em fluxo */
 .map-status-stack {
-  flex: 1 1 100%;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   pointer-events: none;
+}
+
+.map-inline-alert {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 520px;
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-fg, #0f172a);
+  border: 1px solid var(--mp-border, #cbd5e1);
+  border-radius: 12px;
+  padding: 0.6rem 0.85rem;
+  box-shadow: var(--mp-shadow-md);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.map-inline-alert.is-danger {
+  background: var(--mp-danger-tint, #fef2f2);
+  color: var(--mp-danger-ink, #991b1b);
+  border-color: var(--mp-danger-border, #f87171);
+}
+
+.map-inline-alert-btn {
+  min-height: 40px;
+  padding: 0 0.85rem;
+  border-radius: 9999px;
+  border: 1px solid var(--mp-danger-border, #f87171);
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-danger-ink, #991b1b);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.map-inline-alert-close {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--mp-fg, #0f172a);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .map-status-pill {
   margin: 0;
   pointer-events: none;
-  background: rgba(15, 23, 42, 0.88);
+  background: #0f172a;
   color: #ffffff;
   font-weight: 700;
-  font-size: 0.875rem;
-  padding: 0.5rem 1rem;
+  font-size: 0.84rem;
+  padding: 0.45rem 0.95rem;
   border-radius: 9999px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--mp-shadow-md);
   text-align: center;
 }
 
@@ -3267,13 +3505,15 @@ onMounted(async () => {
   pointer-events: auto;
   width: 100%;
   max-width: 440px;
+  max-height: 55dvh;
+  overflow-y: auto;
   box-sizing: border-box;
-  background: #ffffff;
-  color: #0f172a;
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-fg, #0f172a);
   border-radius: 18px;
   padding: 1rem 1.1rem;
-  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.28);
-  border: 1px solid rgba(134, 0, 125, 0.18);
+  box-shadow: var(--mp-shadow-md);
+  border: 1px solid var(--mp-border, #cbd5e1);
 }
 
 .gps-panel-card :deep(.gps-denied-help) {
@@ -3290,36 +3530,39 @@ onMounted(async () => {
   border: none;
   border-radius: 50%;
   background: transparent;
-  color: #334155;
-  font-size: 1rem;
+  color: var(--mp-fg, #0f172a);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
 }
 
 .gps-panel-close:hover {
-  background: rgba(15, 23, 42, 0.06);
+  background: var(--mp-surface-subtle, #e2e8f0);
 }
 
 .gps-panel-title {
-  margin: 0 2.25rem 0.35rem 0;
-  font-size: 1.05rem;
+  margin: 0 2.4rem 0.35rem 0;
+  font-size: 1.02rem;
   font-weight: 800;
   line-height: 1.3;
+  color: var(--mp-fg, #0f172a);
 }
 
 .gps-panel-desc {
   margin: 0 0 0.75rem;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   line-height: 1.45;
-  color: #334155;
+  color: var(--mp-muted, #475569);
 }
 
 .gps-panel-error {
   margin: 0.5rem 0 0.75rem;
   padding: 0.55rem 0.75rem;
   border-radius: 10px;
-  background: #fef2f2;
-  color: #991b1b;
-  font-size: 0.875rem;
+  background: var(--mp-danger-tint, #fef2f2);
+  color: var(--mp-danger-ink, #991b1b);
+  font-size: 0.85rem;
   line-height: 1.4;
 }
 
@@ -3333,17 +3576,21 @@ onMounted(async () => {
 .gps-panel-btn-secondary {
   flex: 1 1 auto;
   min-height: 44px;
-  padding: 0.6rem 1rem;
+  padding: 0.55rem 0.95rem;
   border-radius: 9999px;
   font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   cursor: pointer;
 }
 
 .gps-panel-btn-primary {
-  background: var(--primary, #86007D);
-  color: #ffffff;
-  border: none;
+  background: var(--mp-brand, #86007d);
+  color: var(--mp-brand-fg, #ffffff);
+  border: 1.5px solid var(--mp-brand, #86007d);
 }
 
 .gps-panel-btn-primary:disabled {
@@ -3352,43 +3599,296 @@ onMounted(async () => {
 }
 
 .gps-panel-btn-secondary {
-  background: #ffffff;
-  color: var(--primary, #86007D);
-  border: 1.5px solid var(--primary, #86007D);
+  background: var(--mp-surface-alt, #f8fafc);
+  color: var(--mp-fg, #0f172a);
+  border: 1.5px solid var(--mp-border-strong, #64748b);
 }
 
-.gps-panel-close:focus-visible,
-.gps-panel-btn-primary:focus-visible,
-.gps-panel-btn-secondary:focus-visible,
-.btn-floating-refresh:focus-visible,
-.btn-floating-report:focus-visible,
-.btn-floating-help:focus-visible,
-.help-menu-item:focus-visible,
-.btn-back-home:focus-visible {
-  outline: 3px solid #1d4ed8;
-  outline-offset: 2px;
+.btn-floating-refresh {
+  position: relative;
+  z-index: 30;
+  pointer-events: auto;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-brand-ink, #6d0066);
+  border: 1.5px solid var(--mp-brand, #86007d);
+  padding: 0 1.05rem;
+  border-radius: 9999px;
+  font-weight: 700;
+  font-size: 0.84rem;
+  box-shadow: var(--mp-shadow-md);
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
 }
 
-/* Botão Registrar + aviso "Disponível somente no Brasil" */
+.btn-floating-refresh:hover {
+  background: var(--mp-brand, #86007d);
+  color: var(--mp-brand-fg, #ffffff);
+}
+
+/* Visão em lista acessível (F10) */
+.incidents-list-view {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  background: var(--mp-bg, #f1f5f9);
+  padding: 174px 14px 110px;
+  box-sizing: border-box;
+}
+
+.incidents-list-inner {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.incidents-list-empty {
+  background: var(--mp-surface, #ffffff);
+  border: 1px solid var(--mp-border, #cbd5e1);
+  border-radius: 16px;
+  padding: 2rem 1.25rem;
+  text-align: center;
+  color: var(--mp-muted, #475569);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.incidents-list-empty-title {
+  margin: 0;
+  font-weight: 800;
+  font-size: 1rem;
+  color: var(--mp-fg, #0f172a);
+}
+
+.incidents-list-empty-sub {
+  margin: 0 0 0.5rem;
+  font-size: 0.88rem;
+}
+
+.incidents-list-back-btn {
+  min-height: 44px;
+  padding: 0 1.25rem;
+  border-radius: 9999px;
+  border: none;
+  background: var(--mp-brand, #86007d);
+  color: var(--mp-brand-fg, #ffffff);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.incidents-list-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.incident-list-card {
+  background: var(--mp-surface, #ffffff);
+  border: 1px solid var(--mp-border, #cbd5e1);
+  border-radius: 14px;
+  padding: 0.9rem 1rem;
+  box-shadow: var(--mp-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.incident-list-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.incident-list-badge {
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+}
+
+.incident-list-badge.is-traffic {
+  background: var(--mp-brand, #86007d);
+  color: var(--mp-brand-fg, #ffffff);
+}
+
+.incident-list-badge.is-urban {
+  background: var(--mp-urban-bg, #854d0e);
+  color: var(--mp-urban-fg, #ffffff);
+}
+
+.incident-list-badge.is-resolved {
+  background: var(--mp-ok-bg, #166534);
+  color: var(--mp-ok-fg, #ffffff);
+}
+
+.incident-list-count {
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+  background: var(--mp-surface-alt, #f8fafc);
+  border: 1px solid var(--mp-border, #cbd5e1);
+  color: var(--mp-muted, #475569);
+}
+
+.incident-list-address {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--mp-fg, #0f172a);
+}
+
+.incident-list-meta {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--mp-muted, #475569);
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.incident-list-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  flex-wrap: wrap;
+}
+
+.incident-list-btn-primary,
+.incident-list-btn-secondary {
+  min-height: 44px;
+  padding: 0 0.95rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+}
+
+.incident-list-btn-primary {
+  background: var(--mp-brand, #86007d);
+  color: var(--mp-brand-fg, #ffffff);
+  border: 1.5px solid var(--mp-brand, #86007d);
+}
+
+.incident-list-btn-secondary {
+  background: var(--mp-surface-alt, #f8fafc);
+  color: var(--mp-fg, #0f172a);
+  border: 1px solid var(--mp-border, #cbd5e1);
+}
+
+.multei-center-loading-zone {
+  position: relative;
+  z-index: 20;
+  flex: 1 1 auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.5rem;
+  box-sizing: border-box;
+  background: var(--mp-surface-alt, #f8fafc);
+  text-align: center;
+}
+
+.multei-loading-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: 420px;
+}
+
+.multei-loading-title {
+  margin: 1rem 0 0.35rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--mp-fg, #0f172a);
+}
+
+.multei-loading-subtitle {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--mp-muted, #475569);
+  line-height: 1.45;
+}
+
+.multei-center-spacer {
+  flex: 1 1 auto;
+  width: 100%;
+  pointer-events: none;
+}
+
+/* Zona inferior: Registrar com dominância visual sobre Dúvidas? */
+.bottom-action-zone {
+  position: relative;
+  z-index: 30;
+  width: 100%;
+  padding: 8px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  transition: padding-bottom 0.22s ease;
+}
+
+.bottom-action-zone.has-consent-bar {
+  padding-bottom: 10px;
+}
+
+.bottom-action-container {
+  position: relative;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  pointer-events: auto;
+}
+
 .report-btn-wrap {
   position: relative;
   display: inline-flex;
 }
 
-.report-btn-wrap .btn-floating-report {
-  width: 100%;
+.btn-floating-report {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0 1.55rem;
+  background: var(--mp-brand, #86007d);
+  color: var(--mp-brand-fg, #ffffff);
+  font-weight: 700;
+  font-size: 0.96rem;
+  border-radius: 9999px;
+  box-shadow: var(--mp-shadow-md);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  cursor: pointer;
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+.btn-floating-report:hover:not(.is-unavailable) {
+  background: var(--mp-brand-hover, #6a0063);
+  transform: translateY(-1px);
 }
 
 .btn-floating-report.is-unavailable {
-  filter: grayscale(0.85);
-  opacity: 0.7;
+  opacity: 0.65;
   cursor: not-allowed;
-  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.25);
-}
-
-.btn-floating-report.is-unavailable:hover {
-  transform: none;
 }
 
 .report-outside-tooltip {
@@ -3402,20 +3902,90 @@ onMounted(async () => {
   color: #ffffff;
   font-size: 0.8125rem;
   font-weight: 700;
-  padding: 0.45rem 0.75rem;
-  border-radius: 10px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
-  pointer-events: none;
+  padding: 0.48rem 0.78rem;
+  border-radius: 12px;
+  box-shadow: var(--mp-shadow-md);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
 }
 
-.report-outside-tooltip::after {
-  content: '';
+.report-outside-action {
+  background: #ffffff;
+  color: #6d0066;
+  border: none;
+  border-radius: 9999px;
+  min-height: 32px;
+  padding: 0 0.7rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.help-menu-wrapper {
+  position: relative;
+  display: inline-flex;
+}
+
+.btn-floating-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 48px;
+  padding: 0 1.15rem;
+  font-weight: 700;
+  font-size: 0.92rem;
+  border-radius: 9999px;
+  background: var(--mp-surface-glass, rgba(255, 255, 255, 0.96));
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: var(--mp-fg, #0f172a);
+  box-shadow: var(--mp-shadow-sm);
+  border: 1.5px solid var(--mp-border, #cbd5e1);
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.btn-floating-help:hover,
+.btn-floating-help.is-open {
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-brand-ink, #6d0066);
+  border-color: var(--mp-brand, #86007d);
+}
+
+.help-upward-menu {
   position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  border: 6px solid transparent;
-  border-top-color: #0f172a;
+  bottom: calc(100% + 10px);
+  right: 0;
+  width: 268px;
+  max-height: 70dvh;
+  overflow-y: auto;
+  background: var(--mp-surface, #ffffff);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-radius: 16px;
+  padding: 0.45rem;
+  box-shadow: var(--mp-shadow-md);
+  border: 1px solid var(--mp-border, #cbd5e1);
+  z-index: 45;
+}
+
+.help-group-label {
+  margin: 0;
+  padding: 0.35rem 0.7rem 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mp-muted, #475569);
+}
+
+.help-menu-divider {
+  height: 1px;
+  background: var(--mp-border-subtle, #e2e8f0);
+  margin: 0.35rem 0.4rem;
 }
 
 .help-menu-list {
@@ -3424,66 +3994,133 @@ onMounted(async () => {
   padding: 0;
   display: flex;
   flex-direction: column;
+  gap: 0.15rem;
+}
+
+.help-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.75rem;
+  border-radius: 11px;
+  border: none;
+  background: transparent;
+  color: var(--mp-fg, #0f172a);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.help-menu-item:hover {
+  background: var(--mp-brand-tint, #fdf2fc);
+  color: var(--mp-brand-ink, #6d0066);
+}
+
+.help-menu-ext {
+  margin-left: auto;
+  color: var(--mp-muted, #475569);
+}
+
+.help-appearance-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.35rem;
+}
+
+.help-appearance-btn {
+  flex: 1;
+  min-height: 40px;
+  padding: 0 0.65rem;
+  border-radius: 10px;
+  border: 1px solid var(--mp-border, #cbd5e1);
+  background: var(--mp-surface-alt, #f8fafc);
+  color: var(--mp-fg, #0f172a);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+
+.help-font-group {
+  display: inline-flex;
   gap: 0.25rem;
 }
 
-/* Guia "O que posso registrar?" dividido por categoria */
-/* Barra inferior de consentimento de cookies do Multei (Essenciais vs Aceitar Todos) */
-.bottom-action-zone.has-consent-bar {
-  padding-bottom: 12px;
+.help-font-btn {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--mp-border, #cbd5e1);
+  background: var(--mp-surface-alt, #f8fafc);
+  color: var(--mp-fg, #0f172a);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
+.help-font-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Barra de consentimento de cookies com botões equivalentes na paleta Vale PcD (F39) */
 .multei-consent-bar {
   position: relative;
   z-index: 50;
   flex-shrink: 0;
   width: 100%;
   box-sizing: border-box;
-  background: #111827;
-  color: #ffffff;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.35);
-  padding: 1rem 1.25rem calc(1rem + env(safe-area-inset-bottom, 0px));
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-fg, #0f172a);
+  border-top: 1px solid var(--mp-border, #cbd5e1);
+  box-shadow: 0 -8px 26px rgba(15, 23, 42, 0.16);
+  padding: 0.95rem 1.25rem calc(0.95rem + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 0.9rem;
+  gap: 0.8rem;
   pointer-events: auto;
 }
 
-@media (min-width: 768px) {
-  .multei-consent-bar {
-    flex-direction: row;
-    padding: 1rem 1.5rem calc(1rem + env(safe-area-inset-bottom, 0px));
-    gap: 1.25rem;
-  }
+.multei-consent-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--mp-fg, #0f172a);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
 }
 
 .multei-consent-current {
   display: block;
-  margin-bottom: 0.35rem;
-  color: #bfdbfe;
-}
-
-.btn-multei-consent-essential[aria-pressed='true'],
-.btn-multei-consent-all[aria-pressed='true'] {
-  box-shadow: 0 0 0 2px #111827, 0 0 0 4px #93c5fd;
+  margin-bottom: 0.3rem;
+  color: var(--mp-brand-ink, #6d0066);
 }
 
 .multei-consent-text {
   margin: 0;
-  font-family: 'Poppins', sans-serif;
-  font-size: 0.86rem;
-  line-height: 1.5;
-  color: #e5e7eb;
-  text-align: center;
-}
-
-@media (min-width: 768px) {
-  .multei-consent-text {
-    text-align: left;
-  }
+  padding-right: 1.75rem;
+  font-size: 0.85rem;
+  line-height: 1.48;
+  color: var(--mp-muted, #475569);
+  text-align: left;
 }
 
 .multei-consent-link {
@@ -3491,86 +4128,85 @@ onMounted(async () => {
   background: transparent;
   border: none;
   padding: 0;
-  margin: 0;
-  font-family: inherit;
-  font-size: inherit;
-  line-height: inherit;
-  color: #60a5fa;
+  font: inherit;
+  color: var(--mp-brand-ink, #6d0066);
   text-decoration: underline;
   text-underline-offset: 2px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
-  transition: color 0.18s ease;
-}
-
-.multei-consent-link:hover {
-  color: #93c5fd;
-}
-
-.multei-consent-link:focus-visible {
-  outline: 2px solid #93c5fd;
-  outline-offset: 2px;
-  border-radius: 3px;
 }
 
 .multei-consent-actions {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.75rem;
+  gap: 0.65rem;
   flex-shrink: 0;
-  flex-wrap: wrap;
+  width: 100%;
+  max-width: 400px;
+}
+
+.btn-multei-consent-essential,
+.btn-multei-consent-all {
+  flex: 1;
+  min-height: 44px;
+  padding: 0.55rem 1rem;
+  border-radius: 10px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
 .btn-multei-consent-essential {
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 8px;
-  color: #d1d5db;
-  padding: 0.5rem 1rem;
-  font-family: 'Poppins', sans-serif;
-  font-size: 0.85rem;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+  background: var(--mp-surface-alt, #f8fafc);
+  border: 1.5px solid var(--mp-border-strong, #64748b);
+  color: var(--mp-fg, #0f172a);
 }
 
 .btn-multei-consent-essential:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.35);
+  background: var(--mp-surface-hover, #e2e8f0);
 }
 
 .btn-multei-consent-all {
-  background: #2563eb;
-  border: 1px solid #2563eb;
-  border-radius: 8px;
-  color: #ffffff;
-  padding: 0.5rem 1.25rem;
-  font-family: 'Poppins', sans-serif;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+  background: var(--mp-brand, #86007d);
+  border: 1.5px solid var(--mp-brand, #86007d);
+  color: var(--mp-brand-fg, #ffffff);
 }
 
 .btn-multei-consent-all:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--mp-brand-hover, #6a0063);
+  border-color: var(--mp-brand-hover, #6a0063);
 }
 
-.btn-multei-consent-essential:focus-visible,
-.btn-multei-consent-all:focus-visible,
-.multei-consent-link:focus-visible {
-  outline: 2px solid #60a5fa;
-  outline-offset: 2px;
+/* Transições sem bounce-easing (F61) */
+.fade-slide-enter-active,
+.fade-slide-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s var(--mp-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.fade-slide-enter-from,
+.fade-slide-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.help-menu-pop-enter-active,
+.help-menu-pop-leave-active {
+  transition: opacity 0.16s ease, transform 0.16s var(--mp-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  transform-origin: bottom right;
+}
+
+.help-menu-pop-enter-from,
+.help-menu-pop-leave-to {
+  opacity: 0;
+  transform: translateY(6px) scale(0.97);
 }
 
 .multei-consent-slide-enter-active,
 .multei-consent-slide-leave-active {
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  transition: opacity 0.22s ease, transform 0.22s var(--mp-ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .multei-consent-slide-enter-from,
@@ -3579,58 +4215,312 @@ onMounted(async () => {
   transform: translateY(100%);
 }
 
-@media (max-width: 640px) {
+/* Modais Guia e Termos (teleportados para body) */
+.what-to-report-fullscreen-modal {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 9500;
+  background: var(--mp-surface-alt, #f8fafc);
+  color: var(--mp-fg, #0f172a);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.what-to-report-content {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 0 1rem 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  flex: 1;
+}
+
+.what-to-report-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 0;
+  background: var(--mp-surface-alt, #f8fafc);
+  border-bottom: 1px solid var(--mp-border-subtle, #e2e8f0);
+}
+
+.what-to-report-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.8rem;
+  border-radius: 9999px;
+  background: var(--mp-brand-tint, #fdf2fc);
+  color: var(--mp-brand-ink, #6d0066);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.what-to-report-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  padding: 0 0.95rem;
+  border-radius: 9999px;
+  border: 1px solid var(--mp-border, #cbd5e1);
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-fg, #0f172a);
+  font-weight: 700;
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.what-to-report-close-btn:hover {
+  border-color: var(--mp-brand, #86007d);
+  color: var(--mp-brand-ink, #6d0066);
+  background: var(--mp-brand-tint, #fdf2fc);
+}
+
+.what-to-report-footer {
+  margin-top: auto;
+  padding-top: 0.75rem;
+  display: flex;
+  justify-content: center;
+}
+
+.what-to-report-cta {
+  width: 100%;
+  max-width: 360px;
+  min-height: 48px;
+  padding: 0.75rem 1.5rem;
+  border-radius: 9999px;
+  border: none;
+  background: var(--mp-brand, #86007d);
+  color: var(--mp-brand-fg, #ffffff);
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.terms-popup-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 9600;
+  background: var(--mp-overlay, rgba(15, 23, 42, 0.62));
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.terms-popup-card {
+  width: 100%;
+  max-width: 840px;
+  max-height: min(88dvh, 860px);
+  background: var(--mp-surface-alt, #f8fafc);
+  color: var(--mp-fg, #0f172a);
+  border-radius: var(--mp-radius-modal, 18px);
+  border: 1px solid var(--mp-border, #cbd5e1);
+  box-shadow: var(--mp-shadow-md);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.terms-popup-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0.85rem 1.25rem;
+  background: var(--mp-surface, #ffffff);
+  border-bottom: 1px solid var(--mp-border-subtle, #e2e8f0);
+  flex-shrink: 0;
+}
+
+.terms-popup-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.terms-popup-page-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--mp-brand-ink, #6d0066);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 0 0.5rem;
+}
+
+.terms-popup-scroll-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.25rem;
+  -webkit-overflow-scrolling: touch;
+}
+
+.terms-popup-footer {
+  padding: 0.85rem 1.25rem;
+  background: var(--mp-surface, #ffffff);
+  border-top: 1px solid var(--mp-border-subtle, #e2e8f0);
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fade-modal-enter-active,
+.fade-modal-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.fade-modal-enter-from,
+.fade-modal-leave-to {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+@media (min-width: 768px) {
   .multei-consent-bar {
-    padding: 0.85rem 1rem calc(0.85rem + env(safe-area-inset-bottom, 0px));
-    gap: 0.7rem;
-  }
-  .multei-consent-text {
-    font-size: 0.8125rem;
-    line-height: 1.45;
+    flex-direction: row;
+    padding: 0.95rem 1.5rem calc(0.95rem + env(safe-area-inset-bottom, 0px));
+    gap: 1.25rem;
   }
   .multei-consent-actions {
-    width: 100%;
-    gap: 0.55rem;
-  }
-  .btn-multei-consent-essential,
-  .btn-multei-consent-all {
-    flex: 1;
-    text-align: center;
-    padding: 0.52rem 0.75rem;
-    font-size: 0.8rem;
+    width: auto;
   }
 }
 
-/* Quando aberto como app instalado (PWA standalone), oculta o botão de sair para a home do Vale PcD
-   e respeita o recorte superior (notch / Dynamic Island). */
+@media (max-width: 640px) {
+  .top-header-bar {
+    padding: 8px 10px 4px;
+    gap: 0.38rem;
+  }
+  .btn-back-home {
+    width: 44px;
+    padding: 0;
+  }
+  .back-label,
+  .gps-chip-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .brand-logo-img {
+    height: 22px;
+  }
+  .brand-logo-pill {
+    padding: 0 0.58rem;
+  }
+  .gps-chip.is-gps {
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  .gps-chip.is-gps-off {
+    min-height: 40px;
+    padding: 0 0.62rem;
+    font-size: 0.78rem;
+  }
+  .view-mode-btn {
+    min-height: 36px;
+    padding: 0 0.58rem;
+    font-size: 0.78rem;
+  }
+  .bottom-action-zone {
+    padding: 8px 12px calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+  .bottom-action-container {
+    width: 100%;
+    max-width: 390px;
+    display: flex;
+    justify-content: center;
+    gap: 0.55rem;
+  }
+  .report-btn-wrap {
+    flex: 1.45;
+  }
+  .report-btn-wrap .btn-floating-report {
+    width: 100%;
+  }
+  .help-menu-wrapper {
+    flex: 0.95;
+  }
+  .help-menu-wrapper .btn-floating-help {
+    width: 100%;
+  }
+  .terms-popup-backdrop {
+    padding: 0.5rem;
+  }
+  .terms-popup-card {
+    max-height: 92dvh;
+  }
+  .terms-popup-topbar,
+  .terms-popup-scroll-body,
+  .terms-popup-footer {
+    padding: 0.85rem 1rem;
+  }
+  .incidents-list-view {
+    padding-top: 162px;
+  }
+}
+
+/* PWA instalado (standalone / fullscreen / minimal-ui): oculta Voltar e respeita notch */
 .multei-page-root.is-standalone .btn-back-home {
   display: none;
 }
 
 .multei-page-root.is-standalone .top-header-bar {
-  padding-top: calc(14px + env(safe-area-inset-top, 0px));
+  padding-top: calc(10px + env(safe-area-inset-top, 0px));
 }
 
-@media (display-mode: standalone), (display-mode: fullscreen) {
+@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
   .btn-back-home {
     display: none;
   }
-
-  .top-header-bar {
-    padding-top: calc(14px + env(safe-area-inset-top, 0px));
-  }
-}
-
-@media (max-width: 640px) and (display-mode: standalone),
-  (max-width: 640px) and (display-mode: fullscreen) {
   .top-header-bar {
     padding-top: calc(10px + env(safe-area-inset-top, 0px));
   }
 }
 
-@media (max-width: 640px) {
-  .multei-page-root.is-standalone .top-header-bar {
-    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+@media (prefers-reduced-motion: reduce) {
+  .search-spinner,
+  .fade-slide-enter-active,
+  .fade-slide-leave-active,
+  .help-menu-pop-enter-active,
+  .help-menu-pop-leave-active,
+  .multei-consent-slide-enter-active,
+  .multei-consent-slide-leave-active,
+  .fade-modal-enter-active,
+  .fade-modal-leave-active {
+    animation: none;
+    transition: none;
   }
 }
 </style>
