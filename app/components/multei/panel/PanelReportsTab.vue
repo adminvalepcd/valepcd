@@ -1,18 +1,17 @@
 <template>
   <section
-    v-if="active"
+    v-show="active"
     ref="rootRef"
     class="moderation-tab-root"
     :class="{ 'is-mobile-detail-open': isMobile && mobileDetailOpen }"
-    aria-labelledby="admin-heading"
+    aria-labelledby="reports-heading"
   >
     <!-- ABA 1 (EXCLUSIVA ADMIN): AVERIGUAÇÃO DE OCORRÊNCIAS REPORTADAS -->
     <header class="panel-header">
       <div>
-        <span class="panel-kicker">Moderação &amp; Governança</span>
-        <h2 id="admin-heading" class="panel-main-title">Ocorrências reportadas</h2>
+        <h2 id="reports-heading" class="panel-main-title">Ocorrências reportadas</h2>
         <p class="panel-main-subtitle">
-          Ocorrências denunciadas pela comunidade continuam no mapa com a foto oculta (estado “Em revisão de denúncia”) até você decidir: manter no mapa e voltar a mostrar a foto, ou remover do mapa.
+          Ocorrências reportadas pela comunidade continuam no mapa com a foto oculta (“Em revisão de reporte”) até você decidir: manter no mapa e voltar a mostrar a foto, ou remover do mapa.
         </p>
       </div>
 
@@ -23,16 +22,40 @@
           :disabled="isLoadingReports"
           @click="loadReports"
         >
-          <span aria-hidden="true">🔄</span>
+          <PanelIcon name="refresh" :size="15" />
           <span>{{ isLoadingReports ? 'Atualizando...' : 'Atualizar lista' }}</span>
         </button>
-        <span v-if="lastUpdatedLabel" class="last-updated-label">{{ lastUpdatedLabel }}</span>
+        <span v-if="lastUpdatedLabel" class="last-updated-label tabular-nums">{{ lastUpdatedLabel }}</span>
       </div>
     </header>
 
-    <!-- Barra de Filtros de Ocorrências Reportadas (Admin: Estado, Cidade IBGE com capital padrão, Bairro e Tipo) -->
+    <!-- Barra de Filtros -->
     <div class="occurrences-filter-bar" role="region" aria-label="Filtros de ocorrências reportadas">
       <div class="occurrences-filter-grid is-admin-grid">
+        <!-- Busca por código, rua ou descrição (F13) -->
+        <div class="form-field filter-field">
+          <label for="filter-report-search" class="field-label">Buscar por código, rua ou descrição</label>
+          <div class="bairro-search-wrap">
+            <input
+              id="filter-report-search"
+              ref="searchInputRef"
+              v-model="reportSearchQuery"
+              type="search"
+              placeholder="Código, rua, bairro ou motivo"
+              class="field-input filter-input-with-clear"
+            />
+            <button
+              v-if="reportSearchQuery"
+              type="button"
+              class="btn-inline-clear"
+              aria-label="Limpar busca"
+              @click="reportSearchQuery = ''"
+            >
+              <PanelIcon name="close" :size="15" />
+            </button>
+          </div>
+        </div>
+
         <!-- Estado (UF) -->
         <div class="form-field filter-field">
           <label for="filter-report-estado" class="field-label">Estado (UF)</label>
@@ -49,7 +72,7 @@
           </select>
         </div>
 
-        <!-- Cidade (Search field via API IBGE com capital como padrão) -->
+        <!-- Cidade (IBGE, limpa ao trocar UF — F15) -->
         <div class="form-field filter-field">
           <label for="filter-report-cidade" class="field-label">
             Cidade {{ reportFilterEstado ? `(${reportFilterEstado})` : '' }}
@@ -81,7 +104,7 @@
               aria-label="Limpar filtro de bairro"
               @click="reportFilterBairro = ''"
             >
-              <span aria-hidden="true">✕</span>
+              <PanelIcon name="close" :size="15" />
             </button>
             <datalist id="report-bairros-datalist">
               <option v-for="b in availableReportBairros" :key="b" :value="b" />
@@ -102,6 +125,37 @@
             <option value="urbana">Mobilidade urbana</option>
           </select>
         </div>
+
+        <!-- Ordenação (F43) -->
+        <div class="form-field filter-field">
+          <label for="filter-report-sort" class="field-label">Ordenar por</label>
+          <select
+            id="filter-report-sort"
+            v-model="reportSortBy"
+            class="field-input filter-select"
+          >
+            <option value="oldest">Mais antigos primeiro</option>
+            <option value="most_reported">Mais reportados</option>
+            <option value="newest">Mais recentes</option>
+          </select>
+        </div>
+
+        <!-- Filtro de resultado em Revisadas (F43) -->
+        <div v-if="activeTab === 'revisadas'" class="form-field filter-field">
+          <label for="filter-report-verdict" class="field-label">Resultado da revisão</label>
+          <select
+            id="filter-report-verdict"
+            v-model="reportFilterVerdict"
+            class="field-input filter-select"
+          >
+            <option value="">Todos os resultados</option>
+            <option value="improcedente">Mantida no mapa</option>
+            <option value="nao_duplicidade">Não é duplicidade</option>
+            <option value="indefinido">Indefinido (agrupada)</option>
+            <option value="procedente">Removida (procedente)</option>
+            <option value="duplicidade">Removida (duplicidade)</option>
+          </select>
+        </div>
       </div>
 
       <div v-if="hasActiveReportFilters" class="filter-bar-footer">
@@ -113,13 +167,51 @@
           class="btn-clear-all-filters"
           @click="clearReportFilters"
         >
-          <span aria-hidden="true">✕</span> Limpar filtros
+          <PanelIcon name="close" :size="14" />
+          <span>Limpar filtros</span>
         </button>
       </div>
     </div>
 
-    <!-- Layout Master-Detail: Lista à Esquerda + Detalhes e Foto à Direita -->
+    <!-- Banner de erro ao carregar (F6) -->
+    <div v-if="reportsLoadError" class="panel-load-error-banner" role="alert">
+      <div class="panel-load-error-copy">
+        <PanelIcon name="alert-triangle" :size="20" />
+        <div>
+          <strong>Erro ao carregar ocorrências reportadas</strong>
+          <p>{{ reportsLoadError }}</p>
+        </div>
+      </div>
+      <button type="button" class="btn-retry-load" :disabled="isLoadingReports" @click="loadReports">
+        <PanelIcon name="refresh" :size="15" />
+        <span>Tentar novamente</span>
+      </button>
+    </div>
+
+    <!-- Skeleton no carregamento inicial (F63) -->
     <div
+      v-if="isLoadingReports && allReports.length === 0"
+      class="panel-skeleton-layout"
+      role="status"
+      aria-label="Carregando ocorrências reportadas"
+    >
+      <div class="panel-skeleton-card">
+        <div class="panel-skeleton-line is-tabs"></div>
+        <div class="panel-skeleton-line is-item"></div>
+        <div class="panel-skeleton-line is-item"></div>
+        <div class="panel-skeleton-line is-item"></div>
+      </div>
+      <div class="panel-skeleton-card">
+        <div class="panel-skeleton-line is-title"></div>
+        <div class="panel-skeleton-line is-media"></div>
+        <div class="panel-skeleton-line"></div>
+        <div class="panel-skeleton-line"></div>
+      </div>
+    </div>
+
+    <!-- Layout Master-Detail -->
+    <div
+      v-else-if="!reportsLoadError || allReports.length > 0"
       class="master-detail-grid"
       :class="{ 'is-mobile-detail-open': isMobile && mobileDetailOpen }"
     >
@@ -127,7 +219,6 @@
       <section class="master-column" aria-labelledby="reports-list-heading">
         <h3 id="reports-list-heading" class="sr-only">Lista de ocorrências reportadas</h3>
 
-        <!-- Sub-abas: Pendentes vs Revisadas (padrão ARIA de abas, com setas/Home/End) -->
         <div class="filter-tabs" role="tablist" aria-label="Filtrar por status de revisão">
           <button
             v-for="tab in SUB_TABS"
@@ -153,27 +244,25 @@
           role="tabpanel"
           class="subtab-panel"
           :aria-labelledby="`reports-subtab-${activeTab}`"
-          :tabindex="isLoadingReports || filteredItems.length === 0 ? 0 : undefined"
+          :tabindex="filteredItems.length === 0 ? 0 : undefined"
         >
-          <div v-if="isLoadingReports" class="list-empty-state">
-            <div class="spinner-circle" aria-hidden="true"></div>
-            <p>Carregando ocorrências reportadas...</p>
-          </div>
-
-          <div v-else-if="filteredItems.length === 0" class="list-empty-state">
+          <div v-if="filteredItems.length === 0" class="list-empty-state">
             <span class="empty-icon" aria-hidden="true">
-              {{ hasActiveReportFilters ? '🔎' : activeTab === 'pendentes' ? '🎉' : '📂' }}
+              <PanelIcon
+                :name="hasActiveReportFilters ? 'search' : activeTab === 'pendentes' ? 'check-circle' : 'inbox'"
+                :size="22"
+              />
             </span>
             <template v-if="hasActiveReportFilters">
               <p class="empty-title">Nenhuma ocorrência encontrada para os filtros selecionados</p>
-              <p class="empty-desc">Altere ou limpe os filtros de estado, cidade, bairro ou tipo de ocorrência acima.</p>
+              <p class="empty-desc">Altere ou limpe a busca e os filtros acima para ver outros reportes.</p>
             </template>
             <template v-else-if="activeTab === 'pendentes'">
-              <p class="empty-title">Nenhuma ocorrência pendente!</p>
-              <p class="empty-desc">Todas as denúncias enviadas já foram analisadas.</p>
+              <p class="empty-title">Nenhuma ocorrência pendente</p>
+              <p class="empty-desc">Todos os reportes enviados já foram analisados.</p>
             </template>
             <template v-else>
-              <p class="empty-title">Nenhuma ocorrência revisada ainda.</p>
+              <p class="empty-title">Nenhuma ocorrência revisada ainda</p>
               <p class="empty-desc">As ocorrências que você analisar aparecerão neste histórico.</p>
             </template>
           </div>
@@ -195,28 +284,28 @@
                 <div class="report-item-top">
                   <span
                     class="natureza-pill"
-                    :class="item.natureza === 'urbana' ? 'pill-urbana' : 'pill-transito'"
+                    :class="getPanelCategoryMeta(item.natureza).pillClass"
                   >
-                    <span aria-hidden="true">{{ naturezaIcon(item.natureza) }}</span>
-                    {{ naturezaLabel(item.natureza) }}
+                    <PanelIcon :name="getPanelCategoryMeta(item.natureza).icon" :size="13" />
+                    {{ getPanelCategoryMeta(item.natureza).label }}
                   </span>
 
-                  <!-- Selo de 2ª / 3ª vez reportada -->
-                  <span v-if="item.total_reports > 1" class="repeat-report-badge">
-                    <span aria-hidden="true">🔁</span> Reportada {{ item.total_reports }} vezes
+                  <span v-if="item.total_reports > 1" class="repeat-report-badge tabular-nums">
+                    <PanelIcon name="arrows-swap" :size="12" />
+                    Reportada {{ item.total_reports }} vezes
                   </span>
 
-                  <!-- Selo de Possível Duplicidade -->
                   <span v-if="item.possivel_duplicidade" class="duplicity-panel-badge">
-                    <span aria-hidden="true">⚠️</span> {{ item.rotulo_duplicidade || 'Possível duplicidade' }}
+                    <PanelIcon name="alert-triangle" :size="12" />
+                    {{ item.rotulo_duplicidade || 'Possível duplicidade' }}
                   </span>
 
-                  <!-- Selo de ocorrência em revisão de denúncia (no mapa com foto oculta) -->
                   <span
                     v-if="item.em_revisao_denuncia && !item.revisada"
                     class="map-visibility-badge is-map-review"
                   >
-                    <span aria-hidden="true">🚩</span> Em revisão de denúncia
+                    <PanelIcon name="flag" :size="12" />
+                    Em revisão de reporte
                   </span>
                 </div>
 
@@ -238,11 +327,12 @@
                     class="verdict-mini-badge"
                     :class="`verdict-${getVerdictInfo(item.resultado_revisao).tone}`"
                   >
-                    <span aria-hidden="true">{{ getVerdictInfo(item.resultado_revisao).icon }}</span>
-                    {{ getVerdictInfo(item.resultado_revisao).label }}
+                    <PanelIcon :name="getVerdictInfo(item.resultado_revisao).icon" :size="12" />
+                    {{ getVerdictInfo(item.resultado_revisao).shortLabel }}
                   </span>
                   <span v-else class="verdict-mini-badge verdict-pendente">
-                    <span aria-hidden="true">⏳</span> Pendente
+                    <PanelIcon name="clock" :size="12" />
+                    Pendente
                   </span>
                 </div>
               </button>
@@ -254,25 +344,36 @@
       <!-- COLUNA DIREITA: Detalhes da Ocorrência + Foto + Ações de Validação -->
       <section class="detail-column" aria-labelledby="reports-detail-heading">
         <button
-          v-if="isMobile"
           type="button"
-          class="btn-back-to-list"
+          class="btn-mobile-back-list"
           @click="backToList"
         >
-          <span aria-hidden="true">←</span> Voltar à lista
+          <PanelIcon name="arrow-left" :size="16" />
+          <span>Voltar à lista</span>
         </button>
 
         <div v-if="!selectedItem" class="detail-empty-state">
-          <span class="empty-icon" aria-hidden="true">👈</span>
+          <span class="empty-icon" aria-hidden="true">
+            <PanelIcon name="file-text" :size="22" />
+          </span>
           <h3 id="reports-detail-heading" ref="detailHeadingRef" tabindex="-1" class="empty-title">
             Selecione uma ocorrência na lista
           </h3>
           <p class="empty-desc">
-            Escolha um item da lista para ver a foto, os motivos da denúncia e decidir.
+            Escolha um item da lista para ver a foto, os motivos do reporte e decidir.
           </p>
         </div>
 
         <div v-else class="detail-card">
+          <!-- Aviso de atualização concorrente durante edição (F21) -->
+          <div v-if="isSelectedItemStale" class="concurrent-update-banner" role="status">
+            <span>{{ staleNoticeMessage }}</span>
+            <button type="button" class="btn-cancel-edit" @click="dismissStaleAndSync">
+              <PanelIcon name="refresh" :size="14" />
+              <span>Atualizar visualização</span>
+            </button>
+          </div>
+
           <!-- Cabeçalho de Status da Ocorrência Selecionada -->
           <div class="detail-header">
             <div class="detail-header-main">
@@ -282,171 +383,227 @@
               <div class="detail-header-badges">
                 <span
                   class="natureza-pill"
-                  :class="selectedItem.natureza === 'urbana' ? 'pill-urbana' : 'pill-transito'"
+                  :class="getPanelCategoryMeta(selectedItem.natureza).pillClass"
                 >
-                  <span aria-hidden="true">{{ naturezaIcon(selectedItem.natureza) }}</span>
-                  {{ naturezaLabel(selectedItem.natureza) }}
+                  <PanelIcon :name="getPanelCategoryMeta(selectedItem.natureza).icon" :size="13" />
+                  {{ getPanelCategoryMeta(selectedItem.natureza).label }}
                 </span>
 
                 <span
                   v-if="selectedItem.total_reports > 1"
-                  class="repeat-report-badge repeat-badge-lg"
+                  class="repeat-report-badge repeat-badge-lg tabular-nums"
                 >
-                  <span aria-hidden="true">🔁</span> Reportada {{ selectedItem.total_reports }} vezes
+                  <PanelIcon name="arrows-swap" :size="13" />
+                  Reportada {{ selectedItem.total_reports }} vezes
                 </span>
 
                 <span
                   v-if="selectedItem.possivel_duplicidade"
                   class="duplicity-panel-badge repeat-badge-lg"
                 >
-                  <span aria-hidden="true">⚠️</span> {{ selectedItem.rotulo_duplicidade || 'Possível duplicidade' }}
+                  <PanelIcon name="alert-triangle" :size="13" />
+                  {{ selectedItem.rotulo_duplicidade || 'Possível duplicidade' }}
                 </span>
 
                 <span class="map-visibility-badge" :class="getMapStatus(selectedItem).cls">
-                  <span aria-hidden="true">{{ getMapStatus(selectedItem).icon }}</span>
+                  <PanelIcon :name="getMapStatus(selectedItem).icon" :size="13" />
                   {{ getMapStatus(selectedItem).label }}
                 </span>
               </div>
             </div>
 
-            <div class="copy-code-wrap">
-              <button
-                type="button"
-                class="btn-copy-code"
-                @click="copyCode(selectedItem.ocorrenciaId, 'main')"
-              >
-                <span aria-hidden="true">📋</span>
-                {{ copiedKey === 'main' ? 'Código copiado' : 'Copiar código' }}
-              </button>
-              <p v-if="copyFallbackCode" class="copy-fallback">
-                Não foi possível copiar automaticamente. Código: <code>{{ copyFallbackCode }}</code>
-              </p>
-            </div>
+            <CopyCodeButton
+              :code="selectedItem.ocorrenciaId"
+              label="Copiar código"
+              subject="da ocorrência"
+            />
           </div>
 
           <p v-if="selectedItem.possivel_duplicidade" class="duplicity-explainer">
-            O sistema identificou automaticamente que esta ocorrência pode ser do mesmo veículo ou problema de outra registrada recentemente a até 10 metros. Compare as fotos antes de decidir.
+            <PanelIcon name="alert-triangle" :size="16" />
+            <span>
+              O sistema identificou automaticamente que esta ocorrência pode ser do mesmo veículo ou problema de outra registrada recentemente a até 10 metros. Compare as fotos lado a lado antes de decidir.
+            </span>
           </p>
 
-          <!-- Grid Interno: Foto + Painel de Decisão -->
+          <!-- Foto + Resumo de contexto + Painel de Decisão -->
           <div class="detail-content-split">
-            <!-- Bloco da Foto (com comparativo da 1ª denúncia caso seja possível duplicidade) -->
+            <!-- Bloco da Foto (comparativo 2 colunas em possível duplicidade — F14) -->
             <div class="detail-photo-box">
               <div
-                v-if="
-                  selectedItem.duplicidade_original_fotoUrl &&
-                  (isDuplicityReviewItem(selectedItem) || selectedItem.resultado_revisao === 'duplicidade')
-                "
+                v-if="isShowingDuplicityComparison"
                 class="duplicity-photo-compare-grid"
               >
                 <div class="duplicity-photo-compare-col">
                   <div class="duplicity-compare-label-row">
                     <span class="duplicity-compare-label">1ª ocorrência (original)</span>
-                    <button
+                    <CopyCodeButton
                       v-if="selectedItem.duplicidade_de_id"
-                      type="button"
-                      class="btn-copy-code btn-copy-code-sm"
-                      @click="copyCode(selectedItem.duplicidade_de_id, 'orig')"
-                    >
-                      {{ copiedKey === 'orig' ? 'Código copiado' : 'Copiar código da original' }}
-                    </button>
+                      :code="selectedItem.duplicidade_de_id"
+                      label="Copiar original"
+                      subject="da 1ª ocorrência original"
+                    />
                   </div>
                   <div class="photo-wrapper">
-                    <img
-                      :src="currentAdminOrigDuplicityPhotoUrl"
-                      alt="Foto da 1ª ocorrência (original)"
-                      class="detail-photo-img"
-                      @click="openPanelLightbox(currentAdminOrigDuplicityPhotoUrl)"
-                    />
+                    <button
+                      type="button"
+                      class="photo-img-button"
+                      :aria-label="`Ampliar foto ${adminOrigDuplicityPhotoIndex + 1} de ${Math.max(1, selectedItemOrigDuplicityPhotosList.length)} da 1ª ocorrência original em ${formatShortLocation(selectedItem)}`"
+                      @click="openDuplicityGallery('orig')"
+                    >
+                      <img
+                        :src="currentAdminOrigDuplicityPhotoUrl"
+                        :alt="`1ª ocorrência (original) em ${formatShortLocation(selectedItem)}`"
+                        class="detail-photo-img"
+                      />
+                    </button>
                     <button
                       v-if="selectedItemOrigDuplicityPhotosList.length > 1"
                       type="button"
-                      class="btn-switch-photo-corner"
+                      class="btn-switch-photo-corner tabular-nums"
                       :aria-label="`Trocar foto da original (mostrando ${adminOrigDuplicityPhotoIndex + 1} de ${selectedItemOrigDuplicityPhotosList.length})`"
-                      @click.stop="toggleAdminOrigDuplicityPhoto"
+                      @click="toggleAdminOrigDuplicityPhoto"
                     >
-                      <span aria-hidden="true">📷</span>
-                      <span aria-hidden="true">Foto {{ adminOrigDuplicityPhotoIndex + 1 }}/{{ selectedItemOrigDuplicityPhotosList.length }}</span>
-                      <span aria-hidden="true">⇄</span>
+                      <PanelIcon name="camera" :size="13" />
+                      <span aria-hidden="true">{{ adminOrigDuplicityPhotoIndex + 1 }}/{{ selectedItemOrigDuplicityPhotosList.length }}</span>
+                      <PanelIcon name="arrows-swap" :size="12" />
                     </button>
                     <button
                       type="button"
                       class="btn-expand-photo"
-                      @click="openPanelLightbox(currentAdminOrigDuplicityPhotoUrl)"
+                      @click="openDuplicityGallery('orig')"
                     >
-                      <span aria-hidden="true">🔍</span> Ampliar foto da 1ª ocorrência
+                      <PanelIcon name="zoom-in" :size="15" />
+                      <span>Ampliar 1ª ocorrência</span>
                     </button>
                   </div>
                 </div>
 
                 <div class="duplicity-photo-compare-col">
-                  <span class="duplicity-compare-label is-second-photo">2ª ocorrência (possível duplicidade)</span>
+                  <div class="duplicity-compare-label-row">
+                    <span class="duplicity-compare-label is-second-photo">2ª ocorrência (possível duplicidade)</span>
+                  </div>
                   <div v-if="currentAdminSelectedPhotoUrl" class="photo-wrapper">
-                    <img
-                      :src="currentAdminSelectedPhotoUrl"
-                      alt="Foto da 2ª ocorrência (possível duplicidade)"
-                      class="detail-photo-img"
-                      @click="openPanelLightbox(currentAdminSelectedPhotoUrl)"
-                    />
+                    <button
+                      type="button"
+                      class="photo-img-button"
+                      :aria-label="`Ampliar foto ${adminSelectedPhotoIndex + 1} de ${Math.max(1, selectedItemPhotosList.length)} da 2ª ocorrência em ${formatShortLocation(selectedItem)}`"
+                      @click="openDuplicityGallery('current')"
+                    >
+                      <img
+                        :src="currentAdminSelectedPhotoUrl"
+                        :alt="`2ª ocorrência (possível duplicidade) em ${formatShortLocation(selectedItem)}`"
+                        class="detail-photo-img"
+                      />
+                    </button>
                     <button
                       v-if="selectedItemPhotosList.length > 1"
                       type="button"
-                      class="btn-switch-photo-corner"
-                      :aria-label="`Trocar foto (mostrando ${adminSelectedPhotoIndex + 1} de ${selectedItemPhotosList.length})`"
-                      @click.stop="toggleAdminSelectedPhoto"
+                      class="btn-switch-photo-corner tabular-nums"
+                      :aria-label="`Trocar foto da 2ª ocorrência (mostrando ${adminSelectedPhotoIndex + 1} de ${selectedItemPhotosList.length})`"
+                      @click="toggleAdminSelectedPhoto"
                     >
-                      <span aria-hidden="true">📷</span>
-                      <span aria-hidden="true">Foto {{ adminSelectedPhotoIndex + 1 }}/{{ selectedItemPhotosList.length }}</span>
-                      <span aria-hidden="true">⇄</span>
+                      <PanelIcon name="camera" :size="13" />
+                      <span aria-hidden="true">{{ adminSelectedPhotoIndex + 1 }}/{{ selectedItemPhotosList.length }}</span>
+                      <PanelIcon name="arrows-swap" :size="12" />
                     </button>
                     <button
                       type="button"
                       class="btn-expand-photo"
-                      @click="openPanelLightbox(currentAdminSelectedPhotoUrl)"
+                      @click="openDuplicityGallery('current')"
                     >
-                      <span aria-hidden="true">🔍</span> Ampliar foto da 2ª ocorrência
+                      <PanelIcon name="zoom-in" :size="15" />
+                      <span>Ampliar 2ª ocorrência</span>
                     </button>
                   </div>
                   <div v-else class="photo-missing">
-                    <span><span aria-hidden="true">🖼️</span> Sem foto disponível</span>
+                    <PanelIcon name="image" :size="18" />
+                    <span>Sem foto disponível</span>
                   </div>
                 </div>
               </div>
 
               <div v-else-if="currentAdminSelectedPhotoUrl" class="photo-wrapper">
-                <img
-                  :src="currentAdminSelectedPhotoUrl"
-                  alt="Foto da ocorrência reportada"
-                  class="detail-photo-img"
-                  @click="openPanelLightbox(currentAdminSelectedPhotoUrl)"
-                />
+                <button
+                  type="button"
+                  class="photo-img-button"
+                  :aria-label="`Ampliar foto ${adminSelectedPhotoIndex + 1} de ${Math.max(1, selectedItemPhotosList.length)} da ocorrência reportada em ${formatShortLocation(selectedItem)}`"
+                  @click="openSelectedGallery"
+                >
+                  <img
+                    :src="currentAdminSelectedPhotoUrl"
+                    :alt="`Foto da ocorrência reportada em ${formatShortLocation(selectedItem)}`"
+                    class="detail-photo-img"
+                  />
+                </button>
                 <button
                   v-if="selectedItemPhotosList.length > 1"
                   type="button"
-                  class="btn-switch-photo-corner"
+                  class="btn-switch-photo-corner tabular-nums"
                   :aria-label="`Trocar foto (mostrando ${adminSelectedPhotoIndex + 1} de ${selectedItemPhotosList.length})`"
-                  @click.stop="toggleAdminSelectedPhoto"
+                  @click="toggleAdminSelectedPhoto"
                 >
-                  <span aria-hidden="true">📷</span>
+                  <PanelIcon name="camera" :size="13" />
                   <span aria-hidden="true">Foto {{ adminSelectedPhotoIndex + 1 }}/{{ selectedItemPhotosList.length }}</span>
-                  <span aria-hidden="true">⇄</span>
+                  <PanelIcon name="arrows-swap" :size="12" />
                 </button>
                 <button
                   type="button"
                   class="btn-expand-photo"
-                  @click="openPanelLightbox(currentAdminSelectedPhotoUrl)"
+                  @click="openSelectedGallery"
                 >
-                  <span aria-hidden="true">🔍</span> Ampliar foto
+                  <PanelIcon name="zoom-in" :size="15" />
+                  <span>Ampliar foto</span>
                 </button>
               </div>
               <div v-else class="photo-missing">
-                <span><span aria-hidden="true">🖼️</span> Sem foto disponível</span>
+                <PanelIcon name="image" :size="18" />
+                <span>Sem foto disponível</span>
               </div>
             </div>
 
+            <!-- Resumo compacto de contexto antes da decisão (F31) -->
+            <dl class="detail-quick-summary" aria-label="Resumo rápido da ocorrência">
+              <div class="detail-quick-summary-item">
+                <dt>Registrada em</dt>
+                <dd class="tabular-nums">{{ formatDateTime(selectedItem.data) }}</dd>
+              </div>
+              <div class="detail-quick-summary-item">
+                <dt>Endereço</dt>
+                <dd>{{ formatShortLocation(selectedItem) }}</dd>
+              </div>
+              <div
+                v-if="selectedItem.natureza === 'urbana' || selectedItem.descricao"
+                class="detail-quick-summary-item is-full"
+              >
+                <dt>Descrição da ocorrência</dt>
+                <dd>{{ selectedItem.descricao || 'Não informada' }}</dd>
+              </div>
+              <div v-if="hasCoords(selectedItem) || !isEditingAddress" class="detail-quick-summary-actions">
+                <button
+                  v-if="hasCoords(selectedItem)"
+                  type="button"
+                  class="btn-open-multei-map"
+                  @click="openMulteiLocationModalFor(selectedItem)"
+                >
+                  <PanelIcon name="map" :size="15" />
+                  <span>Abrir local no mapa</span>
+                </button>
+                <button
+                  v-if="!isEditingAddress"
+                  type="button"
+                  class="btn-open-multei-map"
+                  @click="startAddressEdit"
+                >
+                  <PanelIcon name="edit" :size="15" />
+                  <span>Corrigir endereço</span>
+                </button>
+              </div>
+            </dl>
+
             <!-- Bloco de Motivos Reportados & Decisão -->
             <div class="detail-moderation-box">
-              <!-- Histórico de Solicitações de Revisão + decisão registrada -->
+              <!-- Histórico de Solicitações de Revisão -->
               <div class="reports-history-box">
                 <div class="history-box-header">
                   <h4 class="box-section-title">{{ historyTitle }}</h4>
@@ -463,7 +620,7 @@
                   >
                     <div class="history-entry-meta">
                       <span class="history-step-num">{{ getHistoryStepLabel(entry, idx) }}</span>
-                      <span class="history-step-date">{{ formatDateTime(entry.data) }}</span>
+                      <span class="history-step-date tabular-nums">{{ formatDateTime(entry.data) }}</span>
                       <span v-if="entry.apos_revisao" class="history-after-review-tag">
                         Após decisão anterior
                       </span>
@@ -472,34 +629,33 @@
                   </li>
 
                   <li
-                    v-if="selectedItem.revisada"
+                    v-if="selectedItem.revisada && !recentlyDecidedMatches"
                     class="history-entry is-decision-entry"
                     :class="`is-tone-${getVerdictInfo(selectedItem.resultado_revisao).tone}`"
                   >
                     <div class="history-entry-meta">
-                      <span class="history-step-num">Decisão da moderação</span>
-                      <span v-if="selectedItem.data_revisao" class="history-step-date">
+                      <span class="history-step-num">Última decisão registrada</span>
+                      <span v-if="selectedItem.data_revisao" class="history-step-date tabular-nums">
                         {{ formatDateTime(selectedItem.data_revisao) }}
                       </span>
                     </div>
-                    <p class="history-entry-reason">
-                      <span aria-hidden="true">{{ getVerdictInfo(selectedItem.resultado_revisao).icon }}</span>
-                      {{ getVerdictInfo(selectedItem.resultado_revisao).label }}
-                    </p>
-                    <p v-if="selectedItem.observacao_admin" class="history-entry-note">
-                      <strong>Nota interna:</strong> {{ selectedItem.observacao_admin }}
+                    <p class="history-entry-reason is-with-icon">
+                      <PanelIcon :name="getVerdictInfo(selectedItem.resultado_revisao).icon" :size="15" />
+                      <span>{{ getVerdictInfo(selectedItem.resultado_revisao).label }}</span>
                     </p>
                   </li>
                 </ol>
 
                 <div v-if="isAddressReport" class="address-report-hint">
                   <p>
-                    <span aria-hidden="true">📍</span>
-                    <strong>Reporte de endereço incorreto.</strong>
-                    Confira o local pelo mapa e corrija o endereço em “Dados da ocorrência”.
-                    <template v-if="!selectedItem.revisada">
-                      Depois, para encerrar, escolha “Manter no mapa e mostrar a foto”.
-                    </template>
+                    <PanelIcon name="map-pin" :size="15" />
+                    <span>
+                      <strong>Reporte de endereço incorreto.</strong>
+                      Confira o local pelo mapa e corrija o endereço em “Dados da ocorrência”.
+                      <template v-if="!selectedItem.revisada">
+                        Depois, para encerrar, escolha “Manter no mapa e mostrar a foto”.
+                      </template>
+                    </span>
                   </p>
                   <button
                     v-if="!isEditingAddress"
@@ -507,22 +663,24 @@
                     class="btn-edit-address"
                     @click="startAddressEdit"
                   >
-                    <span aria-hidden="true">✏️</span> Corrigir endereço agora
+                    <PanelIcon name="edit" :size="14" />
+                    <span>Corrigir endereço agora</span>
                   </button>
                 </div>
               </div>
 
-              <!-- Banner caso já tenha sido revisada -->
+              <!-- Banner consolidado da decisão atual (F32) -->
               <div
                 v-if="selectedItem.revisada"
                 ref="resultBannerRef"
                 tabindex="-1"
                 class="reviewed-status-banner"
                 :class="`banner-${getVerdictInfo(selectedItem.resultado_revisao).tone}`"
+                :role="recentlyDecidedMatches ? 'status' : undefined"
               >
                 <div class="banner-title">
-                  <span aria-hidden="true">{{ getVerdictInfo(selectedItem.resultado_revisao).icon }}</span>
-                  {{ getReviewedBannerTitle(selectedItem.resultado_revisao) }}
+                  <PanelIcon :name="getVerdictInfo(selectedItem.resultado_revisao).icon" :size="17" />
+                  <span>{{ getReviewedBannerTitle(selectedItem.resultado_revisao) }}</span>
                 </div>
                 <div v-if="selectedItem.data_revisao" class="banner-meta">
                   Decidida em {{ formatDateTime(selectedItem.data_revisao) }}
@@ -534,197 +692,393 @@
                 </p>
               </div>
 
-              <p v-if="decisionSuccess" class="user-success-alert">
-                {{ decisionSuccess }}
-              </p>
-
               <div v-if="selectedItem.revisada && hasNextPending" class="next-pending-row">
                 <button type="button" class="btn-next-pending" @click="goToNextPending">
-                  Próximo pendente <span aria-hidden="true">→</span>
+                  <span>Próximo pendente</span>
+                  <PanelIcon name="arrow-right" :size="15" />
                 </button>
-                <span class="next-pending-count">{{ nextPendingCountLabel }}</span>
+                <span class="next-pending-count tabular-nums">{{ nextPendingCountLabel }}</span>
               </div>
               <p
-                v-else-if="selectedItem.revisada && recentlyDecidedId === selectedItem.ocorrenciaId"
+                v-else-if="selectedItem.revisada && recentlyDecidedMatches"
                 class="next-pending-count"
               >
                 Não há mais ocorrências pendentes.
               </p>
 
-              <h4 v-if="selectedItem.revisada" class="box-section-title">Alterar a decisão</h4>
-              <h4 v-else class="box-section-title">Sua decisão</h4>
-
-              <!-- Nota interna (textarea com contador) -->
-              <div class="admin-note-field">
-                <label for="admin-obs-input" class="field-label">
-                  Nota interna (opcional)
-                </label>
-                <textarea
-                  id="admin-obs-input"
-                  v-model="adminNote"
-                  :maxlength="NOTE_MAX"
-                  rows="3"
-                  placeholder="Ex.: foto nítida mostrando o veículo sobre a faixa de pedestres..."
-                  class="field-input note-textarea"
-                  aria-describedby="admin-obs-hint admin-obs-counter"
-                  :disabled="isSubmittingDecision"
-                ></textarea>
-                <div class="note-field-footer">
-                  <span id="admin-obs-hint" class="note-hint">Visível só para a equipe e registrada no histórico.</span>
-                  <span id="admin-obs-counter" class="note-counter">{{ adminNote.length }}/{{ NOTE_MAX }} caracteres</span>
-                </div>
-              </div>
-
-              <p v-if="decisionError" class="login-error-alert" role="alert">
-                {{ decisionError }}
-              </p>
-
-              <!-- Confirmação inline para ações destrutivas -->
-              <div
-                v-if="pendingConfirm"
-                class="confirm-inline"
-                role="group"
-                aria-labelledby="reports-confirm-title"
-                aria-describedby="reports-confirm-summary"
-                @keydown.esc.prevent="cancelConfirm"
-              >
-                <p id="reports-confirm-title" class="confirm-inline-title">
-                  <span aria-hidden="true">⚠️</span> {{ pendingConfirm.title }}
-                </p>
-                <p id="reports-confirm-summary" class="confirm-inline-summary">{{ pendingConfirm.summary }}</p>
-                <p v-if="adminNote.trim()" class="confirm-inline-summary">
-                  <strong>Nota interna:</strong> {{ adminNote.trim() }}
-                </p>
-                <p class="confirm-inline-hint">
-                  Se precisar, você poderá alterar esta decisão depois, na lista “Revisadas”.
-                </p>
-                <div class="confirm-inline-actions">
-                  <button
-                    ref="confirmCancelBtnRef"
-                    type="button"
-                    class="btn-confirm-cancel"
-                    :disabled="isSubmittingDecision"
-                    @click="cancelConfirm"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    class="btn-confirm-destructive"
-                    :disabled="isSubmittingDecision"
-                    @click="confirmPendingDecision"
-                  >
-                    {{ isSubmittingDecision ? 'Salvando...' : 'Confirmar remoção' }}
-                  </button>
-                </div>
-              </div>
-
-              <!-- Botões de Ação para POSSÍVEL DUPLICIDADE (Não é duplicidade | Indefinido | É duplicidade) -->
-              <div
-                v-else-if="isDuplicityReviewItem(selectedItem)"
-                class="decision-actions-stack"
-              >
-                <div class="decision-option">
-                  <button
-                    type="button"
-                    class="btn-action btn-action-positive"
-                    :disabled="isSubmittingDecision"
-                    aria-describedby="reports-dup-keep-desc"
-                    @click="handleReviewDecision('nao_duplicidade')"
-                  >
-                    Não é duplicidade — manter e contar
-                  </button>
-                  <p id="reports-dup-keep-desc" class="decision-option-desc">A ocorrência continua no mapa e passa a contar nas estatísticas.</p>
-                </div>
-
-                <div class="decision-option">
-                  <button
-                    type="button"
-                    class="btn-action btn-action-neutral"
-                    :disabled="isSubmittingDecision"
-                    aria-describedby="reports-dup-undefined-desc"
-                    @click="handleReviewDecision('indefinido')"
-                  >
-                    Indefinido — manter agrupada
-                  </button>
-                  <p id="reports-dup-undefined-desc" class="decision-option-desc">Continua no mapa agrupada com a original, sem contar nas estatísticas.</p>
-                </div>
-
-                <div class="decision-option">
-                  <button
-                    type="button"
-                    class="btn-action btn-action-destructive"
-                    :disabled="isSubmittingDecision"
-                    aria-describedby="reports-dup-remove-desc"
-                    @click="requestDuplicityRemoval"
-                  >
-                    É duplicidade — remover do mapa
-                  </button>
-                  <p id="reports-dup-remove-desc" class="decision-option-desc">A ocorrência sai do mapa público. Pede confirmação antes de salvar.</p>
-                </div>
-              </div>
-
-              <!-- Fluxo principal: Manter no mapa | Remover do mapa (com motivo obrigatório) -->
-              <div v-else class="decision-actions-stack">
-                <div class="decision-option">
-                  <button
-                    type="button"
-                    class="btn-action btn-action-positive"
-                    :disabled="isSubmittingDecision"
-                    aria-describedby="reports-keep-desc"
-                    @click="handleReviewDecision('improcedente')"
-                  >
-                    Manter no mapa e mostrar a foto
-                  </button>
-                  <p id="reports-keep-desc" class="decision-option-desc">A denúncia não procede: a ocorrência continua no mapa e a foto volta a aparecer para o público.</p>
-                </div>
-
-                <fieldset
-                  class="removal-group"
-                  :disabled="isSubmittingDecision"
-                  :aria-describedby="motiveError ? 'reports-removal-hint reports-motive-error' : 'reports-removal-hint'"
+              <!-- Se já revisada, colapsa "Alterar a decisão" sob disclosure acessível (F32) -->
+              <div v-if="selectedItem.revisada" class="redecide-disclosure">
+                <button
+                  type="button"
+                  class="btn-toggle-redecide"
+                  :aria-expanded="isRedeciding ? 'true' : 'false'"
+                  aria-controls="reports-redecide-panel"
+                  @click="isRedeciding = !isRedeciding"
                 >
-                  <legend class="removal-legend">
-                    <span aria-hidden="true">🚫</span> Remover do mapa
-                  </legend>
-                  <p id="reports-removal-hint" class="removal-hint">
-                    A ocorrência deixa de aparecer no mapa público. Escolha o motivo (obrigatório):
+                  <PanelIcon name="edit" :size="15" />
+                  <span>{{ isRedeciding ? 'Ocultar alteração de decisão' : 'Alterar a decisão' }}</span>
+                  <PanelIcon name="chevron-down" :size="15" :class="{ 'is-rotated': isRedeciding }" />
+                </button>
+
+                <div
+                  v-if="isRedeciding"
+                  id="reports-redecide-panel"
+                  class="redecide-disclosure-panel"
+                >
+                  <div class="admin-note-field">
+                    <label for="admin-obs-input" class="field-label">
+                      Nota interna (opcional)
+                    </label>
+                    <textarea
+                      id="admin-obs-input"
+                      v-model="adminNote"
+                      :maxlength="NOTE_MAX"
+                      rows="3"
+                      placeholder="Ex.: foto nítida mostrando o veículo sobre a faixa de pedestres..."
+                      class="field-input note-textarea"
+                      aria-describedby="admin-obs-hint admin-obs-counter"
+                      :disabled="isSubmittingDecision"
+                    ></textarea>
+                    <div class="note-field-footer">
+                      <span id="admin-obs-hint" class="note-hint">Visível só para a equipe e registrada no histórico.</span>
+                      <span id="admin-obs-counter" class="note-counter tabular-nums">{{ adminNote.length }}/{{ NOTE_MAX }} caracteres</span>
+                    </div>
+                  </div>
+
+                  <p v-if="decisionError" class="login-error-alert" role="alert">
+                    {{ decisionError }}
                   </p>
-                  <label class="removal-option">
-                    <input
-                      id="reports-motive-procedente"
-                      v-model="removalMotive"
-                      type="radio"
-                      name="reports-removal-motive"
-                      value="procedente"
-                    />
-                    <span><strong>Procedente:</strong> a ocorrência tem problema</span>
+
+                  <div
+                    v-if="pendingConfirm"
+                    class="confirm-inline"
+                    role="group"
+                    aria-labelledby="reports-confirm-title"
+                    aria-describedby="reports-confirm-summary"
+                    @keydown.esc.prevent="cancelConfirm"
+                  >
+                    <p id="reports-confirm-title" class="confirm-inline-title">
+                      <PanelIcon name="alert-triangle" :size="17" />
+                      <span>{{ pendingConfirm.title }}</span>
+                    </p>
+                    <p id="reports-confirm-summary" class="confirm-inline-summary">{{ pendingConfirm.summary }}</p>
+                    <p v-if="pendingConfirm.lgpdWarning" class="confirm-inline-lgpd">
+                      <PanelIcon name="shield-alert" :size="15" />
+                      <span>{{ pendingConfirm.lgpdWarning }}</span>
+                    </p>
+                    <p v-if="adminNote.trim()" class="confirm-inline-summary">
+                      <strong>Nota interna:</strong> {{ adminNote.trim() }}
+                    </p>
+                    <p class="confirm-inline-hint">
+                      Se precisar, você poderá reativar a ocorrência depois na lista “Revisadas”<template v-if="pendingConfirm.lgpdWarning"> (mas os e-mails de aviso excluídos não são restaurados)</template>.
+                    </p>
+                    <div class="confirm-inline-actions">
+                      <button
+                        ref="confirmCancelBtnRef"
+                        type="button"
+                        class="btn-confirm-cancel"
+                        :disabled="isSubmittingDecision"
+                        @click="cancelConfirm"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-confirm-destructive"
+                        :disabled="isSubmittingDecision"
+                        @click="confirmPendingDecision"
+                      >
+                        {{ isSubmittingDecision ? 'Salvando...' : 'Confirmar remoção' }}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    v-else-if="isDuplicityReviewItem(selectedItem)"
+                    class="decision-actions-stack"
+                  >
+                    <div class="decision-option">
+                      <button
+                        type="button"
+                        class="btn-action btn-action-positive"
+                        :disabled="isSubmittingDecision"
+                        aria-describedby="reports-dup-keep-desc"
+                        @click="handleReviewDecision('nao_duplicidade')"
+                      >
+                        Não é duplicidade — manter e contar
+                      </button>
+                      <p id="reports-dup-keep-desc" class="decision-option-desc">A ocorrência continua no mapa e passa a contar nas estatísticas.</p>
+                    </div>
+
+                    <div class="decision-option">
+                      <button
+                        type="button"
+                        class="btn-action btn-action-neutral"
+                        :disabled="isSubmittingDecision"
+                        aria-describedby="reports-dup-undefined-desc"
+                        @click="handleReviewDecision('indefinido')"
+                      >
+                        Indefinido — manter agrupada
+                      </button>
+                      <p id="reports-dup-undefined-desc" class="decision-option-desc">Continua no mapa agrupada com a original, sem contar nas estatísticas.</p>
+                    </div>
+
+                    <div class="decision-option">
+                      <button
+                        type="button"
+                        class="btn-action btn-action-destructive"
+                        :disabled="isSubmittingDecision"
+                        aria-describedby="reports-dup-remove-desc"
+                        @click="requestDuplicityRemoval"
+                      >
+                        É duplicidade — remover do mapa
+                      </button>
+                      <p id="reports-dup-remove-desc" class="decision-option-desc">A ocorrência sai do mapa público. Pede confirmação antes de salvar.</p>
+                    </div>
+                  </div>
+
+                  <div v-else class="decision-actions-stack">
+                    <div class="decision-option">
+                      <button
+                        type="button"
+                        class="btn-action btn-action-positive"
+                        :disabled="isSubmittingDecision"
+                        aria-describedby="reports-keep-desc"
+                        @click="handleReviewDecision('improcedente')"
+                      >
+                        Manter no mapa e mostrar a foto
+                      </button>
+                      <p id="reports-keep-desc" class="decision-option-desc">O reporte não procede: a ocorrência continua no mapa e a foto volta a aparecer para o público.</p>
+                    </div>
+
+                    <fieldset
+                      class="removal-group"
+                      :disabled="isSubmittingDecision"
+                      :aria-describedby="motiveError ? 'reports-removal-hint reports-motive-error' : 'reports-removal-hint'"
+                    >
+                      <legend class="removal-legend">
+                        <PanelIcon name="ban" :size="15" />
+                        <span>Remover do mapa</span>
+                      </legend>
+                      <p id="reports-removal-hint" class="removal-hint">
+                        A ocorrência deixa de aparecer no mapa público. Escolha o motivo (obrigatório):
+                      </p>
+                      <label class="removal-option">
+                        <input
+                          id="reports-motive-procedente"
+                          v-model="removalMotive"
+                          type="radio"
+                          name="reports-removal-motive"
+                          value="procedente"
+                        />
+                        <span><strong>Procedente:</strong> a ocorrência tem problema</span>
+                      </label>
+                      <label class="removal-option">
+                        <input
+                          v-model="removalMotive"
+                          type="radio"
+                          name="reports-removal-motive"
+                          value="duplicidade"
+                        />
+                        <span><strong>É duplicidade</strong> de outra ocorrência já registrada</span>
+                      </label>
+                      <p v-if="motiveError" id="reports-motive-error" class="motive-error" role="alert">
+                        {{ motiveError }}
+                      </p>
+                      <div class="decision-option">
+                        <button
+                          type="button"
+                          class="btn-action btn-action-destructive btn-removal-submit"
+                          aria-describedby="reports-remove-desc"
+                          @click="requestRemoval"
+                        >
+                          Remover do mapa
+                        </button>
+                        <p id="reports-remove-desc" class="decision-option-desc">Pede confirmação antes de salvar.</p>
+                      </div>
+                    </fieldset>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Fluxo aberto quando ainda está pendente -->
+              <template v-else>
+                <h4 class="box-section-title">Sua decisão</h4>
+
+                <div class="admin-note-field">
+                  <label for="admin-obs-input" class="field-label">
+                    Nota interna (opcional)
                   </label>
-                  <label class="removal-option">
-                    <input
-                      v-model="removalMotive"
-                      type="radio"
-                      name="reports-removal-motive"
-                      value="duplicidade"
-                    />
-                    <span><strong>É duplicidade</strong> de outra ocorrência já registrada</span>
-                  </label>
-                  <p v-if="motiveError" id="reports-motive-error" class="motive-error" role="alert">
-                    {{ motiveError }}
+                  <textarea
+                    id="admin-obs-input"
+                    v-model="adminNote"
+                    :maxlength="NOTE_MAX"
+                    rows="3"
+                    placeholder="Ex.: foto nítida mostrando o veículo sobre a faixa de pedestres..."
+                    class="field-input note-textarea"
+                    aria-describedby="admin-obs-hint admin-obs-counter"
+                    :disabled="isSubmittingDecision"
+                  ></textarea>
+                  <div class="note-field-footer">
+                    <span id="admin-obs-hint" class="note-hint">Visível só para a equipe e registrada no histórico.</span>
+                    <span id="admin-obs-counter" class="note-counter tabular-nums">{{ adminNote.length }}/{{ NOTE_MAX }} caracteres</span>
+                  </div>
+                </div>
+
+                <p v-if="decisionError" class="login-error-alert" role="alert">
+                  {{ decisionError }}
+                </p>
+
+                <div
+                  v-if="pendingConfirm"
+                  class="confirm-inline"
+                  role="group"
+                  aria-labelledby="reports-confirm-title"
+                  aria-describedby="reports-confirm-summary"
+                  @keydown.esc.prevent="cancelConfirm"
+                >
+                  <p id="reports-confirm-title" class="confirm-inline-title">
+                    <PanelIcon name="alert-triangle" :size="17" />
+                    <span>{{ pendingConfirm.title }}</span>
                   </p>
+                  <p id="reports-confirm-summary" class="confirm-inline-summary">{{ pendingConfirm.summary }}</p>
+                  <p v-if="pendingConfirm.lgpdWarning" class="confirm-inline-lgpd">
+                    <PanelIcon name="shield-alert" :size="15" />
+                    <span>{{ pendingConfirm.lgpdWarning }}</span>
+                  </p>
+                  <p v-if="adminNote.trim()" class="confirm-inline-summary">
+                    <strong>Nota interna:</strong> {{ adminNote.trim() }}
+                  </p>
+                  <p class="confirm-inline-hint">
+                    Se precisar, você poderá reativar a ocorrência depois na lista “Revisadas”<template v-if="pendingConfirm.lgpdWarning"> (mas os e-mails de aviso excluídos não são restaurados)</template>.
+                  </p>
+                  <div class="confirm-inline-actions">
+                    <button
+                      ref="confirmCancelBtnRef"
+                      type="button"
+                      class="btn-confirm-cancel"
+                      :disabled="isSubmittingDecision"
+                      @click="cancelConfirm"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-confirm-destructive"
+                      :disabled="isSubmittingDecision"
+                      @click="confirmPendingDecision"
+                    >
+                      {{ isSubmittingDecision ? 'Salvando...' : 'Confirmar remoção' }}
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  v-else-if="isDuplicityReviewItem(selectedItem)"
+                  class="decision-actions-stack"
+                >
                   <div class="decision-option">
                     <button
                       type="button"
-                      class="btn-action btn-action-destructive btn-removal-submit"
-                      aria-describedby="reports-remove-desc"
-                      @click="requestRemoval"
+                      class="btn-action btn-action-positive"
+                      :disabled="isSubmittingDecision"
+                      aria-describedby="reports-dup-keep-desc"
+                      @click="handleReviewDecision('nao_duplicidade')"
                     >
-                      Remover do mapa
+                      Não é duplicidade — manter e contar
                     </button>
-                    <p id="reports-remove-desc" class="decision-option-desc">Pede confirmação antes de salvar.</p>
+                    <p id="reports-dup-keep-desc" class="decision-option-desc">A ocorrência continua no mapa e passa a contar nas estatísticas.</p>
                   </div>
-                </fieldset>
-              </div>
+
+                  <div class="decision-option">
+                    <button
+                      type="button"
+                      class="btn-action btn-action-neutral"
+                      :disabled="isSubmittingDecision"
+                      aria-describedby="reports-dup-undefined-desc"
+                      @click="handleReviewDecision('indefinido')"
+                    >
+                      Indefinido — manter agrupada
+                    </button>
+                    <p id="reports-dup-undefined-desc" class="decision-option-desc">Continua no mapa agrupada com a original, sem contar nas estatísticas.</p>
+                  </div>
+
+                  <div class="decision-option">
+                    <button
+                      type="button"
+                      class="btn-action btn-action-destructive"
+                      :disabled="isSubmittingDecision"
+                      aria-describedby="reports-dup-remove-desc"
+                      @click="requestDuplicityRemoval"
+                    >
+                      É duplicidade — remover do mapa
+                    </button>
+                    <p id="reports-dup-remove-desc" class="decision-option-desc">A ocorrência sai do mapa público. Pede confirmação antes de salvar.</p>
+                  </div>
+                </div>
+
+                <div v-else class="decision-actions-stack">
+                  <div class="decision-option">
+                    <button
+                      type="button"
+                      class="btn-action btn-action-positive"
+                      :disabled="isSubmittingDecision"
+                      aria-describedby="reports-keep-desc"
+                      @click="handleReviewDecision('improcedente')"
+                    >
+                      Manter no mapa e mostrar a foto
+                    </button>
+                    <p id="reports-keep-desc" class="decision-option-desc">O reporte não procede: a ocorrência continua no mapa e a foto volta a aparecer para o público.</p>
+                  </div>
+
+                  <fieldset
+                    class="removal-group"
+                    :disabled="isSubmittingDecision"
+                    :aria-describedby="motiveError ? 'reports-removal-hint reports-motive-error' : 'reports-removal-hint'"
+                  >
+                    <legend class="removal-legend">
+                      <PanelIcon name="ban" :size="15" />
+                      <span>Remover do mapa</span>
+                    </legend>
+                    <p id="reports-removal-hint" class="removal-hint">
+                      A ocorrência deixa de aparecer no mapa público. Escolha o motivo (obrigatório):
+                    </p>
+                    <label class="removal-option">
+                      <input
+                        id="reports-motive-procedente"
+                        v-model="removalMotive"
+                        type="radio"
+                        name="reports-removal-motive"
+                        value="procedente"
+                      />
+                      <span><strong>Procedente:</strong> a ocorrência tem problema</span>
+                    </label>
+                    <label class="removal-option">
+                      <input
+                        v-model="removalMotive"
+                        type="radio"
+                        name="reports-removal-motive"
+                        value="duplicidade"
+                      />
+                      <span><strong>É duplicidade</strong> de outra ocorrência já registrada</span>
+                    </label>
+                    <p v-if="motiveError" id="reports-motive-error" class="motive-error" role="alert">
+                      {{ motiveError }}
+                    </p>
+                    <div class="decision-option">
+                      <button
+                        type="button"
+                        class="btn-action btn-action-destructive btn-removal-submit"
+                        aria-describedby="reports-remove-desc"
+                        @click="requestRemoval"
+                      >
+                        Remover do mapa
+                      </button>
+                      <p id="reports-remove-desc" class="decision-option-desc">Pede confirmação antes de salvar.</p>
+                    </div>
+                  </fieldset>
+                </div>
+              </template>
             </div>
           </div>
 
@@ -742,7 +1096,7 @@
                   {{ [selectedItem.cidade, selectedItem.estado].filter(Boolean).join(' / ') || 'Não informada' }}
                 </span>
               </div>
-              <div class="meta-item">
+              <div class="meta-item meta-item-full">
                 <span class="meta-label">Logradouro / Bairro</span>
                 <div class="meta-value address-value-row">
                   <span>
@@ -755,11 +1109,13 @@
                     class="btn-edit-address btn-edit-address-inline"
                     @click="startAddressEdit"
                   >
-                    <span aria-hidden="true">✏️</span> Editar endereço
+                    <PanelIcon name="edit" :size="14" />
+                    <span>Editar endereço</span>
                   </button>
                 </div>
                 <p v-if="addressSuccess" class="address-feedback is-success" role="status">
-                  <span aria-hidden="true">✅</span> {{ addressSuccess }}
+                  <PanelIcon name="check-circle" :size="15" />
+                  <span>{{ addressSuccess }}</span>
                 </p>
               </div>
               <div v-if="isEditingAddress" class="meta-item-full">
@@ -775,44 +1131,57 @@
                     Altera o endereço desta mesma ocorrência (não cria outro registro). A posição do pino no mapa não muda.
                   </p>
                   <div class="address-form-grid">
-                    <label class="address-field address-field-full">
-                      <span>Rua / logradouro</span>
+                    <div class="address-field address-field-full">
+                      <label for="reports-address-rua" class="field-label">Rua / logradouro</label>
                       <input
+                        id="reports-address-rua"
                         ref="addressFirstInputRef"
                         v-model="addressForm.rua"
                         type="text"
                         maxlength="160"
                         autocomplete="off"
+                        class="field-input"
                       />
-                    </label>
-                    <label class="address-field">
-                      <span>Bairro</span>
-                      <input v-model="addressForm.bairro" type="text" maxlength="120" autocomplete="off" />
-                    </label>
-                    <label class="address-field">
-                      <span>Cidade <span class="address-required">(obrigatório)</span></span>
+                    </div>
+                    <div class="address-field">
+                      <label for="reports-address-bairro" class="field-label">Bairro</label>
                       <input
-                        v-model="addressForm.cidade"
+                        id="reports-address-bairro"
+                        v-model="addressForm.bairro"
                         type="text"
                         maxlength="120"
                         autocomplete="off"
-                        required
-                        :aria-invalid="addressError && !addressForm.cidade.trim() ? 'true' : undefined"
-                        :aria-describedby="addressError ? 'reports-address-error' : undefined"
+                        class="field-input"
                       />
-                    </label>
-                    <label class="address-field address-field-uf">
-                      <span>UF <span class="address-required">(obrigatório)</span></span>
+                    </div>
+                    <div class="address-field">
+                      <label for="reports-address-estado" class="field-label">
+                        UF <span class="address-required">(obrigatório)</span>
+                      </label>
                       <select
+                        id="reports-address-estado"
                         v-model="addressForm.estado"
                         required
+                        class="field-input filter-select"
                         :aria-invalid="addressError && !addressForm.estado ? 'true' : undefined"
                         :aria-describedby="addressError ? 'reports-address-error' : undefined"
+                        @change="handleAddressEstadoChange"
                       >
                         <option value="">Escolha</option>
                         <option v-for="uf in BRAZIL_STATES" :key="uf" :value="uf">{{ uf }}</option>
                       </select>
-                    </label>
+                    </div>
+                    <div class="address-field">
+                      <label for="reports-address-cidade" class="field-label">
+                        Cidade <span class="address-required">(obrigatório)</span>
+                      </label>
+                      <MulteiCitySearchField
+                        v-model="addressForm.cidade"
+                        :uf="addressForm.estado"
+                        input-id="reports-address-cidade"
+                        :allow-clear="true"
+                      />
+                    </div>
                   </div>
                   <p v-if="addressError" id="reports-address-error" class="address-feedback is-error" role="alert">
                     {{ addressError }}
@@ -826,8 +1195,8 @@
                       :disabled="isGeocodingAddress || isSavingAddress"
                       @click="fillAddressFromPin"
                     >
-                      <span aria-hidden="true">📍</span>
-                      {{ isGeocodingAddress ? 'Buscando endereço…' : 'Preencher pela localização do pino' }}
+                      <PanelIcon name="map-pin" :size="15" />
+                      <span>{{ isGeocodingAddress ? 'Buscando endereço...' : 'Preencher pela localização do pino' }}</span>
                     </button>
                     <span class="address-actions-spacer" aria-hidden="true"></span>
                     <button
@@ -839,15 +1208,15 @@
                       Cancelar
                     </button>
                     <button type="submit" class="btn-address-primary" :disabled="isSavingAddress">
-                      {{ isSavingAddress ? 'Salvando…' : 'Salvar endereço' }}
+                      {{ isSavingAddress ? 'Salvando...' : 'Salvar endereço' }}
                     </button>
                   </div>
                 </form>
               </div>
-              <div class="meta-item">
-                <span class="meta-label">Classificação / Verificação</span>
+              <div class="meta-item meta-item-full">
+                <span class="meta-label">Origem da foto e enquadramento</span>
                 <span class="meta-value">
-                  {{ [selectedItem.classificacao ? `Classe ${selectedItem.classificacao}` : '', selectedItem.verificacao].filter(Boolean).join(' • ') || 'Padrão' }}
+                  {{ formatPanelClassification(selectedItem.classificacao, selectedItem.verificacao) }}
                 </span>
               </div>
               <div class="meta-item meta-item-full">
@@ -859,11 +1228,12 @@
                     class="btn-open-multei-map"
                     @click="openMulteiLocationModalFor(selectedItem)"
                   >
-                    <span aria-hidden="true">🗺️</span> Abrir local no Multei
+                    <PanelIcon name="map" :size="15" />
+                    <span>Abrir local no Multei</span>
                   </button>
                   <details v-if="hasCoords(selectedItem)" class="coords-details">
                     <summary>Ver coordenadas</summary>
-                    <span class="coords-value">{{ formatCoords(selectedItem) }}</span>
+                    <span class="coords-value">{{ formatPanelCoords(selectedItem.latitude, selectedItem.longitude) }}</span>
                   </details>
                   <span v-else>Coordenadas não informadas</span>
                 </div>
@@ -887,11 +1257,7 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { normalizeState } from '~/services/geoService';
 import { discardResolutionAlerts } from '~/services/multeiResolutionAlerts';
-import {
-  BRAZIL_STATES,
-  getCapitalByState,
-  normalizeSearchText
-} from '~/services/ibgeService';
+import { BRAZIL_STATES, normalizeSearchText } from '~/services/ibgeService';
 import {
   refreshCurrentMulteiPanelProfile,
   fetchReportedIncidentsForPanel,
@@ -903,65 +1269,89 @@ import {
 } from '~/services/firebaseService';
 import {
   useMulteiPanelShared,
-  formatPanelDateTime as formatDateTime
+  formatPanelDateTime as formatDateTime,
+  formatPanelClassification,
+  formatPanelCoords,
+  formatPanelUpdatedAt,
+  getPanelCategoryMeta,
+  hasPanelCoords,
+  normalizePanelSearch,
+  type PanelLightboxPhoto
 } from '~/composables/useMulteiPanelShared';
+import PanelIcon, { type PanelIconName } from './PanelIcon.vue';
+import CopyCodeButton from './CopyCodeButton.vue';
 
-// Aba "Ocorrências Reportadas" (exclusiva Admin). Montada enquanto o admin estiver logado;
-// `active` só controla a exibição, para preservar estado/filtros ao trocar de aba.
-defineProps<{ active: boolean }>();
+const props = defineProps<{ active: boolean }>();
 
 const emit = defineEmits<{
   (e: 'pending-count', count: number): void;
 }>();
 
-const { userProfile, announceSr, openPanelLightbox, openMulteiLocationModalFor } = useMulteiPanelShared();
+const route = useRoute();
+const router = useRouter();
+
+const {
+  userProfile,
+  announceSr,
+  openPanelLightbox,
+  openMulteiLocationModalFor,
+  registerDirtyChecker
+} = useMulteiPanelShared();
 
 type SubTab = 'pendentes' | 'revisadas';
 type RemovalMotive = '' | 'procedente' | 'duplicidade';
 type DecisionTone = 'positive' | 'destructive' | 'neutral';
+type SortMode = 'oldest' | 'most_reported' | 'newest';
 
 const SUB_TABS: SubTab[] = ['pendentes', 'revisadas'];
 const NOTE_MAX = 500;
 const MOBILE_QUERY = '(max-width: 960px)';
 
 const rootRef = ref<HTMLElement | null>(null);
+const searchInputRef = ref<HTMLInputElement | null>(null);
 const detailHeadingRef = ref<HTMLElement | null>(null);
 const resultBannerRef = ref<HTMLElement | null>(null);
 const confirmCancelBtnRef = ref<HTMLButtonElement | null>(null);
 
 const allReports = ref<ReportedIncidentPanelItem[]>([]);
 const isLoadingReports = ref(false);
+const reportsLoadError = ref('');
 const activeTab = ref<SubTab>('pendentes');
 const selectedItem = ref<ReportedIncidentPanelItem | null>(null);
+const pendingDeepLinkItemId = ref('');
 
-// Filtros da Aba 1: Ocorrências Reportadas (Admin)
+// Filtros e ordenação
+const reportSearchQuery = ref('');
 const reportFilterEstado = ref('');
 const reportFilterCidade = ref('');
 const reportFilterBairro = ref('');
 const reportFilterNatureza = ref<'' | 'transito' | 'urbana'>('');
+const reportFilterVerdict = ref<'' | ReportReviewDecision>('');
+const reportSortBy = ref<SortMode>('oldest');
 
+// F15: ao trocar UF, limpa a cidade em vez de forçar a capital
 const handleReportEstadoFilterChange = () => {
-  if (reportFilterEstado.value) {
-    reportFilterCidade.value = getCapitalByState(reportFilterEstado.value);
-  } else {
-    reportFilterCidade.value = '';
-  }
+  reportFilterCidade.value = '';
   reportFilterBairro.value = '';
 };
 
 const clearReportFilters = () => {
+  reportSearchQuery.value = '';
   reportFilterEstado.value = '';
   reportFilterCidade.value = '';
   reportFilterBairro.value = '';
   reportFilterNatureza.value = '';
+  reportFilterVerdict.value = '';
 };
 
 const hasActiveReportFilters = computed(() =>
   Boolean(
-    reportFilterEstado.value ||
+    reportSearchQuery.value.trim() ||
+      reportFilterEstado.value ||
       reportFilterCidade.value.trim() ||
       reportFilterBairro.value.trim() ||
-      reportFilterNatureza.value
+      reportFilterNatureza.value ||
+      (activeTab.value === 'revisadas' && reportFilterVerdict.value)
   )
 );
 
@@ -981,16 +1371,57 @@ const availableReportBairros = computed(() => {
   return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
 });
 
+// F21: rascunhos preservados por ocorrência + proteção contra atualização silenciosa
+const noteDrafts = ref<Record<string, string>>({});
 const adminNote = ref('');
+let isHydratingNote = false;
+
+const loadNoteForItem = (item?: ReportedIncidentPanelItem | null) => {
+  isHydratingNote = true;
+  if (!item) {
+    adminNote.value = '';
+  } else if (Object.prototype.hasOwnProperty.call(noteDrafts.value, item.ocorrenciaId)) {
+    adminNote.value = noteDrafts.value[item.ocorrenciaId] ?? '';
+  } else {
+    adminNote.value = item.observacao_admin || '';
+  }
+  isHydratingNote = false;
+};
+
+watch(adminNote, (val) => {
+  if (isHydratingNote) return;
+  const item = selectedItem.value;
+  if (!item) return;
+  const saved = item.observacao_admin || '';
+  if (val === saved) {
+    if (Object.prototype.hasOwnProperty.call(noteDrafts.value, item.ocorrenciaId)) {
+      const next = { ...noteDrafts.value };
+      delete next[item.ocorrenciaId];
+      noteDrafts.value = next;
+    }
+  } else {
+    noteDrafts.value = { ...noteDrafts.value, [item.ocorrenciaId]: val };
+  }
+});
+
+const clearNoteDraft = (ocorrenciaId?: string) => {
+  if (!ocorrenciaId || !Object.prototype.hasOwnProperty.call(noteDrafts.value, ocorrenciaId)) return;
+  const next = { ...noteDrafts.value };
+  delete next[ocorrenciaId];
+  noteDrafts.value = next;
+};
+
 const isSubmittingDecision = ref(false);
 const decisionError = ref('');
-const decisionSuccess = ref('');
-
-// Decisão recém-tomada: o item continua selecionado (com o banner de resultado) mesmo
-// saindo da lista "Pendentes". Não há avanço automático (decisão do usuário).
 const recentlyDecidedId = ref<string | null>(null);
+const isRedeciding = ref(false);
+const isSelectedItemStale = ref(false);
+const staleNoticeMessage = ref('');
 
-// "Remover do mapa" exige um motivo (procedente ou duplicidade)
+const recentlyDecidedMatches = computed(
+  () => Boolean(selectedItem.value && recentlyDecidedId.value === selectedItem.value.ocorrenciaId)
+);
+
 const removalMotive = ref<RemovalMotive>('');
 const motiveError = ref('');
 
@@ -998,16 +1429,16 @@ watch(removalMotive, (val) => {
   if (val) motiveError.value = '';
 });
 
-// Confirmação inline das ações destrutivas
 interface PendingConfirm {
   decision: ReportReviewDecision;
   title: string;
   summary: string;
+  lgpdWarning: string;
 }
 const pendingConfirm = ref<PendingConfirm | null>(null);
 let confirmReturnFocusEl: HTMLElement | null = null;
 
-// Correção de endereço (reporte "Endereço incorreto" ou ajuste manual da moderação)
+// Correção de endereço
 interface AddressFormState {
   rua: string;
   bairro: string;
@@ -1023,6 +1454,19 @@ const geocodeInfo = ref('');
 const addressForm = ref<AddressFormState>({ rua: '', bairro: '', cidade: '', estado: '' });
 const addressFirstInputRef = ref<HTMLInputElement | null>(null);
 
+const hasDirtyEditsFor = (item?: ReportedIncidentPanelItem | null): boolean => {
+  if (!item) return false;
+  return Boolean(
+    Object.prototype.hasOwnProperty.call(noteDrafts.value, item.ocorrenciaId) ||
+      isEditingAddress.value ||
+      pendingConfirm.value
+  );
+};
+
+const hasAnyDirtyState = computed(
+  () => Object.keys(noteDrafts.value).length > 0 || isEditingAddress.value || Boolean(pendingConfirm.value)
+);
+
 const isAddressReport = computed(() => {
   const item = selectedItem.value;
   if (!item) return false;
@@ -1037,6 +1481,10 @@ const resetAddressEditState = () => {
   addressError.value = '';
   addressSuccess.value = '';
   geocodeInfo.value = '';
+};
+
+const handleAddressEstadoChange = () => {
+  addressForm.value.cidade = '';
 };
 
 const getReviewerLabel = () =>
@@ -1059,6 +1507,7 @@ const startAddressEdit = async () => {
   geocodeInfo.value = '';
   isEditingAddress.value = true;
   await nextTick();
+  addressFirstInputRef.value?.scrollIntoView({ block: 'nearest' });
   addressFirstInputRef.value?.focus();
 };
 
@@ -1100,7 +1549,7 @@ const fillAddressFromPin = async () => {
     geocodeInfo.value = 'Campos preenchidos pela localização do pino. Confira antes de salvar.';
     announceSr(geocodeInfo.value);
   } catch {
-    addressError.value = 'Não foi possível buscar o endereço agora. Tente de novo ou preencha manualmente.';
+    addressError.value = 'Não foi possível buscar o endereço agora. Tente novamente ou preencha manualmente.';
   } finally {
     isGeocodingAddress.value = false;
   }
@@ -1111,12 +1560,12 @@ const saveAddress = async () => {
   if (!item || isSavingAddress.value) return;
   addressError.value = '';
   geocodeInfo.value = '';
-  if (!addressForm.value.cidade.trim()) {
-    addressError.value = 'Informe a cidade.';
-    return;
-  }
   if (!addressForm.value.estado) {
     addressError.value = 'Escolha o estado (UF).';
+    return;
+  }
+  if (!addressForm.value.cidade.trim()) {
+    addressError.value = 'Informe a cidade.';
     return;
   }
   isSavingAddress.value = true;
@@ -1161,10 +1610,23 @@ watch(
     pendingConfirm.value = null;
     removalMotive.value = '';
     motiveError.value = '';
-    copyFallbackCode.value = '';
-    copiedKey.value = '';
+    isRedeciding.value = false;
+    isSelectedItemStale.value = false;
+    staleNoticeMessage.value = '';
     resetAddressEditState();
   }
+);
+
+const isDuplicityReviewItem = (item?: ReportedIncidentPanelItem | null): boolean => {
+  if (!item) return false;
+  return Boolean(item.possivel_duplicidade || item.resultado_revisao === 'indefinido');
+};
+
+const isShowingDuplicityComparison = computed(() =>
+  Boolean(
+    selectedItem.value?.duplicidade_original_fotoUrl &&
+      (isDuplicityReviewItem(selectedItem.value) || selectedItem.value.resultado_revisao === 'duplicidade')
+  )
 );
 
 const selectedItemPhotosList = computed(() => {
@@ -1209,22 +1671,100 @@ const toggleAdminOrigDuplicityPhoto = () => {
   adminOrigDuplicityPhotoIndex.value = (adminOrigDuplicityPhotoIndex.value + 1) % list.length;
 };
 
+// F41/F42: galerias com alt contextual e índice ativo
+const openDuplicityGallery = (side: 'orig' | 'current') => {
+  const item = selectedItem.value;
+  if (!item) return;
+  const where = formatShortLocation(item);
+  const origList = selectedItemOrigDuplicityPhotosList.value;
+  const currList = selectedItemPhotosList.value;
+  const gallery: PanelLightboxPhoto[] = [
+    ...origList.map((url, idx) => ({
+      url,
+      alt: `1ª ocorrência (original) — foto ${idx + 1} de ${origList.length} em ${where}`,
+      caption: `1ª ocorrência (original) · ${where}`
+    })),
+    ...currList.map((url, idx) => ({
+      url,
+      alt: `2ª ocorrência (possível duplicidade) — foto ${idx + 1} de ${currList.length} em ${where}`,
+      caption: `2ª ocorrência (possível duplicidade) · ${where}`
+    }))
+  ];
+  if (gallery.length === 0) return;
+  const startIndex =
+    side === 'orig'
+      ? Math.min(adminOrigDuplicityPhotoIndex.value, Math.max(0, origList.length - 1))
+      : origList.length + Math.min(adminSelectedPhotoIndex.value, Math.max(0, currList.length - 1));
+  openPanelLightbox(gallery, startIndex);
+};
+
+const openSelectedGallery = () => {
+  const item = selectedItem.value;
+  if (!item) return;
+  const where = formatShortLocation(item);
+  const list = selectedItemPhotosList.value;
+  if (list.length === 0) return;
+  const gallery: PanelLightboxPhoto[] = list.map((url, idx) => ({
+    url,
+    alt: `Ocorrência reportada — foto ${idx + 1} de ${list.length} em ${where}`,
+    caption: where
+  }));
+  openPanelLightbox(gallery, Math.min(adminSelectedPhotoIndex.value, gallery.length - 1));
+};
+
+const parseReportTimestamp = (item: ReportedIncidentPanelItem): number => {
+  const raw = item.ultima_data_report || item.data_report || item.data || '';
+  const ts = new Date(raw).getTime();
+  return Number.isFinite(ts) ? ts : 0;
+};
+
+const sortReportList = (items: ReportedIncidentPanelItem[]): ReportedIncidentPanelItem[] => {
+  const copy = [...items];
+  if (reportSortBy.value === 'most_reported') {
+    copy.sort((a, b) => (b.total_reports || 1) - (a.total_reports || 1) || parseReportTimestamp(a) - parseReportTimestamp(b));
+  } else if (reportSortBy.value === 'newest') {
+    copy.sort((a, b) => parseReportTimestamp(b) - parseReportTimestamp(a));
+  } else {
+    copy.sort((a, b) => parseReportTimestamp(a) - parseReportTimestamp(b));
+  }
+  return copy;
+};
+
 const baseFilteredReports = computed(() => {
+  const query = normalizePanelSearch(reportSearchQuery.value);
   const targetUf = reportFilterEstado.value.trim().toUpperCase();
   const targetCity = normalizeSearchText(reportFilterCidade.value);
   const targetBairro = normalizeSearchText(reportFilterBairro.value);
   const targetNatureza = reportFilterNatureza.value;
 
   return allReports.value.filter((item) => {
+    if (query) {
+      const haystack = normalizePanelSearch(
+        [
+          item.id,
+          item.ocorrenciaId,
+          item.duplicidade_de_id,
+          item.rua,
+          item.bairro,
+          item.cidade,
+          item.descricao,
+          item.motivo_report,
+          item.motivo_denuncia
+        ]
+          .filter(Boolean)
+          .join(' ')
+      );
+      if (!haystack.includes(query)) return false;
+    }
     if (targetUf) {
       const itemUf = (normalizeState(item.estado || '') || item.estado || '').trim().toUpperCase();
       if (itemUf !== targetUf) return false;
     }
-    if (targetCity) {
-      if (normalizeSearchText(item.cidade) !== targetCity) return false;
+    if (targetCity && normalizeSearchText(item.cidade) !== targetCity) {
+      return false;
     }
-    if (targetBairro) {
-      if (!normalizeSearchText(item.bairro).includes(targetBairro)) return false;
+    if (targetBairro && !normalizeSearchText(item.bairro).includes(targetBairro)) {
+      return false;
     }
     if (targetNatureza) {
       const itemNatureza = item.natureza === 'urbana' ? 'urbana' : 'transito';
@@ -1235,56 +1775,127 @@ const baseFilteredReports = computed(() => {
 });
 
 const pendingItems = computed(() =>
-  baseFilteredReports.value.filter((item) => !item.revisada)
+  sortReportList(baseFilteredReports.value.filter((item) => !item.revisada))
 );
 
-const reviewedItems = computed(() =>
-  baseFilteredReports.value.filter((item) => item.revisada)
-);
+const reviewedItems = computed(() => {
+  const targetVerdict = reportFilterVerdict.value;
+  return sortReportList(
+    baseFilteredReports.value.filter((item) => {
+      if (!item.revisada) return false;
+      if (targetVerdict && item.resultado_revisao !== targetVerdict) return false;
+      return true;
+    })
+  );
+});
 
 const filteredItems = computed(() =>
   activeTab.value === 'pendentes' ? pendingItems.value : reviewedItems.value
+);
+
+// F19: badge da aba principal sempre reflete o total pendente sem filtro
+const totalUnfilteredPendingCount = computed(
+  () => allReports.value.filter((item) => !item.revisada).length
 );
 
 const isRecentlyDecided = (item?: ReportedIncidentPanelItem | null) =>
   Boolean(item && recentlyDecidedId.value && item.ocorrenciaId === recentlyDecidedId.value);
 
 watch(filteredItems, (list) => {
+  if (pendingDeepLinkItemId.value && allReports.value.length > 0) {
+    const deepMatch = allReports.value.find(
+      (i) => i.ocorrenciaId === pendingDeepLinkItemId.value || i.id === pendingDeepLinkItemId.value
+    );
+    pendingDeepLinkItemId.value = '';
+    if (deepMatch) {
+      activeTab.value = deepMatch.revisada ? 'revisadas' : 'pendentes';
+      selectedItem.value = deepMatch;
+      loadNoteForItem(deepMatch);
+      return;
+    }
+  }
   if (!selectedItem.value) {
     selectedItem.value = list[0] || null;
-    adminNote.value = selectedItem.value?.observacao_admin || '';
+    loadNoteForItem(selectedItem.value);
     return;
   }
-  // Mantém o item recém-decidido selecionado (mostrando o resultado), mesmo fora da lista atual
   if (isRecentlyDecided(selectedItem.value)) {
     const fresh = allReports.value.find((i) => i.ocorrenciaId === selectedItem.value?.ocorrenciaId);
     if (fresh && fresh !== selectedItem.value) selectedItem.value = fresh;
     return;
   }
+  if (isSelectedItemStale.value || hasDirtyEditsFor(selectedItem.value)) {
+    return;
+  }
   const stillExists = list.some((i) => i.ocorrenciaId === selectedItem.value?.ocorrenciaId);
   if (!stillExists) {
     selectedItem.value = list[0] || null;
-    adminNote.value = selectedItem.value?.observacao_admin || '';
+    loadNoteForItem(selectedItem.value);
   }
 });
 
-// "Atualizado há X min" (tick a cada 30s)
-const lastUpdatedAt = ref<number | null>(null);
-const nowTick = ref(Date.now());
-let nowTickTimer: ReturnType<typeof setInterval> | null = null;
+// Sincronização leve de status e item na URL quando a aba está ativa (F35)
+const syncQueryWithSelection = () => {
+  if (!props.active) return;
+  const targetStatus = activeTab.value;
+  const targetItem = selectedItem.value?.ocorrenciaId || '';
+  const currentStatus = String(route.query.status || '');
+  const currentItem = String(route.query.item || '');
+  if (currentStatus === targetStatus && currentItem === targetItem) return;
+  const nextQuery: Record<string, any> = { ...route.query, status: targetStatus };
+  if (targetItem) nextQuery.item = targetItem;
+  else delete nextQuery.item;
+  void router.replace({ query: nextQuery });
+};
 
-const lastUpdatedLabel = computed(() => {
-  if (!lastUpdatedAt.value) return '';
-  const minutes = Math.max(0, Math.floor((nowTick.value - lastUpdatedAt.value) / 60000));
-  if (minutes < 1) return 'Atualizado agora';
-  if (minutes < 60) return `Atualizado há ${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return `Atualizado há ${hours} h`;
+const hydrateFromRouteQuery = () => {
+  if (!props.active) return;
+  const qStatus = String(route.query.status || '');
+  if (qStatus === 'pendentes' || qStatus === 'revisadas') {
+    activeTab.value = qStatus;
+  }
+  const qItem = String(route.query.item || '').trim();
+  if (qItem && selectedItem.value?.ocorrenciaId !== qItem) {
+    const found = allReports.value.find((i) => i.ocorrenciaId === qItem || i.id === qItem);
+    if (found) {
+      activeTab.value = found.revisada ? 'revisadas' : 'pendentes';
+      selectedItem.value = found;
+      loadNoteForItem(found);
+    } else {
+      pendingDeepLinkItemId.value = qItem;
+    }
+  }
+};
+
+watch(() => props.active, (isActive) => {
+  if (isActive) {
+    hydrateFromRouteQuery();
+    syncQueryWithSelection();
+  }
 });
 
-const markUpdated = () => {
-  lastUpdatedAt.value = Date.now();
-  nowTick.value = lastUpdatedAt.value;
+watch([activeTab, () => selectedItem.value?.ocorrenciaId], () => {
+  syncQueryWithSelection();
+});
+
+const lastUpdatedAt = ref<number | null>(null);
+const lastUpdatedLabel = computed(() => formatPanelUpdatedAt(lastUpdatedAt.value));
+
+const dismissStaleAndSync = () => {
+  isSelectedItemStale.value = false;
+  staleNoticeMessage.value = '';
+  const current = selectedItem.value;
+  if (current) {
+    clearNoteDraft(current.ocorrenciaId);
+    const fresh = allReports.value.find((i) => i.ocorrenciaId === current.ocorrenciaId);
+    if (fresh && Boolean(fresh.revisada) === (activeTab.value === 'revisadas')) {
+      selectedItem.value = fresh;
+      loadNoteForItem(fresh);
+      return;
+    }
+  }
+  selectedItem.value = filteredItems.value[0] || null;
+  loadNoteForItem(selectedItem.value);
 };
 
 const loadReports = async (options?: { silent?: boolean } | Event) => {
@@ -1294,6 +1905,7 @@ const loadReports = async (options?: { silent?: boolean } | Event) => {
   );
   if (!isSilent) {
     isLoadingReports.value = true;
+    reportsLoadError.value = '';
   }
   try {
     if (!userProfile.value.nomeCompleto) {
@@ -1304,28 +1916,53 @@ const loadReports = async (options?: { silent?: boolean } | Event) => {
     }
     const items = await fetchReportedIncidentsForPanel();
     allReports.value = items;
-    markUpdated();
+    reportsLoadError.value = '';
+    lastUpdatedAt.value = Date.now();
+
+    if (pendingDeepLinkItemId.value) {
+      const deepMatch = items.find(
+        (i) => i.ocorrenciaId === pendingDeepLinkItemId.value || i.id === pendingDeepLinkItemId.value
+      );
+      pendingDeepLinkItemId.value = '';
+      if (deepMatch) {
+        activeTab.value = deepMatch.revisada ? 'revisadas' : 'pendentes';
+        selectedItem.value = deepMatch;
+        loadNoteForItem(deepMatch);
+        return;
+      }
+    }
 
     const currentList = activeTab.value === 'pendentes' ? pendingItems.value : reviewedItems.value;
     if (selectedItem.value) {
       const updatedSelected = items.find((i) => i.ocorrenciaId === selectedItem.value?.ocorrenciaId);
-      if (
+      const matchesTab =
         updatedSelected &&
         (Boolean(updatedSelected.revisada) === (activeTab.value === 'revisadas') ||
-          isRecentlyDecided(updatedSelected))
-      ) {
+          isRecentlyDecided(updatedSelected));
+      if (matchesTab && updatedSelected) {
         selectedItem.value = updatedSelected;
-        if (!isSilent) {
-          adminNote.value = updatedSelected.observacao_admin || '';
+        if (!isSilent && !hasDirtyEditsFor(updatedSelected)) {
+          loadNoteForItem(updatedSelected);
         }
+        return;
+      }
+      if (isSilent && hasDirtyEditsFor(selectedItem.value)) {
+        isSelectedItemStale.value = true;
+        staleNoticeMessage.value = updatedSelected
+          ? 'Esta ocorrência foi revisada em outra sessão enquanto você editava. Seu rascunho foi mantido abaixo.'
+          : 'Esta ocorrência foi removida da fila em outra sessão enquanto você editava. Seu rascunho foi mantido abaixo.';
         return;
       }
     }
     recentlyDecidedId.value = null;
     selectedItem.value = currentList[0] || null;
-    adminNote.value = selectedItem.value?.observacao_admin || '';
+    loadNoteForItem(selectedItem.value);
   } catch (err) {
     console.warn('[painel] Erro ao carregar reportadas:', err);
+    if (!isSilent || allReports.value.length === 0) {
+      reportsLoadError.value =
+        'Não foi possível carregar as ocorrências reportadas. Verifique sua conexão e tente novamente.';
+    }
   } finally {
     if (!isSilent) {
       isLoadingReports.value = false;
@@ -1335,20 +1972,22 @@ const loadReports = async (options?: { silent?: boolean } | Event) => {
 
 const resetTransientDecisionState = () => {
   decisionError.value = '';
-  decisionSuccess.value = '';
   recentlyDecidedId.value = null;
   pendingConfirm.value = null;
+  isRedeciding.value = false;
+  isSelectedItemStale.value = false;
+  staleNoticeMessage.value = '';
 };
 
 const selectTab = (tab: SubTab) => {
   activeTab.value = tab;
+  if (tab === 'pendentes') reportFilterVerdict.value = '';
   resetTransientDecisionState();
   const list = tab === 'pendentes' ? pendingItems.value : reviewedItems.value;
   selectedItem.value = list[0] || null;
-  adminNote.value = selectedItem.value?.observacao_admin || '';
+  loadNoteForItem(selectedItem.value);
 };
 
-// Navegação por teclado nas sub-abas (padrão ARIA: setas, Home e End; ativação automática)
 const onSubTabKeydown = (event: KeyboardEvent) => {
   const currentIdx = SUB_TABS.indexOf(activeTab.value);
   let nextIdx = -1;
@@ -1365,7 +2004,7 @@ const onSubTabKeydown = (event: KeyboardEvent) => {
   });
 };
 
-// Celular (<= 960px): detalhe em tela própria com "← Voltar à lista"
+// Celular (<= 960px)
 const isMobile = ref(false);
 const mobileDetailOpen = ref(false);
 let mobileMql: MediaQueryList | null = null;
@@ -1377,6 +2016,7 @@ const handleMobileChange = (event: MediaQueryListEvent | MediaQueryList) => {
 
 const focusDetailHeading = async () => {
   await nextTick();
+  detailHeadingRef.value?.scrollIntoView({ block: 'start' });
   detailHeadingRef.value?.focus();
 };
 
@@ -1403,38 +2043,62 @@ const selectIncident = (item: ReportedIncidentPanelItem, opts?: { openDetail?: b
     resetTransientDecisionState();
   }
   selectedItem.value = item;
-  adminNote.value = item.observacao_admin || '';
+  loadNoteForItem(item);
   decisionError.value = '';
   if (opts?.openDetail) void openMobileDetail();
 };
 
-const isDuplicityReviewItem = (item?: ReportedIncidentPanelItem | null): boolean => {
-  if (!item) return false;
-  return Boolean(item.possivel_duplicidade || item.resultado_revisao === 'indefinido');
-};
-
-const naturezaIcon = (natureza?: string) => (natureza === 'urbana' ? '🚧' : '🚗');
-const naturezaLabel = (natureza?: string) =>
-  natureza === 'urbana' ? 'Mobilidade urbana' : 'Infração de trânsito';
-
-const getMapStatus = (item: ReportedIncidentPanelItem) => {
+const getMapStatus = (item: ReportedIncidentPanelItem): { cls: string; icon: PanelIconName; label: string } => {
   if (item.ativo && item.em_revisao_denuncia && !item.revisada) {
-    return { cls: 'is-map-review', icon: '🚩', label: 'No mapa • Em revisão de denúncia (foto oculta ao público)' };
+    return { cls: 'is-map-review', icon: 'flag', label: 'No mapa · Em revisão (foto oculta ao público)' };
   }
   if (item.ativo) {
-    return { cls: 'is-map-active', icon: '🟢', label: 'No mapa' };
+    return { cls: 'is-map-active', icon: 'check-circle', label: 'No mapa' };
   }
-  return { cls: 'is-map-inactive', icon: '🔴', label: 'Fora do mapa' };
+  return { cls: 'is-map-inactive', icon: 'ban', label: 'Fora do mapa' };
 };
 
 const getVerdictInfo = (
   decision?: ReportReviewDecision | ''
-): { tone: DecisionTone; icon: string; label: string } => {
-  if (decision === 'nao_duplicidade') return { tone: 'positive', icon: '✅', label: 'Não é duplicidade — mantida e contada' };
-  if (decision === 'indefinido') return { tone: 'neutral', icon: '⚖️', label: 'Indefinido — mantida agrupada' };
-  if (decision === 'duplicidade') return { tone: 'destructive', icon: '🚫', label: 'Duplicidade — removida do mapa' };
-  if (decision === 'procedente') return { tone: 'destructive', icon: '🚫', label: 'Removida do mapa' };
-  return { tone: 'positive', icon: '✅', label: 'Mantida no mapa' };
+): { tone: DecisionTone; icon: PanelIconName; label: string; shortLabel: string } => {
+  if (decision === 'nao_duplicidade') {
+    return {
+      tone: 'positive',
+      icon: 'check-circle',
+      label: 'Não é duplicidade — mantida e contada',
+      shortLabel: 'Não é duplicidade'
+    };
+  }
+  if (decision === 'indefinido') {
+    return {
+      tone: 'neutral',
+      icon: 'sliders',
+      label: 'Indefinido — mantida agrupada',
+      shortLabel: 'Agrupada'
+    };
+  }
+  if (decision === 'duplicidade') {
+    return {
+      tone: 'destructive',
+      icon: 'ban',
+      label: 'Duplicidade — removida do mapa',
+      shortLabel: 'Duplicidade'
+    };
+  }
+  if (decision === 'procedente') {
+    return {
+      tone: 'destructive',
+      icon: 'ban',
+      label: 'Removida do mapa',
+      shortLabel: 'Removida'
+    };
+  }
+  return {
+    tone: 'positive',
+    icon: 'check-circle',
+    label: 'Mantida no mapa',
+    shortLabel: 'Mantida'
+  };
 };
 
 const getReviewedBannerTitle = (decision?: ReportReviewDecision | ''): string => {
@@ -1448,9 +2112,9 @@ const getReviewedBannerTitle = (decision?: ReportReviewDecision | ''): string =>
     return 'Removida do mapa por ser duplicidade de outra ocorrência.';
   }
   if (decision === 'procedente') {
-    return 'Removida do mapa: a denúncia procede (a ocorrência tem problema).';
+    return 'Removida do mapa: o reporte procede (a ocorrência tem problema).';
   }
-  return 'Mantida no mapa com a foto visível: a denúncia não procede.';
+  return 'Mantida no mapa com a foto visível: o reporte não procede.';
 };
 
 const historyTitle = computed(() => {
@@ -1483,7 +2147,7 @@ const goToNextPending = async () => {
   resetTransientDecisionState();
   activeTab.value = 'pendentes';
   selectedItem.value = next;
-  adminNote.value = next.observacao_admin || '';
+  loadNoteForItem(next);
   await focusDetailHeading();
 };
 
@@ -1494,35 +2158,9 @@ const formatShortLocation = (item: ReportedIncidentPanelItem) => {
   return streetPart || cityState || 'Local sem endereço informado';
 };
 
+// F67: aceita coordenada 0°
 const hasCoords = (item: ReportedIncidentPanelItem) =>
-  Boolean(Number(item.latitude) && Number(item.longitude));
-
-const formatCoords = (item: ReportedIncidentPanelItem) =>
-  `${Number(item.latitude).toFixed(6)}, ${Number(item.longitude).toFixed(6)}`;
-
-// "Copiar código" (o ID técnico só é exposto por aqui)
-const copiedKey = ref('');
-const copyFallbackCode = ref('');
-let copiedResetTimer: ReturnType<typeof setTimeout> | null = null;
-
-const copyCode = async (code: string | undefined, key: string) => {
-  const value = String(code || '').trim();
-  if (!value) return;
-  copyFallbackCode.value = '';
-  try {
-    if (!navigator?.clipboard?.writeText) throw new Error('clipboard indisponível');
-    await navigator.clipboard.writeText(value);
-    copiedKey.value = key;
-    announceSr('Código copiado.');
-    if (copiedResetTimer) clearTimeout(copiedResetTimer);
-    copiedResetTimer = setTimeout(() => {
-      copiedKey.value = '';
-      copiedResetTimer = null;
-    }, 2500);
-  } catch {
-    copyFallbackCode.value = value;
-  }
-};
+  hasPanelCoords(item.latitude, item.longitude);
 
 const openConfirm = async (decision: ReportReviewDecision) => {
   const item = selectedItem.value;
@@ -1532,11 +2170,16 @@ const openConfirm = async (decision: ReportReviewDecision) => {
   const reason =
     decision === 'duplicidade'
       ? 'é duplicidade de outra ocorrência já registrada'
-      : 'a denúncia procede (a ocorrência tem problema)';
+      : 'o reporte procede (a ocorrência tem problema)';
+  const lgpdWarning =
+    item.natureza === 'urbana'
+      ? 'Atenção (LGPD): eventuais e-mails de cidadãos inscritos em “Me avise quando resolver” para esta ocorrência serão excluídos permanentemente e não serão restaurados caso ela seja reativada.'
+      : '';
   pendingConfirm.value = {
     decision,
     title: 'Confirmar remoção do mapa?',
-    summary: `A ocorrência em ${where} deixará de aparecer no mapa público. Motivo: ${reason}.`
+    summary: `A ocorrência em ${where} deixará de aparecer no mapa público. Motivo: ${reason}.`,
+    lgpdWarning
   };
   decisionError.value = '';
   await nextTick();
@@ -1578,12 +2221,9 @@ const handleReviewDecision = async (decision: ReportReviewDecision): Promise<boo
   if (!selectedItem.value || isSubmittingDecision.value) return false;
   isSubmittingDecision.value = true;
   decisionError.value = '';
-  decisionSuccess.value = '';
 
   try {
-    const reviewerLabel = userProfile.value?.nomeCompleto
-      ? `${userProfile.value.nomeCompleto} (${userProfile.value.email})`
-      : userProfile.value?.email || '';
+    const reviewerLabel = getReviewerLabel();
     const updated = await reviewReportedIncidentInFirebase({
       item: selectedItem.value,
       decision,
@@ -1591,7 +2231,7 @@ const handleReviewDecision = async (decision: ReportReviewDecision): Promise<boo
       reviewerEmail: reviewerLabel
     });
 
-    // Marca antes de alterar a lista, para o item continuar selecionado
+    clearNoteDraft(updated.ocorrenciaId);
     recentlyDecidedId.value = updated.ocorrenciaId;
 
     const idx = allReports.value.findIndex((i) => i.ocorrenciaId === updated.ocorrenciaId);
@@ -1613,20 +2253,20 @@ const handleReviewDecision = async (decision: ReportReviewDecision): Promise<boo
       improcedente: 'Decisão salva: a ocorrência continua no mapa e a foto voltou a aparecer.',
       procedente: 'Decisão salva: a ocorrência foi removida do mapa.'
     };
-    const msg = srMessages[decision] || 'Decisão salva.';
-    decisionSuccess.value = msg;
-    announceSr(msg);
+    announceSr(srMessages[decision] || 'Decisão salva.');
 
     // "Me avise quando resolver": ocorrência saiu do mapa → inscrições excluídas sem envio (LGPD)
     if ((decision === 'procedente' || decision === 'duplicidade') && updated.natureza === 'urbana') {
       void discardResolutionAlerts(updated.ocorrenciaId);
     }
 
-    // Sem avanço automático: o item decidido continua selecionado mostrando o resultado
     selectedItem.value = (idx !== -1 ? allReports.value[idx] : null) || updated;
-    adminNote.value = selectedItem.value?.observacao_admin || '';
+    loadNoteForItem(selectedItem.value);
     removalMotive.value = '';
     pendingConfirm.value = null;
+    isRedeciding.value = false;
+    isSelectedItemStale.value = false;
+    staleNoticeMessage.value = '';
     await nextTick();
     resultBannerRef.value?.focus();
     return true;
@@ -1639,7 +2279,7 @@ const handleReviewDecision = async (decision: ReportReviewDecision): Promise<boo
 };
 
 watch(
-  () => pendingItems.value.length,
+  totalUnfilteredPendingCount,
   (count) => emit('pending-count', count),
   { immediate: true }
 );
@@ -1648,9 +2288,7 @@ let liveReportsDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 const scheduleSilentRefresh = () => {
   if (!userProfile.value || userProfile.value.role !== 'admin') return;
-  if (liveReportsDebounceTimer) {
-    clearTimeout(liveReportsDebounceTimer);
-  }
+  if (liveReportsDebounceTimer) clearTimeout(liveReportsDebounceTimer);
   liveReportsDebounceTimer = setTimeout(() => {
     liveReportsDebounceTimer = null;
     void loadReports({ silent: true });
@@ -1658,23 +2296,44 @@ const scheduleSilentRefresh = () => {
 };
 
 const focusIncident = async (ocorrenciaId?: string) => {
-  activeTab.value = 'pendentes';
   resetTransientDecisionState();
   await loadReports({ silent: true });
   if (ocorrenciaId) {
-    const match = pendingItems.value.find((i) => i.ocorrenciaId === ocorrenciaId || i.id === ocorrenciaId);
+    const match = allReports.value.find((i) => i.ocorrenciaId === ocorrenciaId || i.id === ocorrenciaId);
     if (match) {
-      selectedItem.value = match;
-      adminNote.value = match.observacao_admin || '';
-      void openMobileDetail();
+      activeTab.value = match.revisada ? 'revisadas' : 'pendentes';
+      if (!filteredItems.value.some((i) => i.ocorrenciaId === match.ocorrenciaId)) {
+        clearReportFilters();
+      }
+      selectIncident(match, { openDetail: true });
       return;
     }
   }
+  activeTab.value = 'pendentes';
   if (pendingItems.value[0]) {
-    selectedItem.value = pendingItems.value[0];
-    adminNote.value = pendingItems.value[0].observacao_admin || '';
-    void openMobileDetail();
+    selectIncident(pendingItems.value[0], { openDetail: true });
   }
+};
+
+// Atalhos globais do painel (/, J, K, N)
+const focusSearch = () => {
+  searchInputRef.value?.focus();
+  searchInputRef.value?.select?.();
+};
+
+const selectAdjacent = (delta: 1 | -1) => {
+  const list = filteredItems.value;
+  if (list.length === 0) return;
+  const idx = selectedItem.value
+    ? list.findIndex((i) => i.ocorrenciaId === selectedItem.value?.ocorrenciaId)
+    : -1;
+  const nextIdx = idx < 0 ? 0 : Math.min(list.length - 1, Math.max(0, idx + delta));
+  const next = list[nextIdx];
+  if (next) selectIncident(next);
+};
+
+const selectNextPending = () => {
+  void goToNextPending();
 };
 
 const clearSelection = () => {
@@ -1686,15 +2345,18 @@ const clearSelection = () => {
 const resetState = () => {
   allReports.value = [];
   selectedItem.value = null;
+  noteDrafts.value = {};
+  adminNote.value = '';
+  reportsLoadError.value = '';
   mobileDetailOpen.value = false;
   lastUpdatedAt.value = null;
   resetTransientDecisionState();
 };
 
+const unregisterDirty = registerDirtyChecker?.('reports', () => hasAnyDirtyState.value);
+
 onMounted(() => {
-  nowTickTimer = setInterval(() => {
-    nowTick.value = Date.now();
-  }, 30000);
+  hydrateFromRouteQuery();
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     mobileMql = window.matchMedia(MOBILE_QUERY);
     handleMobileChange(mobileMql);
@@ -1703,17 +2365,10 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  unregisterDirty?.();
   if (liveReportsDebounceTimer) {
     clearTimeout(liveReportsDebounceTimer);
     liveReportsDebounceTimer = null;
-  }
-  if (nowTickTimer) {
-    clearInterval(nowTickTimer);
-    nowTickTimer = null;
-  }
-  if (copiedResetTimer) {
-    clearTimeout(copiedResetTimer);
-    copiedResetTimer = null;
   }
   mobileMql?.removeEventListener?.('change', handleMobileChange);
   mobileMql = null;
@@ -1723,62 +2378,62 @@ defineExpose({
   refresh: loadReports,
   scheduleSilentRefresh,
   focusIncident,
+  focusSearch,
+  selectAdjacent,
+  selectNextPending,
   clearSelection,
   resetState
 });
 </script>
-
-<style scoped src="../../../assets/css/multei-panel.css"></style>
 
 <style scoped>
 .repeat-report-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.22rem 0.65rem;
+  padding: 0.18rem 0.6rem;
   border-radius: 9999px;
   font-size: 0.75rem;
-  font-weight: 900;
+  font-weight: 600;
   background: var(--pp-amber-bg);
   color: var(--pp-amber-text);
-  border: 1.5px solid var(--pp-amber-border);
-}
-
-.repeat-badge-lg {
-  font-size: 0.84rem;
-  padding: 0.3rem 0.85rem;
+  border: 1px solid var(--pp-amber-border);
 }
 
 .map-visibility-badge {
-  font-size: 0.8rem;
-  font-weight: 800;
-  padding: 0.28rem 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.2rem 0.65rem;
   border-radius: 9999px;
 }
 
 .is-map-active {
   background: var(--pp-green-bg);
   color: var(--pp-green-text);
-  border: 1.5px solid var(--pp-green-border);
+  border: 1px solid var(--pp-green-border);
 }
 
 .is-map-inactive {
   background: var(--pp-red-bg);
   color: var(--pp-red-text);
-  border: 1.5px solid var(--pp-red-border);
+  border: 1px solid var(--pp-red-border);
 }
 
+/* F49: migrado para tokens --pp-amber-* */
 .is-map-review {
-  background: #fff7ed;
-  color: #9a3412;
-  border: 1.5px solid #fb923c;
+  background: var(--pp-amber-bg);
+  color: var(--pp-amber-text);
+  border: 1px solid var(--pp-amber-border);
 }
 
 .reports-history-box {
   background: var(--pp-surface-alt);
-  border: 1.5px solid var(--pp-border);
-  border-radius: 16px;
-  padding: 1rem 1.15rem;
+  border: 1px solid var(--pp-border);
+  border-radius: 14px;
+  padding: 1rem 1.1rem;
 }
 
 .history-box-header {
@@ -1792,8 +2447,8 @@ defineExpose({
 
 .multi-review-tag {
   font-size: 0.75rem;
-  font-weight: 800;
-  padding: 0.2rem 0.6rem;
+  font-weight: 600;
+  padding: 0.16rem 0.58rem;
   border-radius: 9999px;
   background: var(--pp-amber-bg);
   color: var(--pp-amber-text);
@@ -1806,31 +2461,37 @@ defineExpose({
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.6rem;
 }
 
 .history-entry {
   padding: 0.65rem 0.85rem;
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--pp-surface);
   border: 1px solid var(--pp-border);
 }
 
+/* F78: borda uniforme sem barra lateral espessa (side-tab) */
 .history-entry.is-decision-entry {
   border-width: 1.5px;
-  border-left-width: 5px;
 }
 
 .history-entry.is-tone-positive {
   border-color: var(--pp-green-border);
+  background: var(--pp-green-bg);
+  color: var(--pp-green-text);
 }
 
 .history-entry.is-tone-destructive {
   border-color: var(--pp-red-border);
+  background: var(--pp-red-bg);
+  color: var(--pp-red-text);
 }
 
 .history-entry.is-tone-neutral {
   border-color: var(--pp-amber-border);
+  background: var(--pp-amber-bg);
+  color: var(--pp-amber-text);
 }
 
 .history-entry-meta {
@@ -1838,23 +2499,24 @@ defineExpose({
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.2rem;
 }
 
 .history-step-num {
   font-size: 0.78rem;
-  font-weight: 900;
+  font-weight: 700;
   color: var(--pp-text-primary);
 }
 
 .history-step-date {
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   color: var(--pp-text-secondary);
 }
 
+/* F73: piso mínimo 0.75rem */
 .history-after-review-tag {
-  font-size: 0.72rem;
-  font-weight: 800;
+  font-size: 0.75rem;
+  font-weight: 600;
   padding: 0.12rem 0.5rem;
   border-radius: 9999px;
   background: var(--pp-amber-bg);
@@ -1864,34 +2526,42 @@ defineExpose({
 
 .history-entry-reason {
   margin: 0;
-  font-size: 0.94rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--pp-text-primary);
+  line-height: 1.45;
+}
+
+.history-entry-reason.is-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
   font-weight: 600;
-  color: var(--pp-text-primary);
+  color: inherit;
 }
 
-.history-entry-note {
-  margin: 0.35rem 0 0;
-  font-size: 0.86rem;
-  color: var(--pp-text-primary);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.history-entry.is-decision-entry .history-step-num,
+.history-entry.is-decision-entry .history-step-date {
+  color: inherit;
 }
 
-.decision-actions.is-duplicity-decision-grid {
-  grid-template-columns: 1fr;
-  gap: 0.65rem;
-}
-
+/* F14: comparativo lado a lado no desktop */
 .duplicity-photo-compare-grid {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
+  align-items: start;
+}
+
+.duplicity-photo-compare-grid .detail-photo-img {
+  max-height: 360px;
 }
 
 .duplicity-photo-compare-col {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+  min-width: 0;
 }
 
 .duplicity-compare-label-row {
@@ -1900,61 +2570,67 @@ defineExpose({
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.45rem;
+  min-height: 36px;
 }
 
 .duplicity-compare-label {
-  display: inline-block;
-  padding: 0.3rem 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.65rem;
   border-radius: 8px;
   font-size: 0.78rem;
-  font-weight: 800;
-  background: var(--pp-surface);
+  font-weight: 600;
+  background: var(--pp-surface-alt);
   color: var(--pp-text-primary);
   border: 1px solid var(--pp-border);
 }
 
+/* F49: tokens --pp-amber-* */
 .duplicity-compare-label.is-second-photo {
-  background: #fef3c7;
-  color: #92400e;
-  border-color: #f59e0b;
+  background: var(--pp-amber-bg);
+  color: var(--pp-amber-text);
+  border-color: var(--pp-amber-border);
 }
 
 .duplicity-explainer {
-  margin: -0.5rem 0 1.25rem;
+  margin: -0.25rem 0 1.15rem;
   padding: 0.75rem 0.95rem;
   border-radius: 12px;
-  background: #fef3c7;
-  color: #92400e;
-  border: 1.5px solid #f59e0b;
-  font-size: 0.9rem;
-  font-weight: 700;
+  background: var(--pp-amber-bg);
+  color: var(--pp-amber-text);
+  border: 1px solid var(--pp-amber-border);
+  font-size: 0.86rem;
+  font-weight: 500;
+  line-height: 1.45;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
 }
 
-/* Cabeçalho do detalhe */
 .header-refresh-group {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 0.3rem;
+  gap: 0.25rem;
 }
 
 .last-updated-label {
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: 0.78rem;
+  font-weight: 500;
   color: var(--pp-text-secondary);
 }
 
 .detail-header-main {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.5rem;
   min-width: 0;
 }
 
 .detail-title {
   margin: 0;
-  font-size: 1.15rem;
-  font-weight: 900;
+  font-size: 1.125rem;
+  font-weight: 700;
   color: var(--pp-text-primary);
   overflow-wrap: anywhere;
 }
@@ -1964,99 +2640,16 @@ defineExpose({
   outline: none;
 }
 
-.detail-title:focus-visible,
-.empty-title:focus-visible {
-  outline: 3px solid var(--pp-accent);
-  outline-offset: 3px;
-  border-radius: 6px;
+.is-rotated {
+  transform: rotate(180deg);
 }
 
-.copy-code-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.35rem;
-  max-width: 100%;
-}
-
-.btn-copy-code {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.4rem 0.85rem;
-  border-radius: 9999px;
-  border: 1.5px solid var(--pp-border-strong);
-  background: var(--pp-surface-alt);
-  color: var(--pp-text-primary);
-  font-size: 0.82rem;
-  font-weight: 800;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.btn-copy-code-sm {
-  padding: 0.28rem 0.7rem;
-  font-size: 0.76rem;
-}
-
-.copy-fallback {
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--pp-text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.copy-fallback code {
-  user-select: all;
-}
-
-/* Botões de decisão com o EFEITO da ação (substituem btn-improcedente/btn-procedente invertidos) */
-.btn-positive {
-  background: var(--pp-green-bg);
-  border: 2px solid var(--pp-green-border);
-  color: var(--pp-green-text);
-}
-
-.btn-destructive {
-  background: var(--pp-red-bg);
-  border: 2px solid var(--pp-red-border);
-  color: var(--pp-red-text);
-}
-
-.btn-neutral {
-  background: var(--pp-amber-bg);
-  border: 2px solid var(--pp-amber-border);
-  color: var(--pp-amber-text);
-}
-
-.btn-decision {
-  font-family: inherit;
-}
-
-.btn-decision:focus-visible,
-.btn-copy-code:focus-visible,
-.btn-next-pending:focus-visible,
-.btn-back-to-list:focus-visible,
-.btn-confirm-cancel:focus-visible,
-.btn-confirm-destructive:focus-visible,
-.coords-details summary:focus-visible,
-.filter-tab-btn:focus-visible,
-.report-item-btn:focus-visible,
-.subtab-panel:focus-visible {
-  outline: 3px solid var(--pp-accent);
-  outline-offset: 2px;
-}
-
-/* Grupo "Remover do mapa" com motivo obrigatório */
-.decision-actions.is-report-decision-grid {
-  align-items: start;
-}
-
+/* Grupo "Remover do mapa" */
 .removal-group {
   margin: 0;
-  padding: 0.85rem 1rem 1rem;
-  border-radius: 16px;
-  border: 2px solid var(--pp-red-border);
+  padding: 0.9rem 1rem 1rem;
+  border-radius: 14px;
+  border: 1.5px solid var(--pp-red-border);
   background: var(--pp-surface);
   display: flex;
   flex-direction: column;
@@ -2069,16 +2662,18 @@ defineExpose({
 }
 
 .removal-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   padding: 0 0.35rem;
-  font-size: 0.98rem;
-  font-weight: 900;
+  font-size: 0.92rem;
+  font-weight: 700;
   color: var(--pp-red-text);
 }
 
 .removal-hint {
   margin: 0;
   font-size: 0.84rem;
-  font-weight: 600;
   color: var(--pp-text-secondary);
 }
 
@@ -2086,7 +2681,7 @@ defineExpose({
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   color: var(--pp-text-primary);
   cursor: pointer;
 }
@@ -2095,14 +2690,14 @@ defineExpose({
   margin-top: 0.2rem;
   width: 1.05rem;
   height: 1.05rem;
-  accent-color: var(--pp-red-border);
+  accent-color: var(--pp-danger-solid);
   flex-shrink: 0;
 }
 
 .motive-error {
   margin: 0;
-  font-size: 0.85rem;
-  font-weight: 800;
+  font-size: 0.84rem;
+  font-weight: 600;
   color: var(--pp-red-text);
 }
 
@@ -2113,33 +2708,52 @@ defineExpose({
 /* Confirmação inline */
 .confirm-inline {
   padding: 1rem 1.1rem;
-  border-radius: 16px;
-  border: 2px solid var(--pp-red-border);
+  border-radius: 14px;
+  border: 1.5px solid var(--pp-red-border);
   background: var(--pp-red-bg);
   color: var(--pp-red-text);
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.55rem;
 }
 
 .confirm-inline-title {
   margin: 0;
-  font-size: 1rem;
-  font-weight: 900;
+  font-size: 0.96rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .confirm-inline-summary {
   margin: 0;
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: 0.88rem;
+  font-weight: 400;
+  line-height: 1.45;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.confirm-inline-lgpd {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  background: var(--pp-amber-bg);
+  border: 1px solid var(--pp-amber-border);
+  color: var(--pp-amber-text);
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.45;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
 }
 
 .confirm-inline-hint {
   margin: 0;
   font-size: 0.8rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .confirm-inline-actions {
@@ -2152,40 +2766,35 @@ defineExpose({
 
 .btn-confirm-cancel,
 .btn-confirm-destructive {
-  padding: 0.6rem 1.15rem;
-  border-radius: 9999px;
-  font-size: 0.9rem;
-  font-weight: 800;
-  font-family: inherit;
+  min-height: 40px;
+  padding: 0.55rem 1.05rem;
+  border-radius: var(--pp-btn-radius);
+  font-size: 0.88rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .btn-confirm-cancel {
-  border: 2px solid var(--pp-border-strong);
+  border: 1.5px solid var(--pp-border-strong);
   background: var(--pp-surface);
   color: var(--pp-text-primary);
 }
 
 .btn-confirm-destructive {
-  border: 2px solid var(--pp-danger-solid, #b91c1c);
-  background: var(--pp-danger-solid, #b91c1c);
-  color: var(--pp-danger-solid-text, #ffffff);
+  border: 1.5px solid var(--pp-danger-solid);
+  background: var(--pp-danger-solid);
+  color: var(--pp-danger-solid-text);
 }
 
 .btn-confirm-cancel:disabled,
 .btn-confirm-destructive:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
-/* Banners de resultado (tom pelo efeito) */
+/* Banners e selos de resultado */
 .reviewed-status-banner:focus {
   outline: none;
-}
-
-.reviewed-status-banner:focus-visible {
-  outline: 3px solid var(--pp-accent);
-  outline-offset: 2px;
 }
 
 .banner-positive {
@@ -2211,6 +2820,12 @@ defineExpose({
   overflow-wrap: anywhere;
 }
 
+.verdict-mini-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+
 .verdict-positive {
   background: var(--pp-green-bg);
   color: var(--pp-green-text);
@@ -2229,7 +2844,6 @@ defineExpose({
   border: 1px solid var(--pp-amber-border);
 }
 
-/* Próximo pendente (sem avanço automático) */
 .next-pending-row {
   display: flex;
   align-items: center;
@@ -2241,29 +2855,29 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.6rem 1.15rem;
-  border-radius: 9999px;
-  border: none;
+  min-height: 40px;
+  padding: 0.55rem 1.05rem;
+  border-radius: var(--pp-btn-radius);
+  border: 1px solid var(--pp-accent);
   background: var(--pp-accent);
   color: var(--pp-accent-text);
-  font-size: 0.9rem;
-  font-weight: 800;
-  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .btn-next-pending:hover {
   background: var(--pp-accent-hover);
+  border-color: var(--pp-accent-hover);
 }
 
 .next-pending-count {
   margin: 0;
-  font-size: 0.85rem;
-  font-weight: 700;
+  font-size: 0.84rem;
+  font-weight: 500;
   color: var(--pp-text-secondary);
 }
 
-/* Nota interna (textarea) */
 .note-textarea {
   resize: vertical;
   min-height: 84px;
@@ -2276,14 +2890,12 @@ defineExpose({
   flex-wrap: wrap;
   gap: 0.5rem;
   font-size: 0.78rem;
-  font-weight: 600;
   color: var(--pp-text-secondary);
 }
 
-/* Coordenadas sob demanda */
 .coords-details {
-  font-size: 0.86rem;
-  font-weight: 700;
+  font-size: 0.84rem;
+  font-weight: 600;
 }
 
 .coords-details summary {
@@ -2294,35 +2906,17 @@ defineExpose({
 
 .coords-value {
   display: inline-block;
-  margin-top: 0.35rem;
-  font-family: monospace;
+  margin-top: 0.3rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--pp-text-secondary);
 }
 
-/* Botão "← Voltar à lista" (só no celular) */
-.btn-back-to-list {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-bottom: 1rem;
-  padding: 0.55rem 1rem;
-  border-radius: 9999px;
-  border: 2px solid var(--pp-border-strong);
-  background: var(--pp-surface-alt);
-  color: var(--pp-text-primary);
-  font-size: 0.9rem;
-  font-weight: 800;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-/* Correção de endereço */
 .address-report-hint {
   margin-top: 0.85rem;
   padding: 0.75rem 0.9rem;
   border-radius: 10px;
   background: var(--pp-amber-bg);
-  border: 1.5px solid var(--pp-amber-border);
+  border: 1px solid var(--pp-amber-border);
   color: var(--pp-amber-text);
   display: flex;
   flex-direction: column;
@@ -2332,8 +2926,11 @@ defineExpose({
 
 .address-report-hint p {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   line-height: 1.45;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
 }
 
 .address-value-row {
@@ -2346,7 +2943,6 @@ defineExpose({
 
 .address-value-row + .address-feedback {
   margin-top: 0.4rem;
-  font-size: 0.8rem;
 }
 
 .btn-edit-address,
@@ -2354,69 +2950,55 @@ defineExpose({
 .btn-address-primary {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.5rem 1rem;
-  border-radius: 9999px;
-  font-size: 0.88rem;
-  font-weight: 800;
-  font-family: inherit;
+  gap: 0.38rem;
+  min-height: 38px;
+  padding: 0.45rem 0.9rem;
+  border-radius: var(--pp-btn-radius);
+  font-size: 0.84rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .btn-edit-address,
 .btn-address-secondary {
-  border: 2px solid var(--pp-border-strong);
+  border: 1px solid var(--pp-border-strong);
   background: var(--pp-surface);
   color: var(--pp-text-primary);
 }
 
 .btn-address-primary {
-  border: 2px solid transparent;
+  border: 1px solid var(--pp-accent);
   background: var(--pp-accent);
   color: var(--pp-accent-text);
 }
 
-.btn-edit-address-inline {
-  padding: 0.3rem 0.75rem;
-  font-size: 0.8rem;
-  border-width: 1.5px;
-}
-
 .btn-address-primary:hover:not(:disabled) {
   background: var(--pp-accent-hover);
+  border-color: var(--pp-accent-hover);
 }
 
 .btn-edit-address:disabled,
 .btn-address-secondary:disabled,
 .btn-address-primary:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
-}
-
-.btn-edit-address:focus-visible,
-.btn-address-secondary:focus-visible,
-.btn-address-primary:focus-visible,
-.address-field input:focus-visible,
-.address-field select:focus-visible {
-  outline: 3px solid var(--pp-accent);
-  outline-offset: 2px;
 }
 
 .address-edit-form {
   width: 100%;
-  padding: 0.9rem;
-  border-radius: 10px;
-  border: 1.5px solid var(--pp-border);
+  padding: 0.95rem;
+  border-radius: 12px;
+  border: 1px solid var(--pp-border);
   background: var(--pp-surface-alt);
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
+  gap: 0.75rem;
 }
 
 .address-form-title {
   margin: 0;
-  font-size: 0.95rem;
-  font-weight: 800;
+  font-size: 0.94rem;
+  font-weight: 700;
   color: var(--pp-text-primary);
 }
 
@@ -2428,17 +3010,15 @@ defineExpose({
 
 .address-form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr 110px;
-  gap: 0.6rem;
+  grid-template-columns: 1fr 120px 1fr;
+  gap: 0.65rem;
+  align-items: end;
 }
 
 .address-field {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--pp-text-primary);
 }
 
 .address-field-full {
@@ -2446,34 +3026,19 @@ defineExpose({
 }
 
 .address-required {
-  font-weight: 600;
+  font-weight: 400;
   color: var(--pp-text-secondary);
-}
-
-.address-field input,
-.address-field select {
-  width: 100%;
-  min-height: 40px;
-  padding: 0.45rem 0.6rem;
-  border-radius: 8px;
-  border: 1.5px solid var(--pp-border-strong);
-  background: var(--pp-surface);
-  color: var(--pp-text-primary);
-  font-size: 0.92rem;
-  font-family: inherit;
-}
-
-.address-field input[aria-invalid='true'],
-.address-field select[aria-invalid='true'] {
-  border-color: var(--pp-red-border);
 }
 
 .address-feedback {
   margin: 0;
-  padding: 0.5rem 0.75rem;
-  border-radius: 8px;
-  font-size: 0.86rem;
-  font-weight: 700;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .address-feedback.is-success {
@@ -2505,45 +3070,28 @@ defineExpose({
   flex: 1 1 auto;
 }
 
-@media (max-width: 600px) {
-  .address-form-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
 @media (max-width: 960px) {
   .header-refresh-group {
     align-items: flex-start;
   }
 
-  /* Lista ocupa a tela; o detalhe vira uma tela própria */
-  .master-detail-grid > .master-column {
-    max-height: none;
-  }
-
-  .master-detail-grid .report-list {
-    max-height: 70vh;
-  }
-
-  .master-detail-grid:not(.is-mobile-detail-open) > .detail-column {
-    display: none;
-  }
-
-  .master-detail-grid.is-mobile-detail-open > .master-column {
-    display: none;
+  .duplicity-photo-compare-grid {
+    grid-template-columns: 1fr;
   }
 
   .moderation-tab-root.is-mobile-detail-open .occurrences-filter-bar {
     display: none;
   }
 
-  .detail-column {
-    min-height: 0;
-    padding: 1rem;
+  .address-form-grid {
+    grid-template-columns: 1fr 1fr;
   }
+}
 
-  .copy-code-wrap {
-    align-items: flex-start;
+/* F76: breakpoint unificado em 520px */
+@media (max-width: 520px) {
+  .address-form-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>
