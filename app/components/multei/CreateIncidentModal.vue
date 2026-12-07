@@ -10,31 +10,95 @@
       aria-modal="true"
       aria-labelledby="create-incident-modal-title"
     >
-      <!-- Cabeçalho -->
-      <div class="modal-header">
-        <h2 id="create-incident-modal-title" class="modal-title">
-          <span v-if="modalTitleIcon" aria-hidden="true">{{ modalTitleIcon }} </span>{{ modalTitle }}
-        </h2>
-        <!-- Durante a análise o ✕ cancela a análise e fecha; fica desabilitado apenas no salvamento final -->
-        <button type="button" class="btn-close" :aria-label="isAnalyzing ? 'Cancelar análise e fechar' : 'Fechar'"
-          :disabled="isSaving" @click="handleHeaderClose">
-          <span aria-hidden="true">✕</span>
+      <!-- Cabeçalho fixo + Stepper compacto (F30, F51) -->
+      <div class="modal-header" :inert="hasActiveSubOverlay || undefined">
+        <div class="modal-title-group">
+          <MulteiIcon v-if="modalTitleIconName" :name="modalTitleIconName" :size="20" class="modal-title-ico" />
+          <h2 id="create-incident-modal-title" class="modal-title">{{ modalTitle }}</h2>
+        </div>
+        <button
+          type="button"
+          class="btn-close"
+          :aria-label="isAnalyzing ? 'Cancelar análise e fechar' : 'Fechar'"
+          :disabled="isSaving && !canForceCancelSave"
+          @click="handleHeaderClose"
+        >
+          <MulteiIcon name="x" :size="20" />
         </button>
       </div>
 
+      <ol
+        v-if="isGpsEnabled || step === 'success'"
+        class="wizard-stepper"
+        aria-label="Progresso do registro"
+        :inert="hasActiveSubOverlay || undefined"
+      >
+        <li
+          class="wizard-step"
+          :class="{ 'is-active': activeWizardStep === 1, 'is-done': activeWizardStep > 1 }"
+          :aria-current="activeWizardStep === 1 ? 'step' : undefined"
+        >
+          <span class="wizard-step-num" aria-hidden="true">{{ activeWizardStep > 1 ? '✓' : '1' }}</span>
+          <span>Foto</span>
+        </li>
+        <li
+          class="wizard-step"
+          :class="{ 'is-active': activeWizardStep === 2, 'is-done': activeWizardStep > 2 }"
+          :aria-current="activeWizardStep === 2 ? 'step' : undefined"
+        >
+          <span class="wizard-step-num" aria-hidden="true">{{ activeWizardStep > 2 ? '✓' : '2' }}</span>
+          <span>Revisão</span>
+        </li>
+        <li
+          class="wizard-step"
+          :class="{ 'is-done': activeWizardStep === 3, 'is-active': activeWizardStep === 3 }"
+          :aria-current="activeWizardStep === 3 ? 'step' : undefined"
+        >
+          <span class="wizard-step-num" aria-hidden="true">{{ activeWizardStep === 3 ? '✓' : '3' }}</span>
+          <span>Pronto</span>
+        </li>
+      </ol>
+
+      <!-- Inputs de galeria sempre montados para acionamento direto da câmera 2 toques (F17) -->
+      <input
+        ref="galleryInputRef"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        class="hidden-file-input"
+        tabindex="-1"
+        aria-hidden="true"
+        @change="handleFileSelected"
+      />
+      <input
+        ref="secondGalleryInputRef"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        class="hidden-file-input"
+        tabindex="-1"
+        aria-hidden="true"
+        @change="handleSecondFileSelected"
+      />
+
       <!-- Bloqueio: Exige GPS Ativo para registrar a ocorrência -->
-      <div v-if="!isGpsEnabled && step !== 'success'" class="step-gps-required">
+      <div v-if="!isGpsEnabled && step !== 'success'" class="step-gps-required" :inert="hasActiveSubOverlay || undefined">
         <div class="gps-required-hero">
-          <div class="gps-required-icon" aria-hidden="true">📍</div>
+          <div class="gps-required-icon" aria-hidden="true">
+            <MulteiIcon name="map-pin" :size="30" />
+          </div>
           <h3 class="gps-required-title">Ative seu GPS para registrar a ocorrência</h3>
           <p class="gps-required-desc">
-            O seu GPS está desativado no momento. Para garantir a veracidade das ocorrências e realizar as validações de localização, é necessário ativar o GPS antes de prosseguir.
+            Para validar que o registro está sendo feito no local (raio de 200 m), ative o GPS antes de continuar.
           </p>
         </div>
 
-        <!-- Permissão negada no navegador: instruções específicas por plataforma -->
-        <MulteiGpsDeniedHelp v-if="gpsPermissionDenied" :is-retrying="isActivatingGpsForReport"
-          @retry="handleActivateGpsForReport" />
+        <MulteiGpsDeniedHelp
+          v-if="gpsPermissionDenied"
+          :is-retrying="isActivatingGpsForReport"
+          dismissible
+          dismiss-label="Voltar ao mapa"
+          @retry="handleActivateGpsForReport"
+          @dismiss="emit('close')"
+        />
         <div v-else-if="gpsActivationError" class="gps-required-error" role="alert">
           {{ gpsActivationError }}
         </div>
@@ -46,40 +110,46 @@
           :disabled="isActivatingGpsForReport"
           @click="handleActivateGpsForReport"
         >
-          <span v-if="isActivatingGpsForReport"><span aria-hidden="true">⏳ </span>Obtendo localização GPS...</span>
-          <span v-else><span aria-hidden="true">📍 </span>Ativar GPS e prosseguir</span>
+          <MulteiIcon :name="isActivatingGpsForReport ? 'clock' : 'map-pin'" :size="18" />
+          <span>{{ isActivatingGpsForReport ? 'Obtendo localização GPS...' : 'Ativar GPS e abrir câmera' }}</span>
         </button>
+
+        <p class="civic-purpose-note">
+          Registro anônimo para gerar dados de fiscalização — não emite multa oficial.
+        </p>
 
         <details class="gps-why-accordion">
           <summary class="gps-why-summary">
-            <span><span aria-hidden="true">🛡️ </span>Por que precisamos do GPS ativo durante o registro?</span>
-            <span class="gps-why-chevron" aria-hidden="true">▾</span>
+            <span class="gps-why-summary-text">
+              <MulteiIcon name="shield" :size="16" />
+              <span>Por que precisamos do GPS ativo durante o registro?</span>
+            </span>
+            <MulteiIcon name="chevron-down" :size="16" class="gps-why-chevron" />
           </summary>
           <div class="gps-why-body">
             <ul class="gps-why-list">
               <li>
-                <strong>Validação de autenticidade:</strong> Cruzamos a posição atual do aparelho com os dados da imagem para classificar a confiabilidade do registro (Selo A, B ou C).
+                <strong>Validação de autenticidade:</strong> Cruzamos a posição atual do aparelho com os dados da imagem para indicar se a foto foi registrada diretamente no local.
               </li>
               <li>
-                <strong>Prevenção de registros falsos:</strong> O GPS delimita um raio máximo de segurança de 200 metros para evitar
-                cadastros indevidos feitos à distância.
+                <strong>Prevenção de registros falsos:</strong> O GPS delimita um raio máximo de 200 metros para evitar cadastros indevidos feitos à distância.
               </li>
               <li>
-                <strong>100% anônimo e sem rastreamento:</strong> As coordenadas são usadas exclusivamente no momento do envio para
-                posicionar o pino da ocorrência no mapa. Não coletamos dados pessoais nem acompanhamos seus deslocamentos.
+                <strong>100% anônimo e sem rastreamento:</strong> As coordenadas servem apenas para posicionar o pino no mapa. Não coletamos dados pessoais nem acompanhamos seus deslocamentos.
               </li>
             </ul>
           </div>
         </details>
       </div>
 
-      <!-- Etapa 0: Escolha do Tipo de Ocorrência -->
-      <div v-else-if="step === 'category'" class="step-category">
+      <!-- Etapa opcional: Escolha manual do Tipo de Ocorrência -->
+      <div v-else-if="step === 'category'" class="step-category" :inert="hasActiveSubOverlay || undefined">
         <div v-if="!isLocationInBrazil" class="alert alert-error mb-4" role="alert">
-          <span aria-hidden="true">🚫 </span>{{ OUTSIDE_BRAZIL_ERROR_MSG }}
+          <MulteiIcon name="alert-triangle" :size="16" />
+          <span>{{ OUTSIDE_BRAZIL_ERROR_MSG }}</span>
         </div>
         <p class="step-desc">
-          Selecione o tipo de ocorrência que você deseja registrar:
+          Selecione o tipo de ocorrência ou abra a câmera direto para a IA identificar automaticamente:
         </p>
 
         <div class="category-options">
@@ -89,12 +159,14 @@
             :disabled="!isLocationInBrazil"
             @click="handleSelectCategory('infracao_veicular')"
           >
-            <span class="category-icon" aria-hidden="true">♿</span>
+            <span class="category-icon" aria-hidden="true">
+              <MulteiIcon name="car" :size="24" />
+            </span>
             <div class="category-info">
               <strong class="category-title">Infração de trânsito</strong>
-              <span class="category-sub">Vaga exclusiva sem credencial, área zebrada ou faixa de pedestres</span>
+              <span class="category-sub">Vaga exclusiva sem credencial, área zebrada, calçada bloqueada ou faixa</span>
             </div>
-            <span class="category-arrow" aria-hidden="true">→</span>
+            <MulteiIcon name="arrow-right" :size="18" class="category-arrow" />
           </button>
 
           <button
@@ -103,128 +175,177 @@
             :disabled="!isLocationInBrazil"
             @click="handleSelectCategory('urbana')"
           >
-            <span class="category-icon" aria-hidden="true">🚧</span>
+            <span class="category-icon" aria-hidden="true">
+              <MulteiIcon name="alert-triangle" :size="24" />
+            </span>
             <div class="category-info">
               <strong class="category-title">Mobilidade urbana</strong>
-              <span class="category-sub">Calçadas irregulares, obstáculos, obras ou falta de acessibilidade</span>
+              <span class="category-sub">Calçadas irregulares, rampas quebradas, piso tátil ou obstáculos</span>
             </div>
-            <span class="category-arrow" aria-hidden="true">→</span>
+            <MulteiIcon name="arrow-right" :size="18" class="category-arrow" />
           </button>
         </div>
+
+        <p class="civic-purpose-note">
+          Registro anônimo para gerar dados de fiscalização — não emite multa oficial.
+        </p>
       </div>
 
       <!-- Etapa 1: Captura / Upload da Foto -->
-      <div v-if="isGpsEnabled && step === 'upload'" class="step-upload">
+      <div v-if="isGpsEnabled && step === 'upload'" class="step-upload" :inert="hasActiveSubOverlay || undefined">
         <button type="button" class="btn-back-step" @click="step = 'category'">
-          ← Alterar tipo de ocorrência
+          <MulteiIcon name="arrow-left" :size="16" />
+          <span>{{ isAutoCategoryMode ? 'Escolher tipo manualmente' : 'Alterar tipo de ocorrência' }}</span>
         </button>
 
+        <div v-if="!isLocationInBrazil" class="alert alert-error mb-4" role="alert">
+          <MulteiIcon name="alert-triangle" :size="16" />
+          <span>{{ OUTSIDE_BRAZIL_ERROR_MSG }}</span>
+        </div>
+
         <p class="step-desc">
-          {{ selectedNatureza === 'urbana' ? 'Tire uma foto ou envie uma imagem do problema de mobilidade urbana (calçada esburacada, falta de rampa etc.).' : 'Tire uma foto ou envie uma imagem da infração.' }}
+          {{ isAutoCategoryMode ? 'Fotografe na vertical (9:16) ou escolha uma imagem da galeria. A IA identifica o tipo e desfoca placas e rostos.' : (selectedNatureza === 'urbana' ? 'Fotografe ou envie uma imagem do problema de mobilidade urbana.' : 'Fotografe ou envie uma imagem da infração de trânsito.') }}
         </p>
 
         <div class="upload-actions">
-          <button 
-            type="button" 
-            class="btn-upload btn-camera" 
-            @click="showCamera = true"
+          <button
+            type="button"
+            class="btn-upload btn-camera is-primary-upload"
+            :disabled="!isLocationInBrazil"
+            @click="openCameraForFirstPhoto"
           >
-            <span class="btn-icon" aria-hidden="true">📷</span>
-            <span class="btn-label">Tirar Foto Agora</span>
+            <MulteiIcon name="camera" :size="26" />
+            <span class="btn-label">Tirar foto agora</span>
+            <span class="btn-sublabel">Recomendado · vertical 9:16 com maior confiabilidade</span>
           </button>
 
           <button
             type="button"
             class="btn-upload btn-gallery"
+            :disabled="!isLocationInBrazil"
             @click="triggerGalleryPicker"
           >
-            <span class="btn-icon" aria-hidden="true">🖼️</span>
-            <span class="btn-label">Escolher da Galeria</span>
+            <MulteiIcon name="image" :size="22" />
+            <span class="btn-label">Escolher da galeria</span>
           </button>
-
-          <input 
-            ref="galleryInputRef"
-            type="file" 
-            accept="image/jpeg,image/png,image/webp" 
-            class="hidden-file-input" 
-            tabindex="-1"
-            aria-hidden="true"
-            @change="handleFileSelected" 
-          />
         </div>
 
+        <p class="civic-purpose-note">
+          Registro anônimo para gerar dados de fiscalização — não emite multa oficial.
+        </p>
+
         <p class="privacy-note">
-          <strong>Importante:</strong> suas fotos são analisadas por IA. Placas e rostos são desfocados antes de qualquer
-          gravação. Nenhum dado pessoal seu é armazenado.
+          <strong>Privacidade:</strong> suas fotos são analisadas por IA para desfocar placas e rostos antes de qualquer gravação. Nenhum dado pessoal seu é armazenado.
         </p>
       </div>
 
-      <!-- Câmera ao vivo em tela cheia se acionada -->
+      <!-- Câmera ao vivo em tela cheia (9:16 vertical direta em 2 toques — F17, F23, F36) -->
       <MulteiCameraCapture
         v-if="isGpsEnabled && showCamera"
+        :show-gallery="true"
+        :show-type-hint="!isCapturingSecondPhoto"
+        :badge-text="isCapturingSecondPhoto ? '2ª foto · Vertical 9:16' : 'Vertical 9:16 · 1/3'"
+        :hint-text="isCapturingSecondPhoto ? 'Mostre a frente do veículo com o painel e a placa dianteira legível.' : 'Mostre o veículo ou obstáculo e a sinalização. Mantenha-se seguro.'"
         @photo-taken="handlePhotoTaken"
+        @open-gallery="handleOpenGalleryFromCamera"
+        @choose-category="handleChooseCategoryFromCamera"
         @cancel="handleCameraCancel"
       />
 
-      <!-- Etapa 2: Análise da Imagem e Aplicação do Filtro de Privacidade -->
-      <div v-if="isGpsEnabled && step === 'analyzing'" class="step-analyzing">
-        <div class="analyzing-preview-card">
-          <!-- Preview da foto em análise -->
-          <img 
-            v-if="rawPreviewUrl" 
-            :src="rawPreviewUrl" 
-            alt="Foto em análise de privacidade" 
-            class="analyzing-preview-img" 
+      <!-- Opt-in explícito do Anúncio Premiado (2 ocorrências salvas ou 4ª análise IA — F4, F5) -->
+      <div v-if="isGpsEnabled && step === 'ad-optin'" class="step-error step-ad-optin" :inert="hasActiveSubOverlay || undefined">
+        <div class="optin-icon-badge" aria-hidden="true">
+          <MulteiIcon name="play-circle" :size="30" />
+        </div>
+        <span class="optin-eyebrow">
+          {{ pendingAdReason === 'saved' ? '2 ocorrências salvas atingidas' : '4ª análise de IA atingida' }}
+        </span>
+        <h3 class="error-heading">Assista a um anúncio curto para liberar esta análise</h3>
+        <p class="error-explanation" role="status">
+          Cada foto passa por IA para ocultar placas e rostos. Para manter o Multei gratuito, exibimos um anúncio premiado
+          a cada <strong>2 ocorrências salvas</strong> ou <strong>4 análises concluídas</strong> (salvas ou não).
+        </p>
+        <div class="modal-actions mt-4">
+          <button
+            type="button"
+            class="btn btn-primary"
+            :disabled="isAdLoadingOnClick"
+            :aria-busy="isAdLoadingOnClick ? 'true' : undefined"
+            @click="handleConfirmWatchRewardedAd"
+          >
+            <MulteiIcon name="play-circle" :size="18" />
+            <span>{{ isAdLoadingOnClick ? 'Carregando anúncio...' : 'Assistir anúncio e analisar' }}</span>
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary"
+            :disabled="isAdLoadingOnClick"
+            @click="handleCancelAdOptIn"
+          >
+            Voltar
+          </button>
+        </div>
+      </div>
+
+      <!-- Anúncio premiado fechado antes da recompensa -->
+      <div v-if="isGpsEnabled && step === 'ad-required'" class="step-error step-ad-required" :inert="hasActiveSubOverlay || undefined">
+        <div class="optin-icon-badge is-warn" aria-hidden="true">
+          <MulteiIcon name="alert-triangle" :size="28" />
+        </div>
+        <h3 class="error-heading">Análise ainda não liberada</h3>
+        <p class="error-explanation" role="status">
+          O anúncio foi fechado antes da conclusão. Sua foto continua pronta — assista até o final para iniciar a análise de privacidade.
+        </p>
+        <div class="modal-actions mt-4">
+          <button
+            type="button"
+            class="btn btn-primary"
+            :disabled="isAdLoadingOnClick"
+            :aria-busy="isAdLoadingOnClick ? 'true' : undefined"
+            @click="handleConfirmWatchRewardedAd"
+          >
+            <MulteiIcon name="play-circle" :size="18" />
+            <span>{{ isAdLoadingOnClick ? 'Carregando anúncio...' : 'Assistir anúncio e analisar' }}</span>
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary"
+            :disabled="isAdLoadingOnClick"
+            @click="handleCancelAdOptIn"
+          >
+            Cancelar e voltar
+          </button>
+        </div>
+      </div>
+
+      <!-- Etapa 2: Análise calma da imagem (sem grade cibernética / laser — F28, F46) -->
+      <div v-if="isGpsEnabled && step === 'analyzing'" class="step-analyzing" :inert="hasActiveSubOverlay || undefined">
+        <div class="analyzing-calm-frame">
+          <img
+            v-if="rawPreviewUrl"
+            :src="rawPreviewUrl"
+            alt="Foto selecionada aguardando verificação"
+            class="analyzing-preview-img"
           />
           <div v-else class="analyzing-preview-placeholder">
             <LoadingSpinner />
           </div>
-
-          <!-- Overlay Animado: Escaneamento e Aplicação de Filtro de Privacidade -->
-          <div class="privacy-scan-overlay">
-            <!-- Grade cibernética de anonimização -->
-            <div class="privacy-scan-grid"></div>
-
-            <!-- Faixa laser de varredura que sobe e desce -->
-            <div class="scanner-laser-beam"></div>
-
-            <!-- Efeito de desfoque dinâmico em onda -->
-            <div class="scanner-blur-wave"></div>
-
-            <!-- Badge HUD de proteção ativa -->
-            <div class="scan-hud-badge">
-              <div class="hud-shield-pulse" aria-hidden="true">🛡️</div>
-              <div class="hud-badge-info">
-                <span class="hud-badge-title">Filtro de privacidade</span>
-                <span class="hud-badge-status">Anonimizando placas e rostos...</span>
-              </div>
-            </div>
-
-            <!-- Cantoneiras de mira de IA (Computer Vision HUD) -->
-            <span class="hud-corner corner-tl"></span>
-            <span class="hud-corner corner-tr"></span>
-            <span class="hud-corner corner-bl"></span>
-            <span class="hud-corner corner-br"></span>
-          </div>
         </div>
 
         <div class="analyzing-details">
-          <!-- Região viva: leitores de tela anunciam as mudanças de status da análise -->
           <div class="analyzing-status-live" role="status" aria-live="polite">
-            <div class="analyzing-status-pill">
-              <span class="pulse-radar-dot" aria-hidden="true"></span>
-              <p class="analyzing-text">{{ analyzingStatusText }}</p>
-              </div>
+            <MulteiIcon name="shield-check" :size="18" class="analyzing-status-ico" />
+            <p class="analyzing-text">{{ analyzingStatusText }}</p>
           </div>
-          
+
           <div class="analyzing-progress-bar" aria-hidden="true">
             <div class="analyzing-progress-fill"></div>
           </div>
-          <span v-if="isPreparingValidationAd" class="analyzing-sub">
-            A cada 2 ocorrências registradas ou 4 análises de fotos, exibimos um anúncio curto para manter o Multei gratuito.
-          </span>
-          <span v-else class="analyzing-sub">Avaliando veículos, segurança e dados sensíveis...</span>
-          
+
+          <p class="analyzing-sub">
+            {{ isAutoCategoryMode ? 'Identificando o tipo de ocorrência, segurança e dados sensíveis...' : (selectedNatureza === 'urbana' ? 'Avaliando a via pública, segurança e dados sensíveis...' : 'Avaliando o veículo, segurança e dados sensíveis...') }}
+          </p>
+
           <button type="button" class="btn btn-secondary btn-cancel-analysis" @click="cancelAnalysis">
             Cancelar análise
           </button>
@@ -232,456 +353,515 @@
       </div>
 
       <!-- Erro de Validação ou Instabilidade de IA -->
-      <div v-if="isGpsEnabled && step === 'error'" class="step-error">
-        <div class="error-badge" aria-hidden="true">{{ isTimeoutError ? '⏱️' : (isApiError ? '⚡' : '⚠️') }}</div>
+      <div v-if="isGpsEnabled && step === 'error'" class="step-error" :inert="hasActiveSubOverlay || undefined">
+        <div class="optin-icon-badge is-danger" aria-hidden="true">
+          <MulteiIcon :name="isTimeoutError ? 'clock' : 'alert-triangle'" :size="28" />
+        </div>
         <h3 class="error-heading" :class="{ 'is-api-error': isApiError }">
           {{ isTimeoutError ? 'A análise demorou demais' : (isApiError ? 'Instabilidade no serviço de IA' : 'Foto não aceita') }}
         </h3>
         <p class="error-explanation" role="alert">{{ errorMessage }}</p>
-        
+
         <div class="modal-actions mt-4">
           <button v-if="isApiError && lastSelectedFile" type="button" class="btn btn-primary" @click="handleRetry">
-            <span aria-hidden="true">🔄 </span>Tentar novamente
+            <MulteiIcon name="refresh" :size="16" />
+            <span>Tentar novamente</span>
           </button>
-          <button v-else-if="canReanalyzeRejectedPhoto && lastSelectedFile" type="button" class="btn btn-primary"
-            @click="handleReanalyzeRejectedPhoto">
-            <span aria-hidden="true">🔄 </span>Analisar novamente
+          <button
+            v-else-if="canReanalyzeRejectedPhoto && lastSelectedFile"
+            type="button"
+            class="btn btn-primary"
+            @click="handleReanalyzeRejectedPhoto"
+          >
+            <MulteiIcon name="refresh" :size="16" />
+            <span>Analisar novamente</span>
           </button>
-          <button type="button" class="btn btn-secondary" @click="resetToUpload">
+          <button type="button" class="btn btn-secondary" @click="resetToUpload(true)">
             {{ (isApiError || canReanalyzeRejectedPhoto) && lastSelectedFile ? 'Escolher outra foto' : 'Tentar outra foto' }}
-          </button>
-          </div>
-          </div>
-          
-          <!-- Anúncio premiado fechado antes da recompensa: a foto não foi analisada -->
-          <div v-if="isGpsEnabled && step === 'ad-required'" class="step-error step-ad-required">
-            <div class="error-badge" aria-hidden="true">🎬</div>
-            <h3 class="error-heading is-api-error">Anúncio não concluído</h3>
-            <p class="error-explanation" role="status">
-              A foto não foi analisada porque o anúncio foi fechado antes do fim. A cada 2 ocorrências registradas
-              ou 4 análises de fotos, exibimos um anúncio curto para manter o Multei gratuito.
-            </p>
-            <div class="modal-actions mt-4">
-              <button type="button" class="btn btn-primary"
-                @click="handleRetryFirstPhotoWithAd">
-                Assistir anúncio e analisar
-              </button>
-              <button type="button" class="btn btn-secondary" @click="resetToUpload">
-                Escolher outra foto
           </button>
         </div>
       </div>
 
       <!-- Etapa 3: Preview Anonimizado e Ajuste de Localização -->
       <div v-if="isGpsEnabled && step === 'preview'" class="step-preview">
-        <div class="preview-container">
-          <img :src="currentPreviewPhoto" alt="Pré-visualização com desfoque de privacidade" class="preview-img" />
-          <div
-            v-if="selectedNatureza === 'urbana' && previewVerificationBadge"
-            class="verification-photo-badge"
-            :class="`is-${previewVerificationBadge.type}`"
-          >
-            <span class="verification-badge-icon" aria-hidden="true">{{ previewVerificationBadge.icon }}</span>
-            <span class="verification-badge-text">{{ previewVerificationBadge.label }}</span>
-          </div>
-          <button v-if="previewPhotosList.length > 1" type="button" class="btn-switch-photo-corner"
-            @click="togglePreviewPhoto">
-            <span aria-hidden="true">📷</span>
-            <span>Foto {{ activePreviewPhotoIndex + 1 }}/{{ previewPhotosList.length }}</span>
-            <span class="visually-hidden">: alternar entre as fotos da ocorrência</span>
-            <span aria-hidden="true">⇄</span>
-          </button>
-          <span class="badge-blur">Filtro de privacidade aplicado</span>
-        </div>
-
-        <!-- Tipo de infração (opcional, somente Infração de trânsito): pré-selecionado pela IA quando identificado -->
-        <fieldset v-if="selectedNatureza !== 'urbana'" class="verification-chip-group">
-          <legend class="verification-chip-legend">
-            Tipo de infração <span class="verification-chip-optional">(opcional)</span>
-          </legend>
-          <div class="verification-chip-list">
-            <label v-for="opt in VERIFICATION_OPTIONS" :key="opt.value || 'nao-sei'" class="verification-chip"
-              :class="{ 'is-selected': detectedVerificacao === opt.value }">
-              <input v-model="detectedVerificacao" type="radio" name="incident-verification-type"
-                class="verification-chip-input" :value="opt.value" />
-              <span v-if="opt.icon" class="verification-chip-icon" aria-hidden="true">{{ opt.icon }}</span>
-              <span>{{ opt.label }}</span>
-            </label>
-          </div>
-          <p v-if="aiSuggestedVerificacao && detectedVerificacao === aiSuggestedVerificacao" class="verification-chip-hint">
-            Sugerido pela análise da IA. Altere se não estiver correto.
-          </p>
-        </fieldset>
-
-        <!-- Seção de 2ª Foto (exclusiva para Infrações de Trânsito, até 2 fotos) -->
-        <div v-if="selectedNatureza !== 'urbana'" class="second-photo-section">
-          <input ref="secondGalleryInputRef" type="file" accept="image/jpeg,image/png,image/webp" class="hidden-file-input"
-            tabindex="-1" aria-hidden="true" @change="handleSecondFileSelected" />
-        
-          <div v-if="!secondProcessedImageWebp" class="second-photo-add-wrap">
-            <button v-if="!showSecondPhotoPicker" type="button" class="btn-add-second-photo"
-              @click="openSecondPhotoPicker">
-              <span aria-hidden="true">➕</span>
-              <span>Adicionar outra</span>
-            </button>
-        
-            <div v-else class="second-photo-picker-inline">
-              <button type="button" class="btn btn-primary btn-second-picker"
-                @click="triggerSecondCamera">
-                <span aria-hidden="true">📸 </span>Tirar 2ª foto
-              </button>
-              <button type="button" class="btn btn-secondary btn-second-picker"
-                @click="triggerSecondGalleryPicker">
-                <span aria-hidden="true">🖼️ </span>Galeria
-              </button>
-              <button type="button" class="btn-cancel-second-picker" @click="showSecondPhotoPicker = false">
-                Cancelar
-              </button>
-            </div>
-          </div>
-        
-          <div v-else class="second-photo-added-bar">
-            <span class="second-photo-added-badge"><span aria-hidden="true">✅ </span>2/2 fotos adicionadas</span>
-            <button type="button" class="btn-remove-second-photo" @click="removeSecondPhoto">
-              Remover 2ª foto
-            </button>
-          </div>
-        
-          <!-- Alerta sugerindo foto da dianteira quando a 1ª foto é da traseira (exceto motos) -->
-          <div v-if="detectedIsRearView && !secondProcessedImageWebp" class="rear-view-suggestion-alert" role="status">
-            <span class="rear-view-alert-icon" aria-hidden="true">💡</span>
-            <p class="rear-view-alert-text">
-              Como a foto é da traseira, que tal incluir uma foto da frente do carro mostrando o painel sem a credencial? Isso
-              dá mais credibilidade para a ocorrência.
+        <div class="preview-body-inner" :inert="hasActiveSubOverlay || undefined">
+          <div v-if="showRestartConfirm" class="restart-confirm-banner" role="alertdialog" aria-labelledby="restart-confirm-text">
+            <p id="restart-confirm-text" class="restart-confirm-text">
+              {{ discardIntent === 'close' ? 'Descartar esta foto e sair do registro?' : 'Descartar as fotos e recomeçar?' }}
             </p>
-          </div>
-
-          <!-- Anúncio premiado fechado antes da recompensa: a 2ª foto não foi analisada -->
-          <div v-if="secondPhotoAdBlocked" class="second-photo-error-alert" role="status">
-            <span class="second-photo-error-icon" aria-hidden="true">🎬</span>
-            <div class="second-photo-error-body">
-              <p class="second-photo-error-text">
-                A 2ª foto não foi analisada porque o anúncio foi fechado antes do fim.
-              </p>
-              <button type="button" class="btn-reanalyze-second-photo"
-                @click="handleRetrySecondPhotoWithAd">
-                Assistir anúncio e analisar
-              </button>
-            </div>
-          </div>
-          <!-- Erro ao tentar validar a 2ª foto (mantém a 1ª foto preservada) -->
-          <div v-if="secondPhotoError" class="second-photo-error-alert" role="alert">
-            <span class="second-photo-error-icon" aria-hidden="true">⚠️</span>
-            <div class="second-photo-error-body">
-              <p class="second-photo-error-text">{{ secondPhotoError }}</p>
-              <button v-if="canReanalyzeSecondPhoto && lastSecondSelectedFile" type="button" class="btn-reanalyze-second-photo"
-                @click="handleReanalyzeSecondPhoto">
-                <span aria-hidden="true">🔄 </span>Analisar novamente
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Alerta de Possível Credencial à Vista (exibido antes de salvar a ocorrência) -->
-        <div
-          v-if="detectedPossibleCredential && selectedNatureza !== 'urbana'"
-          class="credential-review-alert"
-          role="alert"
-        >
-          <span class="credential-alert-icon" aria-hidden="true">🪪</span>
-          <div class="credential-alert-content">
-            <strong class="credential-alert-title">Aviso: A imagem será validada</strong>
-            <p class="credential-alert-desc">
-              Há suspeita de credencial válida no para-brisa do veículo. Ao salvar, esta ocorrência ficará em análise e passará por revisão antes de aparecer no mapa.
-            </p>
-          </div>
-        </div>
-
-        <!-- Campo de Breve Descrição (exclusivo para Mobilidade Urbana, máx 300 caracteres) -->
-        <div v-if="selectedNatureza === 'urbana'" class="urban-description-box glass">
-          <div class="urban-desc-header">
-            <label for="incident-urban-desc" class="urban-desc-label">
-              Breve descrição:
-            </label>
-            <span class="urban-desc-counter" :class="{ 'is-limit': urbanDescricao.length >= 300 }">
-              {{ urbanDescricao.length }}/300
-            </span>
-          </div>
-          <textarea
-            id="incident-urban-desc"
-            v-model="urbanDescricao"
-            maxlength="300"
-            rows="3"
-            class="urban-desc-textarea"
-            placeholder="Descreva o problema de acessibilidade urbana (ex: buraco na calçada, rampa quebrada, piso tátil danificado)..."
-          ></textarea>
-        </div>
-
-        <div class="location-box glass">
-          <div class="location-header">
-            <span class="loc-icon" aria-hidden="true">📍</span>
-            <div class="loc-text">
-              <div class="loc-title-row">
-                <strong>Local da ocorrência</strong>
-                <span v-if="locationSource === 'exif'" class="source-badge is-exif">
-                  <span aria-hidden="true">📷 </span>Da foto
-                </span>
-                <span v-else-if="locationSource === 'device'" class="source-badge is-gps">
-                  <span aria-hidden="true">📡 </span>GPS do dispositivo
-                </span>
-                <span v-else-if="locationSource === 'manual'" class="source-badge is-manual">
-                  <span aria-hidden="true">✏️ </span>Ajustado no mapa
-                </span>
-                <span v-else class="source-badge is-fallback">
-                  <span aria-hidden="true">⚠️ </span>Posição aproximada
-                </span>
-              </div>
-              <p v-if="addressText" class="loc-address" aria-live="polite">
-                <span v-if="isResolvingAddress" class="loc-loading" aria-hidden="true">⏳ </span>
-                {{ addressText }}
-              </p>
-            </div>
-          </div>
-
-          <!-- Divulgação progressiva: por padrão mostra só o endereço; "Corrigir local" revela as ações -->
-          <button v-if="isLocationValid && !isEditingAddress && !isAdjustingLocation" type="button"
-            class="btn-link-correct-location" :aria-expanded="showLocationActions ? 'true' : 'false'"
-            aria-controls="incident-location-actions" @click="showLocationActions = !showLocationActions">
-            {{ showLocationActions ? 'Ocultar opções de local' : 'Corrigir local' }}
-          </button>
-
-          <!-- Ações de localização (GPS, Mapa e Editar Endereço) -->
-          <div v-if="(isLocationValid || isEditingAddress) && (showLocationActions || isEditingAddress || isAdjustingLocation)"
-            id="incident-location-actions" class="location-actions-bar">
-            <button 
-              type="button" 
-              class="btn-loc-action btn-refresh-gps" 
-              :disabled="isRefreshingGps"
-              @click="handleRefreshGps"
-            >
-              <span v-if="isRefreshingGps"><span aria-hidden="true">⏳ </span>Obtendo GPS...</span>
-              <span v-else><span aria-hidden="true">📍 </span>Usar meu GPS atual</span>
-            </button>
-
-            <button 
-              type="button" 
-              class="btn-loc-action btn-adjust" 
-              :class="{ 'is-active': isAdjustingLocation }"
-              @click="toggleAdjustLocation"
-            >
-              <span v-if="isAdjustingLocation"><span aria-hidden="true">✓ </span>Concluir ajuste</span>
-              <span v-else><span aria-hidden="true">🗺️ </span>Ajustar no mapa</span>
-            </button>
-
-            <button 
-              type="button" 
-              class="btn-loc-action btn-edit-address" 
-              :class="{ 'is-active': isEditingAddress }"
-              @click="toggleEditAddress"
-            >
-              <span v-if="isEditingAddress"><span aria-hidden="true">✓ </span>Concluir edição</span>
-              <span v-else><span aria-hidden="true">✏️ </span>Editar endereço</span>
-            </button>
-          </div>
-
-          <!-- Painel de Edição Manual de Endereço (Rua, Número e Bairro pré-preenchidos pelo GPS) -->
-          <div v-if="isEditingAddress" class="edit-address-panel">
-            <div class="edit-address-grid">
-              <div class="edit-field edit-field-street">
-                <label for="incident-street-input" class="edit-field-label">Rua / Logradouro</label>
-                <input
-                  id="incident-street-input"
-                  v-model="streetName"
-                  type="text"
-                  class="edit-field-input"
-                  :class="{ 'is-invalid': !!addressEditError }"
-                  placeholder="Ex: Av. Paulista"
-                  @input="handleManualAddressInput"
-                />
-              </div>
-
-              <div class="edit-field edit-field-number">
-                <label for="incident-number-input" class="edit-field-label">Número</label>
-                <input
-                  id="incident-number-input"
-                  v-model="streetNumber"
-                  type="text"
-                  class="edit-field-input"
-                  :class="{ 'is-invalid': !!addressEditError }"
-                  placeholder="Ex: 1000"
-                  @input="handleManualAddressInput"
-                />
-              </div>
-
-              <div class="edit-field edit-field-neighborhood">
-                <label for="incident-neighborhood-input" class="edit-field-label">Bairro</label>
-                <input
-                  id="incident-neighborhood-input"
-                  v-model="currentBairro"
-                  type="text"
-                  class="edit-field-input"
-                  :class="{ 'is-invalid': !!addressEditError }"
-                  placeholder="Ex: Bela Vista"
-                  @input="handleManualAddressInput"
-                />
-              </div>
-            </div>
-
-            <p v-if="isValidatingAddress" class="edit-address-status" role="status">
-              <span aria-hidden="true">⏳ </span>Verificando se o endereço está dentro do raio de {{ MAX_ADJUST_RADIUS_METERS }}m do GPS...
-            </p>
-            <div v-else-if="addressEditError" class="edit-address-error" role="alert">
-              <span aria-hidden="true">⚠️ </span>{{ addressEditError }}
-            </div>
-          </div>
-
-          <!-- Alerta Destacado: Endereço não identificado automaticamente (oculto durante o ajuste no mapa para evitar piscadas na UX) -->
-          <div v-if="!isLocationValid && !isResolvingAddress && !isAdjustingLocation" class="loc-required-alert">
-            <div class="loc-alert-header">
-              <span class="loc-alert-badge"><span aria-hidden="true">⚠️ </span>Endereço incompleto</span>
-              <p class="loc-alert-msg">
-                A <strong>cidade</strong> e o <strong>estado</strong> precisam ser identificados. Escolha uma das opções abaixo para
-                definir o local:
-              </p>
-            </div>
-            
-            <div class="loc-prominent-actions">
-              <button 
-                type="button" 
-                class="btn-prominent btn-prominent-gps" 
-                :disabled="isRefreshingGps"
-                @click="handleRefreshGps"
-              >
-                <span class="btn-prominent-icon" aria-hidden="true">📍</span>
-                <span class="btn-prominent-text">
-                  <span class="btn-prominent-title">{{ isRefreshingGps ? 'Consultando GPS...' : 'Usar meu GPS atual' }}</span>
-                  <span class="btn-prominent-sub">Obtém a posição exata do seu aparelho</span>
-                </span>
-              </button>
-
-              <button 
-                type="button" 
-                class="btn-prominent btn-prominent-map" 
-                :class="{ 'is-active': isAdjustingLocation }"
-                @click="toggleAdjustLocation"
-              >
-                <span class="btn-prominent-icon" aria-hidden="true">🗺️</span>
-                <span class="btn-prominent-text">
-                  <span class="btn-prominent-title">{{ isAdjustingLocation ? 'Concluir escolha' : 'Escolher no mapa' }}</span>
-                  <span class="btn-prominent-sub">Arraste o pino para a rua da ocorrência</span>
-                </span>
-              </button>
-            </div>
-          </div>
-
-          <p v-if="gpsStatusMessage" class="gps-msg" :class="{ 'is-error': gpsStatusIsError }" role="status" aria-live="polite">
-            {{ gpsStatusMessage }}
-          </p>
-
-          <!-- Mini mapa para ajuste fino se acionado -->
-          <div v-if="isAdjustingLocation" class="mini-map-container">
-            <div class="mini-map-header-row">
-              <p class="mini-map-hint">
-                Arraste o mapa para posicionar o pino no local da ocorrência (limite máximo de <strong>{{ MAX_ADJUST_RADIUS_METERS }}m</strong> do GPS).
-              </p>
-            </div>
-            <div class="mini-map-frame">
-              <MulteiMapDisplay
-                :initial-center="selectedLocation"
-                :pin-location="selectedLocation"
-                :anchor-location="gpsAnchorLocation"
-                :max-radius-meters="MAX_ADJUST_RADIUS_METERS"
-                height="280px"
-                @pin-location-change="handlePinChange"
-                @radius-limit-reached="handleRadiusLimitReached"
-                @user-location-found="handleMiniMapGpsFound"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div v-if="saveError" class="alert alert-error" role="alert">
-          {{ saveError }}
-        </div>
-
-        <!-- Confirmação inline antes de descartar fotos e endereço (sem confirm() nativo) -->
-        <div
-          v-if="showRestartConfirm"
-          class="modal-actions preview-actions"
-        >
-          <div class="restart-confirm" role="group" aria-labelledby="restart-confirm-text">
-            <p id="restart-confirm-text" class="restart-confirm-text">Descartar as fotos e recomeçar?</p>
             <div class="restart-confirm-actions">
               <button ref="restartCancelBtnRef" type="button" class="btn btn-secondary" @click="cancelRestart">
-                Cancelar
+                Continuar editando
               </button>
               <button type="button" class="btn btn-discard" @click="confirmRestart">
                 Descartar
               </button>
             </div>
           </div>
-        </div>
-        <div v-else class="modal-actions preview-actions">
-          <button ref="restartBtnRef" type="button" class="btn-link-restart" :disabled="isSaving" @click="requestRestart">
-            Recomeçar
-          </button>
-          <button 
-            type="button"
-            class="btn btn-primary btn-save-incident" 
-            :class="{ 'is-disabled-lock': !!addressEditError || !isLocationInBrazil }"
-            @click="handleSaveIncident" 
-            :disabled="isSaving || isResolvingAddress || isValidatingAddress || !!addressEditError || !isLocationInBrazil"
-          >
-            <span v-if="isSaving">Salvando...</span>
-            <span v-else-if="isResolvingAddress">Obtendo endereço...</span>
-            <span v-else-if="isValidatingAddress">Validando endereço...</span>
-            <span v-else>Salvar ocorrência</span>
-          </button>
-        </div>
-        <!-- Explica por que o ✕ fica desabilitado durante o salvamento final -->
-        <p v-if="isSaving" class="saving-note" role="status" aria-live="polite">
-          Salvando a ocorrência. Aguarde, não feche esta janela.
-        </p>
 
-        <!-- Modal de confirmação quando um veículo em infração é detectado na foto de Mobilidade Urbana -->
+          <div class="preview-natureza-row">
+            <span
+              class="verification-photo-badge"
+              :class="selectedNatureza === 'urbana' ? 'is-urbana' : 'is-traffic'"
+            >
+              <MulteiIcon :name="selectedNatureza === 'urbana' ? 'alert-triangle' : 'car'" :size="14" />
+              <span>{{ isAutoCategoryMode ? 'Detectado: ' : '' }}{{ selectedNatureza === 'urbana' ? 'Mobilidade urbana' : 'Infração de trânsito' }}</span>
+            </span>
+            <button type="button" class="btn-switch-natureza-inline" @click="toggleDetectedNatureza">
+              Alterar tipo
+            </button>
+          </div>
+
+          <div class="preview-container">
+            <img :src="currentPreviewPhoto" alt="Pré-visualização da foto com filtro de privacidade" class="preview-img" />
+            <button
+              v-if="previewPhotosList.length > 1"
+              type="button"
+              class="btn-switch-photo-corner"
+              @click="togglePreviewPhoto"
+            >
+              <MulteiIcon name="image" :size="14" />
+              <span>Foto {{ activePreviewPhotoIndex + 1 }}/{{ previewPhotosList.length }}</span>
+              <span class="visually-hidden">: alternar entre as fotos da ocorrência</span>
+              <MulteiIcon name="arrows-swap" :size="14" />
+            </button>
+            <button
+              type="button"
+              class="btn-zoom-preview"
+              aria-label="Ampliar foto para conferir desfoque de privacidade"
+              @click="isPreviewLightboxOpen = true"
+            >
+              <MulteiIcon name="zoom-in" :size="15" />
+              <span>Ampliar e conferir</span>
+            </button>
+          </div>
+
+          <p class="privacy-summary-pill" role="status">
+            <MulteiIcon name="shield-check" :size="16" />
+            <span>{{ privacyMaskSummaryText }}</span>
+          </p>
+
+          <fieldset v-if="selectedNatureza !== 'urbana'" class="verification-chip-group">
+            <legend class="verification-chip-legend">
+              Tipo de infração <span class="verification-chip-optional">(opcional)</span>
+            </legend>
+            <div class="verification-chip-list">
+              <label
+                v-for="opt in VERIFICATION_OPTIONS"
+                :key="opt.value || 'nao-sei'"
+                class="verification-chip"
+                :class="{ 'is-selected': detectedVerificacao === opt.value }"
+              >
+                <input
+                  v-model="detectedVerificacao"
+                  type="radio"
+                  name="incident-verification-type"
+                  class="verification-chip-input"
+                  :value="opt.value"
+                />
+                <span>{{ opt.label }}</span>
+              </label>
+            </div>
+            <p v-if="aiSuggestedVerificacao && detectedVerificacao === aiSuggestedVerificacao" class="verification-chip-hint">
+              Sugerido pela análise da IA. Altere se não estiver correto.
+            </p>
+          </fieldset>
+
+          <div v-if="selectedNatureza !== 'urbana'" class="second-photo-section">
+            <div v-if="!secondProcessedImageWebp" class="second-photo-add-wrap">
+              <template v-if="firstPhotoVehiclePlate">
+                <button
+                  v-if="!showSecondPhotoPicker"
+                  type="button"
+                  class="btn-add-second-photo"
+                  @click="openSecondPhotoPicker"
+                >
+                  <MulteiIcon name="plus" :size="16" />
+                  <span>Adicionar 2ª foto (opcional)</span>
+                </button>
+
+                <div v-else class="second-photo-picker-inline">
+                  <button type="button" class="btn btn-primary btn-second-picker" @click="triggerSecondCamera">
+                    <MulteiIcon name="camera" :size="16" />
+                    <span>Tirar 2ª foto</span>
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-second-picker" @click="triggerSecondGalleryPicker">
+                    <MulteiIcon name="image" :size="16" />
+                    <span>Galeria</span>
+                  </button>
+                  <button type="button" class="btn-cancel-second-picker" @click="showSecondPhotoPicker = false">
+                    Cancelar
+                  </button>
+                </div>
+              </template>
+              <p v-else class="second-photo-unavailable-note">
+                2ª foto indisponível: {{ isAutoCategoryMode ? 'para enviar frente e traseira, selecione "Tipo → Infração de trânsito" na câmera com a placa legível.' : 'a placa do veículo não ficou legível na 1ª foto.' }}
+              </p>
+            </div>
+
+            <div v-else class="second-photo-added-bar">
+              <span class="second-photo-added-badge">
+                <MulteiIcon name="check-circle" :size="16" />
+                <span>2/2 fotos adicionadas</span>
+              </span>
+              <button type="button" class="btn-remove-second-photo" @click="removeSecondPhoto">
+                Remover 2ª foto
+              </button>
+            </div>
+
+            <div
+              v-if="detectedIsRearView && firstPhotoVehiclePlate && !secondProcessedImageWebp"
+              class="rear-view-suggestion-alert"
+              role="status"
+            >
+              <MulteiIcon name="info" :size="17" class="rear-view-alert-icon" />
+              <p class="rear-view-alert-text">
+                Como a foto é da traseira, inclua a frente do veículo mostrando o painel sem credencial <strong>e a placa dianteira legível</strong>.
+              </p>
+            </div>
+
+            <div v-if="secondPhotoAdBlocked" class="second-photo-error-alert" role="status">
+              <MulteiIcon name="alert-triangle" :size="17" class="second-photo-error-icon" />
+              <div class="second-photo-error-body">
+                <p class="second-photo-error-text">
+                  A 2ª foto não foi analisada porque o anúncio foi fechado antes do fim.
+                </p>
+                <button type="button" class="btn-reanalyze-second-photo" @click="handleRetrySecondPhotoWithAd">
+                  Assistir anúncio e analisar
+                </button>
+              </div>
+            </div>
+
+            <div v-if="secondPhotoError" class="second-photo-error-alert" role="alert">
+              <MulteiIcon name="alert-triangle" :size="17" class="second-photo-error-icon" />
+              <div class="second-photo-error-body">
+                <p class="second-photo-error-text">{{ secondPhotoError }}</p>
+                <button
+                  v-if="canReanalyzeSecondPhoto && lastSecondSelectedFile"
+                  type="button"
+                  class="btn-reanalyze-second-photo"
+                  @click="handleReanalyzeSecondPhoto"
+                >
+                  <MulteiIcon name="refresh" :size="14" />
+                  <span>Analisar novamente</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div
+            v-if="detectedPossibleCredential && selectedNatureza !== 'urbana'"
+            class="credential-review-alert"
+            role="alert"
+          >
+            <MulteiIcon name="card" :size="19" class="credential-alert-icon" />
+            <div class="credential-alert-content">
+              <strong class="credential-alert-title">Aviso: a imagem será validada</strong>
+              <p class="credential-alert-desc">
+                Há suspeita de credencial válida no para-brisa do veículo. Ao salvar, esta ocorrência passará por revisão antes de aparecer no mapa.
+              </p>
+            </div>
+          </div>
+
+          <div v-if="selectedNatureza === 'urbana'" class="urban-description-box">
+            <div class="urban-desc-header">
+              <label for="incident-urban-desc" class="urban-desc-label">Breve descrição:</label>
+              <span class="urban-desc-counter" :class="{ 'is-limit': urbanDescricao.length >= 300 }">
+                {{ urbanDescricao.length }}/300
+              </span>
+            </div>
+            <textarea
+              id="incident-urban-desc"
+              v-model="urbanDescricao"
+              maxlength="300"
+              rows="3"
+              class="urban-desc-textarea"
+              placeholder="Descreva o problema de acessibilidade urbana (ex.: buraco na calçada, rampa quebrada, piso tátil danificado)..."
+            ></textarea>
+            <p v-if="wasUrbanDescSuggestedByAi" class="urban-desc-ai-hint">
+              Texto sugerido pela IA. Revise ou edite se necessário.
+            </p>
+          </div>
+
+          <!-- Local da ocorrência (mantém as 3 ações: Ajustar no mapa, GPS atual e Editar endereço) -->
+          <div class="location-box">
+            <div class="location-header">
+              <MulteiIcon name="map-pin" :size="18" class="loc-icon" />
+              <div class="loc-text">
+                <div class="loc-title-row">
+                  <strong>Local da ocorrência</strong>
+                  <span v-if="locationSource === 'exif'" class="source-badge is-exif">Da foto</span>
+                  <span v-else-if="locationSource === 'device'" class="source-badge is-gps">GPS do dispositivo</span>
+                  <span v-else-if="locationSource === 'manual'" class="source-badge is-manual">Ajustado no mapa</span>
+                  <span v-else class="source-badge is-fallback">Posição aproximada</span>
+                </div>
+                <p v-if="addressText" class="loc-address" aria-live="polite">
+                  {{ addressText }}
+                </p>
+              </div>
+            </div>
+
+            <button
+              v-if="isLocationValid && !isEditingAddress && !isAdjustingLocation"
+              type="button"
+              class="btn-link-correct-location"
+              :aria-expanded="showLocationActions ? 'true' : 'false'"
+              aria-controls="incident-location-actions"
+              @click="showLocationActions = !showLocationActions"
+            >
+              {{ showLocationActions ? 'Ocultar opções de local' : 'Corrigir local' }}
+            </button>
+
+            <div
+              v-if="(isLocationValid || isEditingAddress) && (showLocationActions || isEditingAddress || isAdjustingLocation)"
+              id="incident-location-actions"
+              class="location-actions-bar"
+            >
+              <button
+                type="button"
+                class="btn-loc-action btn-adjust"
+                :class="{ 'is-active': isAdjustingLocation }"
+                @click="toggleAdjustLocation"
+              >
+                <MulteiIcon :name="isAdjustingLocation ? 'check' : 'map'" :size="15" />
+                <span>{{ isAdjustingLocation ? 'Concluir ajuste' : 'Ajustar no mapa' }}</span>
+              </button>
+
+              <button
+                type="button"
+                class="btn-loc-action btn-refresh-gps"
+                :disabled="isRefreshingGps"
+                @click="handleRefreshGps"
+              >
+                <MulteiIcon :name="isRefreshingGps ? 'clock' : 'crosshair'" :size="15" />
+                <span>{{ isRefreshingGps ? 'Obtendo GPS...' : 'Usar meu GPS atual' }}</span>
+              </button>
+
+              <button
+                type="button"
+                class="btn-loc-action btn-edit-address"
+                :class="{ 'is-active': isEditingAddress }"
+                @click="toggleEditAddress"
+              >
+                <MulteiIcon :name="isEditingAddress ? 'check' : 'edit'" :size="15" />
+                <span>{{ isEditingAddress ? 'Concluir edição' : 'Editar endereço' }}</span>
+              </button>
+            </div>
+
+            <div v-if="isEditingAddress" class="edit-address-panel">
+              <div class="edit-address-grid">
+                <div class="edit-field edit-field-street">
+                  <label for="incident-street-input" class="edit-field-label">Rua / Logradouro</label>
+                  <input
+                    id="incident-street-input"
+                    v-model="streetName"
+                    type="text"
+                    class="edit-field-input"
+                    :class="{ 'is-invalid': !!addressEditError }"
+                    :aria-invalid="addressEditError ? 'true' : undefined"
+                    :aria-describedby="addressEditError ? 'manual-address-edit-error' : undefined"
+                    placeholder="Ex.: Av. Paulista"
+                    @input="handleManualAddressInput"
+                  />
+                </div>
+
+                <div class="edit-field edit-field-number">
+                  <label for="incident-number-input" class="edit-field-label">Número</label>
+                  <input
+                    id="incident-number-input"
+                    v-model="streetNumber"
+                    type="text"
+                    class="edit-field-input"
+                    :class="{ 'is-invalid': !!addressEditError }"
+                    :aria-invalid="addressEditError ? 'true' : undefined"
+                    :aria-describedby="addressEditError ? 'manual-address-edit-error' : undefined"
+                    placeholder="Ex.: 1000"
+                    @input="handleManualAddressInput"
+                  />
+                </div>
+
+                <div class="edit-field edit-field-neighborhood">
+                  <label for="incident-neighborhood-input" class="edit-field-label">Bairro</label>
+                  <input
+                    id="incident-neighborhood-input"
+                    v-model="currentBairro"
+                    type="text"
+                    class="edit-field-input"
+                    :class="{ 'is-invalid': !!addressEditError }"
+                    :aria-invalid="addressEditError ? 'true' : undefined"
+                    :aria-describedby="addressEditError ? 'manual-address-edit-error' : undefined"
+                    placeholder="Ex.: Bela Vista"
+                    @input="handleManualAddressInput"
+                  />
+                </div>
+              </div>
+
+              <p v-if="isValidatingAddress" class="edit-address-status" role="status">
+                Verificando se o endereço está dentro do raio de {{ MAX_ADJUST_RADIUS_METERS }} m do GPS...
+              </p>
+              <div v-else-if="addressEditError" id="manual-address-edit-error" class="edit-address-error" role="alert">
+                {{ addressEditError }}
+              </div>
+
+              <div class="edit-address-footer-actions">
+                <button type="button" class="btn-cancel-address-edit" @click="cancelEditAddress">
+                  Cancelar e restaurar
+                </button>
+              </div>
+            </div>
+
+            <div v-if="!isLocationValid && !isResolvingAddress && !isAdjustingLocation" class="loc-required-alert">
+              <div class="loc-alert-header">
+                <span class="loc-alert-badge">
+                  <MulteiIcon name="alert-triangle" :size="15" />
+                  <span>Endereço incompleto</span>
+                </span>
+                <p class="loc-alert-msg">
+                  A <strong>cidade</strong> e o <strong>estado</strong> precisam ser identificados. Escolha uma das opções abaixo:
+                </p>
+              </div>
+
+              <div class="loc-prominent-actions">
+                <button
+                  type="button"
+                  class="btn-prominent btn-prominent-gps"
+                  :disabled="isRefreshingGps"
+                  @click="handleRefreshGps"
+                >
+                  <MulteiIcon name="crosshair" :size="20" class="btn-prominent-icon" />
+                  <span class="btn-prominent-text">
+                    <span class="btn-prominent-title">{{ isRefreshingGps ? 'Consultando GPS...' : 'Usar meu GPS atual' }}</span>
+                    <span class="btn-prominent-sub">Obtém a posição exata do seu aparelho</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  class="btn-prominent btn-prominent-map"
+                  :class="{ 'is-active': isAdjustingLocation }"
+                  @click="toggleAdjustLocation"
+                >
+                  <MulteiIcon name="map" :size="20" class="btn-prominent-icon" />
+                  <span class="btn-prominent-text">
+                    <span class="btn-prominent-title">{{ isAdjustingLocation ? 'Concluir escolha' : 'Ajustar no mapa' }}</span>
+                    <span class="btn-prominent-sub">Arraste o pino para a rua da ocorrência</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <p v-if="gpsStatusMessage" class="gps-msg" :class="{ 'is-error': gpsStatusIsError }" role="status" aria-live="polite">
+              {{ gpsStatusMessage }}
+            </p>
+
+            <div v-if="isAdjustingLocation" class="mini-map-container">
+              <div class="mini-map-header-row">
+                <p class="mini-map-hint">
+                  Arraste o mapa para posicionar o pino no local da ocorrência (raio máximo de <strong>{{ MAX_ADJUST_RADIUS_METERS }} m</strong> do GPS).
+                </p>
+              </div>
+              <div class="mini-map-frame">
+                <MulteiMapDisplay
+                  :initial-center="selectedLocation"
+                  :pin-location="selectedLocation"
+                  :anchor-location="gpsAnchorLocation"
+                  :max-radius-meters="MAX_ADJUST_RADIUS_METERS"
+                  height="280px"
+                  @pin-location-change="handlePinChange"
+                  @radius-limit-reached="handleRadiusLimitReached"
+                  @user-location-found="handleMiniMapGpsFound"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div v-if="saveError" class="alert alert-error" role="alert">
+            {{ saveError }}
+          </div>
+
+          <div v-if="!showRestartConfirm" class="modal-actions preview-actions">
+            <button ref="restartBtnRef" type="button" class="btn-link-restart" :disabled="isSaving" @click="requestRestart('restart')">
+              Recomeçar
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary btn-save-incident"
+              :class="{ 'is-disabled-lock': !!addressEditError || !isLocationInBrazil }"
+              :disabled="isSaving || isResolvingAddress || isValidatingAddress || !!addressEditError || !isLocationInBrazil"
+              @click="handleSaveIncident"
+            >
+              <span v-if="isSaving">{{ savePhaseText }}</span>
+              <span v-else-if="isResolvingAddress">Obtendo endereço...</span>
+              <span v-else-if="isValidatingAddress">Validando endereço...</span>
+              <span v-else>Salvar ocorrência</span>
+            </button>
+          </div>
+          <div v-if="isSaving" class="saving-note-wrap" role="status" aria-live="polite">
+            <p class="saving-note">{{ savePhaseText }} Aguarde um instante.</p>
+            <button v-if="canForceCancelSave" type="button" class="btn-cancel-save-stall" @click="forceCancelSave">
+              Cancelar envio
+            </button>
+          </div>
+        </div>
+
+        <div
+          v-if="isPreviewLightboxOpen"
+          class="preview-lightbox-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Foto ampliada para conferência de privacidade"
+          @click.self="isPreviewLightboxOpen = false"
+        >
+          <div class="preview-lightbox-bar">
+            <span class="preview-lightbox-label">Conferência de privacidade</span>
+            <button
+              type="button"
+              class="preview-lightbox-close"
+              aria-label="Fechar foto ampliada"
+              data-modal-initial-focus
+              @click="isPreviewLightboxOpen = false"
+            >
+              <MulteiIcon name="x" :size="20" />
+            </button>
+          </div>
+          <div class="preview-lightbox-stage">
+            <img :src="currentPreviewPhoto" alt="Pré-visualização ampliada com filtro de privacidade" class="preview-lightbox-img" />
+          </div>
+        </div>
+
         <div v-if="showSwitchToTrafficModal" class="switch-natureza-overlay" @click.stop>
           <div class="switch-natureza-card" role="dialog" aria-modal="true" aria-labelledby="switch-natureza-title">
-            <div class="switch-natureza-icon" aria-hidden="true">🚗</div>
+            <div class="switch-natureza-icon" aria-hidden="true">
+              <MulteiIcon name="car" :size="28" />
+            </div>
             <h3 id="switch-natureza-title" class="switch-natureza-title">
-              Parece que tem um veículo na imagem. Quer alterar o tipo de ocorrência para infração de trânsito?
+              Identificamos um veículo na imagem. Qual tipo descreve melhor este registro?
             </h3>
             <div class="switch-natureza-actions">
-              <button
-                type="button"
-                class="btn btn-secondary"
-                @click="declineSwitchToTraffic"
-              >
-                Não
+              <button type="button" class="btn btn-primary" @click="confirmSwitchToTraffic">
+                Mudar para infração de trânsito
               </button>
-              <button
-                type="button"
-                class="btn btn-primary"
-                @click="confirmSwitchToTraffic"
-              >
-                Sim
+              <button type="button" class="btn btn-secondary" @click="declineSwitchToTraffic">
+                Manter mobilidade urbana
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Etapa 4: Sucesso (exibida imediatamente, sem véu de carregamento) -->
+      <!-- Etapa 4: Sucesso (botões acima; banner AdSense ABAIXO com rótulo "Publicidade" — F6, F47, F52) -->
       <div v-if="step === 'success'" class="step-success">
-        <div class="success-icon" aria-hidden="true">✅</div>
+        <div class="success-icon" aria-hidden="true">
+          <MulteiIcon name="check-circle" :size="38" />
+        </div>
         <h3 class="success-title">Ocorrência registrada!</h3>
         <p v-if="savedForCredentialReview" class="success-desc">
           A ocorrência foi enviada para validação porque há suspeita de credencial válida na foto. Ela ficará visível no mapa após a revisão.
         </p>
         <p v-else class="success-desc">
-          {{ successDescription }}
+          {{ successDescription }} Seu registro contribui com dados para apoiar a fiscalização (não gera multa oficial).
         </p>
 
-        <!-- "Me avise quando resolver": só depois que a ocorrência de Mobilidade urbana foi criada -->
         <MulteiResolutionAlertSignup
           v-if="!savedForCredentialReview && lastCreatedIncident?.id && lastCreatedIncident?.natureza === 'urbana'"
           :key="lastCreatedIncident.id"
@@ -689,28 +869,8 @@
           class="success-alert-signup"
         />
 
-        <!-- Banner pequeno (320x50) com espaço FIXO reservado desde o primeiro quadro, acima dos botões:
-             o carregamento do anúncio nunca desloca os botões; se não for preenchido, o espaço permanece neutro. -->
-        <div
-          v-if="successAdSlot"
-          class="success-ad-banner-slot"
-          :aria-hidden="isSuccessAdFilled ? undefined : 'true'"
-        >
-          <AdSenseBanner
-            :ad-slot="successAdSlot"
-            :width="320"
-            :height="50"
-            :timeout-ms="2500"
-            label=""
-            @ready="handleSuccessAdReady"
-          />
-        </div>
-
         <div class="success-actions-row mt-4">
-          <div
-            v-if="!savedForCredentialReview && lastCreatedIncident"
-            class="created-share-tooltip-wrap"
-          >
+          <div v-if="!savedForCredentialReview && lastCreatedIncident" class="created-share-tooltip-wrap">
             <button
               type="button"
               class="btn btn-share-created"
@@ -718,31 +878,36 @@
               :aria-busy="isSharingCreatedIncident ? 'true' : undefined"
               @click="handleShareCreatedIncident"
             >
-              <svg
-                class="share-icon-svg"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <circle cx="18" cy="5" r="3.2" fill="currentColor" stroke="none" />
-                <circle cx="6" cy="12" r="3.2" fill="currentColor" stroke="none" />
-                <circle cx="18" cy="19" r="3.2" fill="currentColor" stroke="none" />
-                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
-                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
-              </svg>
+              <MulteiIcon name="share" :size="17" />
               <span>{{ isSharingCreatedIncident ? 'Gerando imagem...' : 'Compartilhar ocorrência' }}</span>
             </button>
-            <span
-              v-if="createdShareFeedback"
-              class="created-share-tooltip"
-              role="status"
-              aria-live="polite"
-            >
+            <span v-if="createdShareFeedback" class="created-share-tooltip" role="status" aria-live="polite">
               {{ createdShareFeedback }}
             </span>
           </div>
+          <button type="button" class="btn btn-secondary btn-register-another" @click="startNewIncident">
+            <MulteiIcon name="plus" :size="17" />
+            <span>Registrar outra</span>
+          </button>
           <button type="button" class="btn btn-primary" @click="emit('close')">
             Fechar
           </button>
+        </div>
+
+        <div
+          v-if="successAdSlot"
+          class="success-ad-banner-slot"
+          data-manual-ad-banner
+          :aria-hidden="isSuccessAdFilled ? undefined : 'true'"
+        >
+          <AdSenseBanner
+            :ad-slot="successAdSlot"
+            :width="320"
+            :height="50"
+            :timeout-ms="2500"
+            label="Publicidade"
+            @ready="handleSuccessAdReady"
+          />
         </div>
       </div>
     </div>
@@ -752,6 +917,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
 import LoadingSpinner from './LoadingSpinner.vue';
+import MulteiIcon from './MulteiIcon.vue';
 import MulteiGpsDeniedHelp from './GpsDeniedHelp.vue';
 import AdSenseBanner from '../AdSenseBanner.vue';
 import {
@@ -767,13 +933,22 @@ import {
   prepareImageForGemini,
   resizeImageForServer,
   areImagesVisuallyIdentical,
-              generateIncidentShareCardFile
+  generateIncidentShareCardFile,
+  encodeIncidentShareToken
 } from '../../services/imageProcessor';
 import {
-              preloadRewardedAd,
-              prepareRewardedAdWithTimeout,
-              disposeRewardedAdSession
-            } from '../../services/rewardedAdService';
+  getReadyRewardedAd,
+  prepareRewardedAdWithTimeout
+} from '../../services/rewardedAdService';
+import {
+  shouldShowRewardedGate,
+  getAdRequiredReason,
+  recordCompletedAiValidation,
+  recordSavedOccurrence,
+  resetAdCounters,
+  maybePreloadRewardedAd,
+  resolveValidationAdUnit
+} from '../../utils/multeiRewardedGate';
             import {
   saveIncidentToFirebase,
   normalizeVerificacao,
@@ -795,7 +970,11 @@ import { useModalAccessibility } from '../../composables/useModalAccessibility';
 const props = defineProps({
   currentLocation: {
     type: Object,
-    required: true
+    default: null
+  },
+  fallbackLocation: {
+    type: Object,
+    default: () => ({ latitude: -23.55052, longitude: -46.633308 })
   },
   appsScriptUrl: {
     type: String,
@@ -809,45 +988,148 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'incidentCreated', 'gpsEnabled']);
 
+const getSafeSeedCoords = () => {
+  const src = props.currentLocation || props.fallbackLocation || { latitude: -23.55052, longitude: -46.633308 };
+  const lat = Number(src?.latitude);
+  const lng = Number(src?.longitude);
+  return Number.isFinite(lat) && Number.isFinite(lng)
+    ? { latitude: lat, longitude: lng }
+    : { latitude: -23.55052, longitude: -46.633308 };
+};
+
+const hasRealPropGps = () =>
+  Boolean(
+    props.currentLocation &&
+    Number.isFinite(Number(props.currentLocation.latitude)) &&
+    Number.isFinite(Number(props.currentLocation.longitude))
+  );
+
+const seedCoords = getSafeSeedCoords();
 const OUTSIDE_BRAZIL_ERROR_MSG = 'Ocorrências no Multei só podem ser incluídas no Brasil.';
+const INAPPROPRIATE_PHOTO_MSG =
+  'Esta imagem não pôde ser aceita pelas diretrizes do Multei. Envie uma foto nítida do veículo ou do problema na via.';
+const DRAFT_STORAGE_KEY = 'multei_incident_draft_meta_v1';
+
 const isLocationInBrazil = ref(
-  isCoordinateInBrazilBounds(props.currentLocation.latitude, props.currentLocation.longitude)
+  isCoordinateInBrazilBounds(seedCoords.latitude, seedCoords.longitude)
 );
 
 const modalCardRef = ref(null);
 const galleryInputRef = ref(null);
-    const secondGalleryInputRef = ref(null);
-const step = ref('category');
+const secondGalleryInputRef = ref(null);
+const step = ref('upload');
+const isAutoCategoryMode = ref(true);
+const launchedDirectCamera = ref(false);
 const selectedNatureza = ref('infracao_veicular');
 const urbanDescricao = ref('');
+const wasUrbanDescSuggestedByAi = ref(false);
 const showSwitchToTrafficModal = ref(false);
+const isPreviewLightboxOpen = ref(false);
+const hasActiveSubOverlay = computed(
+  () => Boolean(showSwitchToTrafficModal.value || isPreviewLightboxOpen.value || showCamera.value)
+);
 const pendingVehicleVerification = ref('');
 const showCamera = ref(false);
-    const isCapturingSecondPhoto = ref(false);
+const isCapturingSecondPhoto = ref(false);
 const isActivatingGpsForReport = ref(false);
 const gpsActivationError = ref('');
+const discardIntent = ref('restart');
+const lastMaskedPlatesCount = ref(0);
+const lastMaskedFacesCount = ref(0);
+const pendingAdTarget = ref('first');
+const pendingAdReason = ref('analyses');
+const isAdLoadingOnClick = ref(false);
+const savePhaseText = ref('Preparando envio...');
+const canForceCancelSave = ref(false);
+let saveStallTimer = null;
+let saveRunId = 0;
+let gpsStatusTimer = null;
+let addressEditSnapshot = null;
 
 const triggerGalleryPicker = () => {
   galleryInputRef.value?.click();
 };
 
-      // Título do modal separado em ícone decorativo (aria-hidden) + texto
-      const modalTitleIcon = computed(() => {
-        if (!props.isGpsEnabled && step.value !== 'success') return '📍';
-        if (step.value === 'category') return '';
-        return selectedNatureza.value === 'urbana' ? '🚧' : '♿';
-      });
+const openCameraForFirstPhoto = () => {
+  isCapturingSecondPhoto.value = false;
+  showCamera.value = true;
+};
+
+const handleOpenGalleryFromCamera = () => {
+  const isSecond = isCapturingSecondPhoto.value;
+  showCamera.value = false;
+  isCapturingSecondPhoto.value = false;
+  launchedDirectCamera.value = false;
+  nextTick(() => {
+    if (isSecond) {
+      secondGalleryInputRef.value?.click();
+    } else {
+      galleryInputRef.value?.click();
+    }
+  });
+};
+
+const handleChooseCategoryFromCamera = () => {
+  showCamera.value = false;
+  isCapturingSecondPhoto.value = false;
+  launchedDirectCamera.value = false;
+  step.value = 'category';
+};
+
+const toggleDetectedNatureza = () => {
+  isAutoCategoryMode.value = false;
+  if (selectedNatureza.value === 'urbana') {
+    selectedNatureza.value = 'infracao_veicular';
+    if (pendingVehicleVerification.value && !detectedVerificacao.value) {
+      detectedVerificacao.value = pendingVehicleVerification.value;
+      aiSuggestedVerificacao.value = pendingVehicleVerification.value;
+    }
+  } else {
+    selectedNatureza.value = 'urbana';
+    detectedPossibleCredential.value = false;
+  }
+};
+
+const privacyMaskSummaryText = computed(() => {
+  const p = lastMaskedPlatesCount.value;
+  const f = lastMaskedFacesCount.value;
+  const parts = [];
+  if (p > 0) parts.push(`${p} ${p === 1 ? 'placa' : 'placas'}`);
+  if (f > 0) parts.push(`${f} ${f === 1 ? 'rosto' : 'rostos'}`);
+  if (parts.length > 0) {
+    return `${parts.join(' e ')} ocultado${p + f > 1 ? 's' : ''} automaticamente — amplie para conferir antes de salvar.`;
+  }
+  return 'Nenhum rosto ou placa detectado — amplie a foto para conferir antes de salvar.';
+});
+
+const activeWizardStep = computed(() => {
+  if (step.value === 'success') return 3;
+  if (step.value === 'preview' || step.value === 'analyzing' || step.value === 'ad-optin' || step.value === 'ad-required') {
+    return 2;
+  }
+  return 1;
+});
+
+const modalTitleIconName = computed(() => {
+  if (!props.isGpsEnabled && step.value !== 'success') return 'map-pin';
+  if (step.value === 'success') return 'check-circle';
+  if (step.value === 'ad-optin' || step.value === 'ad-required') return 'play-circle';
+  if (step.value === 'analyzing') return 'shield-check';
+  if (step.value === 'error') return 'alert-triangle';
+  return 'camera';
+});
 
 const modalTitle = computed(() => {
-  if (!props.isGpsEnabled && step.value !== 'success') {
-    return 'GPS necessário';
-  }
-  if (step.value === 'category') {
-    return 'Registrar ocorrência';
-  }
-  return selectedNatureza.value === 'urbana'
-    ? 'Mobilidade urbana'
-    : 'Infração de trânsito';
+  if (!props.isGpsEnabled && step.value !== 'success') return 'GPS necessário';
+  if (step.value === 'category') return 'Tipo de ocorrência';
+  if (step.value === 'upload') return 'Enviar foto';
+  if (step.value === 'ad-optin') return 'Apoie o Multei';
+  if (step.value === 'ad-required') return 'Anúncio não concluído';
+  if (step.value === 'analyzing') return 'Analisando foto';
+  if (step.value === 'error') return 'Foto não aceita';
+  if (step.value === 'preview') return 'Revisar e salvar';
+  if (step.value === 'success') return 'Ocorrência registrada';
+  return 'Registrar ocorrência';
 });
 
       // Permissão de localização negada pelo navegador: exibe instruções específicas (MulteiGpsDeniedHelp)
@@ -900,6 +1182,7 @@ const handleActivateGpsForReport = async () => {
 
 const handleSelectCategory = (natureza) => {
   if (!isLocationInBrazil.value) return;
+  isAutoCategoryMode.value = false;
   selectedNatureza.value = natureza;
   step.value = 'upload';
 };
@@ -928,23 +1211,23 @@ const isSaving = ref(false);
       const showLocationActions = ref(false);
       const aiSuggestedVerificacao = ref('');
 
-      // Opções do tipo de infração (opcional) — mesmos valores do v-model detectedVerificacao
       const VERIFICATION_OPTIONS = [
-        { value: 'exclusiva', icon: '♿', label: 'Vaga exclusiva' },
-        { value: 'transferencia', icon: '♿↔', label: 'Área de transferência' },
-        { value: 'pedestre', icon: '🚷', label: 'Faixa de pedestres' },
+        { value: 'exclusiva', icon: '', label: 'Vaga exclusiva' },
+        { value: 'transferencia', icon: '', label: 'Área de transferência' },
+        { value: 'pedestre', icon: '', label: 'Faixa de pedestres' },
         { value: '', icon: '', label: 'Não sei' }
       ];
 
 const { focusInitialElement } = useModalAccessibility({
   modalRef: modalCardRef,
-  // Durante a análise, Esc cancela a análise e fecha; só fica bloqueado durante o salvamento final
-  canClose: () => !isSaving.value,
+  canClose: () => !isSaving.value || canForceCancelSave.value,
   onRequestClose: () => {
-    if (showCamera.value) {
-      showCamera.value = false;
-      isCapturingSecondPhoto.value = false;
+    if (isPreviewLightboxOpen.value) {
+      isPreviewLightboxOpen.value = false;
       return 'subview';
+    }
+    if (showCamera.value) {
+      return handleCameraCancel() === 'closed' ? 'closed' : 'subview';
     }
     if (showSwitchToTrafficModal.value) {
       declineSwitchToTraffic();
@@ -952,6 +1235,14 @@ const { focusInitialElement } = useModalAccessibility({
     }
     if (showRestartConfirm.value) {
       cancelRestart();
+      return 'subview';
+    }
+    if (step.value === 'preview' && processedImageWebp.value && !isSaving.value) {
+      requestRestart('close');
+      return 'subview';
+    }
+    if (isSaving.value && canForceCancelSave.value) {
+      forceCancelSave();
       return 'subview';
     }
     if (isAnalyzing.value) {
@@ -963,11 +1254,21 @@ const { focusInitialElement } = useModalAccessibility({
 });
 
 watch(
-  [step, showCamera, showSwitchToTrafficModal, () => props.isGpsEnabled],
+  [step, showCamera, showSwitchToTrafficModal, isPreviewLightboxOpen, () => props.isGpsEnabled],
   () => {
     nextTick(() => {
       focusInitialElement();
     });
+  }
+);
+
+watch(
+  () => props.isGpsEnabled,
+  (enabled, prev) => {
+    if (enabled && !prev && isLocationInBrazil.value && step.value === 'upload' && !processedImageWebp.value) {
+      launchedDirectCamera.value = true;
+      showCamera.value = true;
+    }
   }
 );
 
@@ -1122,21 +1423,14 @@ const validateTypedAddressRadius = async () => {
     return { valid: true };
   }
 
-  const outOfRadiusMessage = 'O endereço digitado está fora do raio máximo permitido';
+  const outOfRadiusMessage = `O endereço digitado está a mais de ${MAX_ADJUST_RADIUS_METERS} m do local do GPS. Ajuste o pino no mapa ou informe um endereço próximo.`;
+  const notFoundMessage = 'Endereço não encontrado próximo ao local. Confira o nome da rua ou ajuste o pino no mapa.';
+  const networkErrorMessage = 'Não foi possível validar o endereço agora. Verifique sua conexão e tente novamente.';
   const isSemNumero = /^s\s*\/?\s*n$/i.test(sNum);
   const typedDigits = !isSemNumero && sNum ? parseInt(sNum.replace(/\D/g, ''), 10) : NaN;
   const gpsDigits = gpsResolvedStreetNumber.value
     ? parseInt(gpsResolvedStreetNumber.value.replace(/\D/g, ''), 10)
     : NaN;
-
-  // 1. Se o sistema identificou o número da rua via GPS, mantém a trava estrita de diferença máxima (200)
-  // para impedir brecha de informar numeração fora do raio
-  if (sameStreetAsGps && Number.isFinite(typedDigits) && Number.isFinite(gpsDigits)) {
-    if (Math.abs(typedDigits - gpsDigits) > MAX_ADJUST_RADIUS_METERS) {
-      addressEditError.value = outOfRadiusMessage;
-      return { valid: false, message: outOfRadiusMessage };
-    }
-  }
 
   isValidatingAddress.value = true;
   try {
@@ -1155,8 +1449,6 @@ const validateTypedAddressRadius = async () => {
     const withNumberPool =
       candidates && sNum && !isSemNumero ? candidates.filter((c) => c.hasStreetNumber) : [];
 
-    // Caso o sistema NÃO tenha conseguido identificar a numeração da rua (nem no GPS inicial nem nas bases de geocodificação)
-    // e o usuário manteve a mesma rua e bairro do GPS: permite informar o número manualmente e classifica a denúncia como B
     const systemCouldNotIdentifyStreetNumbers =
       !Number.isFinite(gpsDigits) && withNumberPool.length === 0;
 
@@ -1170,12 +1462,10 @@ const validateTypedAddressRadius = async () => {
     }
 
     if (!candidates || candidates.length === 0) {
-      addressEditError.value = outOfRadiusMessage;
-      return { valid: false, message: outOfRadiusMessage };
+      addressEditError.value = notFoundMessage;
+      return { valid: false, message: notFoundMessage };
     }
 
-    // 2. Se o sistema identificou números na rua via GPS mas o número digitado não existe na base geográfica,
-    // só permite se for um ajuste fino próximo ao número do GPS (<= 200)
     if (sNum && !isSemNumero && withNumberPool.length === 0) {
       const isCloseToGpsNumber =
         sameStreetAsGps &&
@@ -1184,8 +1474,8 @@ const validateTypedAddressRadius = async () => {
         Math.abs(typedDigits - gpsDigits) <= MAX_ADJUST_RADIUS_METERS;
 
       if (!isCloseToGpsNumber) {
-        addressEditError.value = outOfRadiusMessage;
-        return { valid: false, message: outOfRadiusMessage };
+        addressEditError.value = notFoundMessage;
+        return { valid: false, message: notFoundMessage };
       }
     }
 
@@ -1206,7 +1496,6 @@ const validateTypedAddressRadius = async () => {
       }
     }
 
-    // Caso a rua seja a mesma localizada pelo GPS e o geocodificador tenha retornado apenas o centroide da via inteira (sem número específico)
     if (minDistance > MAX_ADJUST_RADIUS_METERS && withNumberPool.length === 0 && sameStreetAsGps && sameBairroAsGps) {
       if (
         !sNum ||
@@ -1234,8 +1523,8 @@ const validateTypedAddressRadius = async () => {
     return { valid: true };
   } catch (err) {
     console.warn('[CreateIncidentModal] Erro ao validar raio do endereço digitado:', err);
-    addressEditError.value = outOfRadiusMessage;
-    return { valid: false, message: outOfRadiusMessage };
+    addressEditError.value = networkErrorMessage;
+    return { valid: false, message: networkErrorMessage };
   } finally {
     isValidatingAddress.value = false;
   }
@@ -1258,11 +1547,44 @@ const handleManualAddressInput = () => {
   }, 650);
 };
 
+const cancelEditAddress = () => {
+  if (addressValidationTimer) {
+    clearTimeout(addressValidationTimer);
+    addressValidationTimer = null;
+  }
+  if (addressEditSnapshot) {
+    streetName.value = addressEditSnapshot.streetName;
+    streetNumber.value = addressEditSnapshot.streetNumber;
+    currentRua.value = addressEditSnapshot.currentRua;
+    currentBairro.value = addressEditSnapshot.currentBairro;
+    addressText.value = addressEditSnapshot.addressText;
+    hasManualAddressEdit.value = addressEditSnapshot.hasManualAddressEdit;
+  } else {
+    streetName.value = gpsResolvedStreetName.value;
+    streetNumber.value = gpsResolvedStreetNumber.value;
+    currentBairro.value = gpsResolvedBairro.value;
+    currentRua.value = composeRuaWithNumber(streetName.value, streetNumber.value);
+    hasManualAddressEdit.value = false;
+  }
+  addressEditError.value = '';
+  isValidatingAddress.value = false;
+  isEditingAddress.value = false;
+};
+
 const toggleEditAddress = async () => {
   if (!isEditingAddress.value) {
     if (currentRua.value && !streetName.value) {
       syncFieldsFromRua(currentRua.value);
     }
+    addressEditSnapshot = {
+      streetName: streetName.value,
+      streetNumber: streetNumber.value,
+      currentRua: currentRua.value,
+      currentBairro: currentBairro.value,
+      addressText: addressText.value,
+      hasManualAddressEdit: hasManualAddressEdit.value
+    };
+    isAdjustingLocation.value = false;
     isEditingAddress.value = true;
     return;
   }
@@ -1357,12 +1679,12 @@ const gpsStatusIsError = ref(false);
 const MAX_ADJUST_RADIUS_METERS = 200;
 const processedImageWebp = ref('');
 const selectedLocation = reactive({
-  latitude: props.currentLocation.latitude,
-  longitude: props.currentLocation.longitude
+  latitude: seedCoords.latitude,
+  longitude: seedCoords.longitude
 });
 const gpsAnchorLocation = reactive({
-  latitude: props.currentLocation.latitude,
-  longitude: props.currentLocation.longitude
+  latitude: seedCoords.latitude,
+  longitude: seedCoords.longitude
 });
 
 const setGpsAnchorLocation = (lat, lng) => {
@@ -1673,164 +1995,105 @@ const successAdSlot = computed(() =>
         successAdStatus.value = String(payload?.status || '');
       };
 
-      // --- Anúncio premiado a cada 4 análises de foto por IA (o que mais consome a cota do Gemini) ---
-      // Regra: toda análise realmente enviada à IA (1ª ou 2ª foto, incl. reanálises e fotos recusadas)
-      // incrementa o contador; reutilização do cache local não conta.
-      // Quando o contador chega a 4, a próxima análise (1ª ou 2ª foto) exige um anúncio premiado;
-      // após recompensa (ou falha aberta) os contadores voltam a 0.
-      // No fluxo normal (anúncio no início da ocorrência + até 2 fotos por ocorrência), a 2ª foto
-      // de uma ocorrência válida não é interrompida: o bloqueio na 2ª foto só ocorre com tentativas repetidas.
-      const AI_VALIDATION_COUNT_KEY = 'multei_ai_validation_count';
-      const AI_VALIDATIONS_PER_AD = 4;
-      // Regra complementar: a cada 2 ocorrências salvas, a próxima ocorrência começa com um anúncio premiado
-      // (substitui a antiga espera de 1 minuto após 5 fotos).
-      const SAVED_OCCURRENCES_COUNT_KEY = 'multei_saved_occurrences_since_ad';
-      const SAVED_OCCURRENCES_PER_AD = 2;
+      // --- Regra centralizada de Anúncio Premiado (2 ocorrências salvas OU 4ª análise concluída — F4, F5) ---
+      const validationAdUnit = computed(() => resolveValidationAdUnit(config.public));
       const isPreparingValidationAd = ref(false);
-      let hasPreparedValidationAd = false;
 
-// Usa um bloco dedicado se configurado; caso contrário reutiliza o bloco premiado do fluxo de denúncia de ocorrência
-      const validationAdUnit = computed(() =>
-        String(
-          config.public?.gamRewardedValidationUnit ||
-          config.public?.gamRewardedReportUnit ||
-          '/23391888447/multei_report_rewarded'
-        ).trim()
-      );
-
-      const readAiValidationCount = () => {
-        if (typeof window === 'undefined') return 0;
-        try {
-          const n = parseInt(localStorage.getItem(AI_VALIDATION_COUNT_KEY) || '0', 10);
-          return Number.isFinite(n) && n >= 0 ? n : 0;
-        } catch {
-          return 0;
-        }
-      };
-
-      const writeAiValidationCount = (n) => {
-        if (typeof window === 'undefined') return;
-        try {
-          localStorage.setItem(AI_VALIDATION_COUNT_KEY, String(Math.max(0, Math.floor(n))));
-        } catch {
-          // localStorage indisponível (modo privado/cota): segue sem persistir
-        }
-      };
-
-      const readSavedOccurrencesCount = () => {
-        if (typeof window === 'undefined') return 0;
-        try {
-          const n = parseInt(localStorage.getItem(SAVED_OCCURRENCES_COUNT_KEY) || '0', 10);
-          return Number.isFinite(n) && n >= 0 ? n : 0;
-        } catch {
-          return 0;
-        }
-      };
-
-      const writeSavedOccurrencesCount = (n) => {
-        if (typeof window === 'undefined') return;
-        try {
-          localStorage.setItem(SAVED_OCCURRENCES_COUNT_KEY, String(Math.max(0, Math.floor(n))));
-        } catch {
-          // localStorage indisponível: segue sem persistir
-        }
-      };
-
-      // Zera os dois contadores após o anúncio (recompensa concedida ou falha aberta)
-      const resetAdCounters = () => {
-        writeAiValidationCount(0);
-        writeSavedOccurrencesCount(0);
-      };
-
-      const registerOccurrenceSaved = () => {
-        const next = readSavedOccurrencesCount() + 1;
-        writeSavedOccurrencesCount(next);
-        if (next >= SAVED_OCCURRENCES_PER_AD) {
-          try {
-            preloadRewardedAd(validationAdUnit.value);
-            hasPreparedValidationAd = true;
-          } catch {
-            // Monetização não deve quebrar o fluxo
-          }
-        }
-      };
-
-      const isAdRequiredBeforeNextValidation = () => {
-        return (
-          readSavedOccurrencesCount() >= SAVED_OCCURRENCES_PER_AD ||
-          readAiValidationCount() >= AI_VALIDATIONS_PER_AD
-        );
-      };
-
-      const registerAiValidationSent = () => {
-        const next = readAiValidationCount() + 1;
-        writeAiValidationCount(next);
-        // A próxima validação de 1ª foto exigirá anúncio: pré-carrega em segundo plano para reduzir a espera
-        if (next >= AI_VALIDATIONS_PER_AD) {
-          try {
-            preloadRewardedAd(validationAdUnit.value);
-            hasPreparedValidationAd = true;
-          } catch {
-            // Monetização não deve quebrar o fluxo
-          }
-        }
-      };
-
-      /**
-       * Exibe o anúncio premiado quando exigido antes de uma validação por IA da 1ª foto
-       * (validações da 2ª foto nunca são bloqueadas por anúncio).
-       * Retorna 'proceed' (seguir com a validação), 'blocked' (usuário fechou antes da recompensa)
-       * ou 'stale' (a análise foi cancelada/expirou enquanto o anúncio era preparado).
-       * Falha ABERTA: se o anúncio estiver indisponível (adblock, sem inventário, sem consentimento), segue.
-       * Após recompensa ou falha aberta, o contador volta a 0 (a validação seguinte conta como 1).
-       */
-      const ensureRewardedAdBeforeValidation = async (runId) => {
-        if (!isAdRequiredBeforeNextValidation()) return 'proceed';
-
-        // O tempo do anúncio não conta para o limite de tempo da análise
-        clearAnalysisTimeout();
-        isPreparingValidationAd.value = true;
-        analyzingStatusText.value = 'Carregando um anúncio rápido antes da análise...';
-        hasPreparedValidationAd = true;
-
-        let adResult = null;
-        try {
-          adResult = await prepareRewardedAdWithTimeout(validationAdUnit.value, 5000);
-        } catch {
-          adResult = null;
-        }
-
-        if (runId !== analysisRunId) {
-          try { adResult?.dispose?.(); } catch { }
-          return 'stale';
-        }
+      const enterRewardedOptIn = (target) => {
+        invalidateAnalysisRun();
+        isAnalyzing.value = false;
         isPreparingValidationAd.value = false;
+        isAdLoadingOnClick.value = false;
+        pendingAdTarget.value = target;
+        pendingAdReason.value = getAdRequiredReason() || 'analyses';
+        if (target === 'second') {
+          restoreAfterSecondPhotoRun();
+        }
+        step.value = 'ad-optin';
+        maybePreloadRewardedAd(validationAdUnit.value);
+      };
 
-        if (!adResult || adResult.status !== 'ready' || typeof adResult.show !== 'function') {
+      const resumePendingAfterAd = async () => {
+        const target = pendingAdTarget.value;
+        if (target === 'second') {
+          if (lastSecondSelectedFile.value) {
+            await processSecondSelectedImage(lastSecondSelectedFile.value, { skipAdGate: true });
+          } else {
+            step.value = 'preview';
+          }
+          return;
+        }
+        if (lastSelectedFile.value) {
+          if (!rawPreviewUrl.value) {
+            rawPreviewUrl.value = URL.createObjectURL(lastSelectedFile.value);
+          }
+          await processSelectedImage(lastSelectedFile.value, { skipAdGate: true });
+        } else {
+          resetToUpload();
+        }
+      };
+
+      const handleConfirmWatchRewardedAd = async () => {
+        if (isAdLoadingOnClick.value) return;
+        const unit = validationAdUnit.value;
+        const readyNow = getReadyRewardedAd(unit);
+        let outcome = null;
+
+        if (readyNow && typeof readyNow.show === 'function') {
+          try {
+            outcome = await readyNow.show();
+          } catch {
+            outcome = { granted: false, failed: true };
+          }
+        } else {
+          isAdLoadingOnClick.value = true;
+          let prepared = null;
+          try {
+            prepared = await prepareRewardedAdWithTimeout(unit, 8000);
+          } catch {
+            prepared = null;
+          } finally {
+            isAdLoadingOnClick.value = false;
+          }
+
+          if (!prepared || prepared.status !== 'ready' || typeof prepared.show !== 'function') {
+            await resumePendingAfterAd();
+            return;
+          }
+
+          try {
+            outcome = await prepared.show();
+          } catch {
+            outcome = { granted: false, failed: true };
+          }
+        }
+
+        if (outcome?.granted) {
           resetAdCounters();
-          startAnalysisTimeout(runId);
-          return 'proceed';
+          await resumePendingAfterAd();
+          return;
         }
 
-        analyzingStatusText.value = 'Exibindo anúncio...';
-        let outcome = { granted: false, failed: false };
-        try {
-          outcome = await adResult.show();
-        } catch {
-          outcome = { granted: false, failed: true };
+        if (outcome?.failed) {
+          await resumePendingAfterAd();
+          return;
         }
 
-        if (runId !== analysisRunId) return 'stale';
-
-        if (outcome?.granted || outcome?.failed) {
-          resetAdCounters();
-          startAnalysisTimeout(runId);
-          return 'proceed';
+        maybePreloadRewardedAd(unit);
+        if (pendingAdTarget.value === 'second') {
+          secondPhotoAdBlocked.value = true;
+          step.value = 'preview';
+        } else {
+          step.value = 'ad-required';
         }
+      };
 
-        // Fechou antes da recompensa: não valida e pré-carrega para uma nova tentativa
-        try { preloadRewardedAd(validationAdUnit.value); } catch { }
-        return 'blocked';
+      const handleCancelAdOptIn = () => {
+        if (pendingAdTarget.value === 'second') {
+          step.value = 'preview';
+          return;
+        }
+        resetToUpload();
       };
 
       // --- Cancelamento e limite de tempo da análise por IA ---
@@ -1918,11 +2181,70 @@ const successAdSlot = computed(() =>
       };
 
       const handleHeaderClose = () => {
-        if (isSaving.value) return;
+        if (isSaving.value && !canForceCancelSave.value) return;
+        if (isSaving.value && canForceCancelSave.value) {
+          forceCancelSave();
+          return;
+        }
+        if (step.value === 'preview' && processedImageWebp.value) {
+          requestRestart('close');
+          return;
+        }
         if (isAnalyzing.value) {
           cancelAnalysis();
         }
         emit('close');
+      };
+
+      const clearDraftMeta = () => {
+        if (typeof window === 'undefined') return;
+        try {
+          window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+        } catch {}
+      };
+
+      const saveDraftMeta = () => {
+        if (typeof window === 'undefined' || step.value !== 'preview') return;
+        try {
+          window.sessionStorage.setItem(
+            DRAFT_STORAGE_KEY,
+            JSON.stringify({
+              natureza: selectedNatureza.value,
+              verificacao: detectedVerificacao.value,
+              urbanDescricao: urbanDescricao.value,
+              streetName: streetName.value,
+              streetNumber: streetNumber.value,
+              currentBairro: currentBairro.value
+            })
+          );
+        } catch {}
+      };
+
+      watch([selectedNatureza, detectedVerificacao, urbanDescricao, streetName, streetNumber, currentBairro], () => {
+        saveDraftMeta();
+      });
+
+      const withTimeout = (promise, ms, label) => {
+        let timer = null;
+        return Promise.race([
+          promise,
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`TIMEOUT:${label}`)), ms);
+          })
+        ]).finally(() => {
+          if (timer) clearTimeout(timer);
+        });
+      };
+
+      const forceCancelSave = () => {
+        saveRunId += 1;
+        if (saveStallTimer) {
+          clearTimeout(saveStallTimer);
+          saveStallTimer = null;
+        }
+        isSaving.value = false;
+        canForceCancelSave.value = false;
+        saveError.value = 'Envio cancelado porque a conexão demorou demais. Seus dados continuam aqui para tentar novamente.';
       };
 
 let latestAddressRequestId = 0;
@@ -2066,7 +2388,8 @@ const handleRefreshGps = async () => {
     gpsStatusMessage.value = 'Não foi possível obter o GPS. Verifique se a localização está autorizada no navegador.';
   } finally {
     isRefreshingGps.value = false;
-    setTimeout(() => {
+    if (gpsStatusTimer) clearTimeout(gpsStatusTimer);
+    gpsStatusTimer = setTimeout(() => {
       if (!gpsStatusIsError.value) {
         gpsStatusMessage.value = '';
       }
@@ -2075,19 +2398,27 @@ const handleRefreshGps = async () => {
 };
 
 onMounted(async () => {
+  maybePreloadRewardedAd(validationAdUnit.value);
+
   if (!props.isGpsEnabled) {
     locationSource.value = 'fallback';
     return;
   }
 
-  const isDefaultSP = Math.abs(props.currentLocation.latitude - (-23.55052)) < 0.0001 &&
-                      Math.abs(props.currentLocation.longitude - (-46.633308)) < 0.0001;
-  if (!isDefaultSP) {
-    setGpsAnchorLocation(selectedLocation.latitude, selectedLocation.longitude);
+  if (isLocationInBrazil.value) {
+    launchedDirectCamera.value = true;
+    showCamera.value = true;
+  }
+
+  if (hasRealPropGps()) {
+    const lat = Number(props.currentLocation.latitude);
+    const lng = Number(props.currentLocation.longitude);
+    selectedLocation.latitude = lat;
+    selectedLocation.longitude = lng;
+    setGpsAnchorLocation(lat, lng);
     locationSource.value = 'device';
-    updateAddress(selectedLocation.latitude, selectedLocation.longitude);
+    updateAddress(lat, lng);
   } else {
-    // Tenta silenciosamente obter localização real do navegador caso ainda esteja no fallback
     try {
       const coords = await requestUserLocation();
       selectedLocation.latitude = coords.latitude;
@@ -2096,7 +2427,6 @@ onMounted(async () => {
       locationSource.value = 'device';
       updateAddress(coords.latitude, coords.longitude);
     } catch {
-      // Permissão ainda não concedida: mantém cidade e estado vazios para solicitar GPS antes de salvar
       locationSource.value = 'fallback';
       streetName.value = '';
       streetNumber.value = '';
@@ -2104,7 +2434,7 @@ onMounted(async () => {
       currentBairro.value = '';
       currentCidade.value = '';
       currentEstado.value = '';
-      addressText.value = 'Localização pendente (autorize o GPS ou escolha no mapa)';
+      addressText.value = 'Localização aproximada (autorize o GPS ou ajuste no mapa)';
     }
   }
 });
@@ -2163,8 +2493,15 @@ onMounted(async () => {
     };
 
     const handleCameraCancel = () => {
+      const wasDirect = launchedDirectCamera.value && !isCapturingSecondPhoto.value && !processedImageWebp.value;
       showCamera.value = false;
       isCapturingSecondPhoto.value = false;
+      launchedDirectCamera.value = false;
+      if (wasDirect) {
+        emit('close');
+        return 'closed';
+      }
+      return 'subview';
     };
 
 onBeforeUnmount(() => {
@@ -2182,13 +2519,21 @@ onBeforeUnmount(() => {
     clearTimeout(addressValidationTimer);
     addressValidationTimer = null;
   }
-  // Ignora resultados tardios de análises em andamento e libera o anúncio premiado preparado
-  analysisRunId += 1;
-  clearAnalysisTimeout();
-  if (hasPreparedValidationAd) {
-    disposeRewardedAdSession();
-    hasPreparedValidationAd = false;
+  if (radiusNoticeTimer) {
+    clearTimeout(radiusNoticeTimer);
+    radiusNoticeTimer = null;
   }
+  if (gpsStatusTimer) {
+    clearTimeout(gpsStatusTimer);
+    gpsStatusTimer = null;
+  }
+  if (saveStallTimer) {
+    clearTimeout(saveStallTimer);
+    saveStallTimer = null;
+  }
+  analysisRunId += 1;
+  saveRunId += 1;
+  clearAnalysisTimeout();
   if (createdShareTimer) {
     clearTimeout(createdShareTimer);
     createdShareTimer = null;
@@ -2196,20 +2541,18 @@ onBeforeUnmount(() => {
 });
 
 watch(() => props.currentLocation, (newVal) => {
-  if (!newVal) return;
-  const isDefaultSP = Math.abs(newVal.latitude - (-23.55052)) < 0.0001 &&
-                      Math.abs(newVal.longitude - (-46.633308)) < 0.0001;
-  // Se ainda estiver no fallback e a prop agora tiver uma localização real válida:
-  if (locationSource.value === 'fallback' && !isDefaultSP) {
-    selectedLocation.latitude = newVal.latitude;
-    selectedLocation.longitude = newVal.longitude;
-    setGpsAnchorLocation(newVal.latitude, newVal.longitude);
+  if (!newVal || !Number.isFinite(Number(newVal.latitude)) || !Number.isFinite(Number(newVal.longitude))) return;
+  if (locationSource.value === 'fallback') {
+    selectedLocation.latitude = Number(newVal.latitude);
+    selectedLocation.longitude = Number(newVal.longitude);
+    setGpsAnchorLocation(selectedLocation.latitude, selectedLocation.longitude);
     locationSource.value = 'device';
-    updateAddress(newVal.latitude, newVal.longitude);
+    updateAddress(selectedLocation.latitude, selectedLocation.longitude);
   }
 }, { deep: true });
 
-const resetToUpload = () => {
+const resetToUpload = (reopenCamera = false) => {
+  clearDraftMeta();
   if (rawPreviewUrl.value) {
     URL.revokeObjectURL(rawPreviewUrl.value);
     rawPreviewUrl.value = '';
@@ -2265,6 +2608,19 @@ const resetToUpload = () => {
   if (isCoordinateInBrazilBounds(selectedLocation.latitude, selectedLocation.longitude)) {
     isLocationInBrazil.value = true;
   }
+  isPreviewLightboxOpen.value = false;
+  wasUrbanDescSuggestedByAi.value = false;
+  lastMaskedPlatesCount.value = 0;
+  lastMaskedFacesCount.value = 0;
+  if (reopenCamera && props.isGpsEnabled && isLocationInBrazil.value) {
+    openCameraForFirstPhoto();
+  }
+};
+
+const startNewIncident = () => {
+  isAutoCategoryMode.value = true;
+  launchedDirectCamera.value = false;
+  resetToUpload(true);
 };
 
 const handleRetry = async () => {
@@ -2295,24 +2651,14 @@ const handleRetry = async () => {
     }
   };
 
-        // Usuário fechou o anúncio premiado antes da recompensa: permite assistir novamente e analisar
-        const handleRetryFirstPhotoWithAd = async () => {
-          if (!lastSelectedFile.value) {
-            resetToUpload();
-            return;
-          }
-          if (!rawPreviewUrl.value) {
-            rawPreviewUrl.value = URL.createObjectURL(lastSelectedFile.value);
-          }
-          await processSelectedImage(lastSelectedFile.value);
-        };
-
-        const handleRetrySecondPhotoWithAd = async () => {
+        const handleRetrySecondPhotoWithAd = () => {
           if (!lastSecondSelectedFile.value) {
             secondPhotoAdBlocked.value = false;
             return;
           }
-          await processSecondSelectedImage(lastSecondSelectedFile.value);
+          pendingAdTarget.value = 'second';
+          secondPhotoAdBlocked.value = false;
+          void handleConfirmWatchRewardedAd();
         };
 
         // --- "Recomeçar" com confirmação inline (descarta fotos e endereço) ---
@@ -2320,8 +2666,9 @@ const handleRetry = async () => {
         const restartBtnRef = ref(null);
         const restartCancelBtnRef = ref(null);
 
-        const requestRestart = () => {
+        const requestRestart = (intent = 'restart') => {
           if (isSaving.value) return;
+          discardIntent.value = intent;
           showRestartConfirm.value = true;
           nextTick(() => restartCancelBtnRef.value?.focus());
         };
@@ -2332,8 +2679,14 @@ const handleRetry = async () => {
         };
 
         const confirmRestart = () => {
+          const intent = discardIntent.value;
           showRestartConfirm.value = false;
-          resetToUpload();
+          clearDraftMeta();
+          if (intent === 'close') {
+            emit('close');
+            return;
+          }
+          resetToUpload(true);
         };
 
 const handleFileSelected = async (e) => {
@@ -2379,7 +2732,7 @@ const handlePhotoTaken = async (file) => {
   }
 };
 
-const processSelectedImage = async (file) => {
+const processSelectedImage = async (file, { skipAdGate = false } = {}) => {
   const runId = beginAnalysisRun('first');
   const isStale = () => runId !== analysisRunId;
 
@@ -2450,13 +2803,12 @@ const processSelectedImage = async (file) => {
         setGpsAnchorLocation(liveGps.latitude, liveGps.longitude);
         locationSource.value = 'device';
       } catch (gpsErr) {
-        console.warn('[CreateIncidentModal] GPS ao vivo indisponível, usando localização atual:', gpsErr);
-        selectedLocation.latitude = props.currentLocation.latitude;
-        selectedLocation.longitude = props.currentLocation.longitude;
-        setGpsAnchorLocation(props.currentLocation.latitude, props.currentLocation.longitude);
-        const isDefaultSP = Math.abs(props.currentLocation.latitude - (-23.55052)) < 0.0001 &&
-                            Math.abs(props.currentLocation.longitude - (-46.633308)) < 0.0001;
-        locationSource.value = isDefaultSP ? 'fallback' : 'device';
+        console.warn('[CreateIncidentModal] GPS ao vivo indisponível, mantendo posição aproximada:', gpsErr);
+        const seed = getSafeSeedCoords();
+        selectedLocation.latitude = seed.latitude;
+        selectedLocation.longitude = seed.longitude;
+        setGpsAnchorLocation(seed.latitude, seed.longitude);
+        locationSource.value = hasRealPropGps() ? 'device' : 'fallback';
       }
     }
     if (isStale()) return;
@@ -2496,14 +2848,15 @@ const processSelectedImage = async (file) => {
     const optimizedBase64 = await prepareImageForGemini(file);
     if (isStale()) return;
 
-    // 3. Cache diário (permite até 2 análises por foto/dia se recusada na 1ª tentativa, exceto foto inapropriada)
+    const effectiveNaturezaForAi = isAutoCategoryMode.value ? 'urbana' : selectedNatureza.value;
+
     let cacheKey = null;
     let analysis = null;
     let attemptsUsed = 0;
     let computedHash = '';
     try {
       computedHash = await computeFileSha256(file);
-      cacheKey = `${computedHash}_${selectedNatureza.value}`;
+      cacheKey = `${computedHash}_${effectiveNaturezaForAi}`;
       const cachedAiRejection = getCachedAiGeneratedRejection(computedHash);
       if (cachedAiRejection) {
         analysis = cachedAiRejection;
@@ -2512,12 +2865,12 @@ const processSelectedImage = async (file) => {
       if (cachedEntry) {
         const cachedData = cachedEntry.data;
         const prevAttempts = cachedEntry.attempts;
-        const wasRejected = isFirstPhotoAnalysisRejected(cachedData, selectedNatureza.value);
+        const wasRejected = isFirstPhotoAnalysisRejected(cachedData, effectiveNaturezaForAi);
         const isInappropriate = isInappropriatePhotoRejection(cachedData);
         const isAiGenerated = isAiGeneratedPhotoRejection(cachedData);
         const needsPlateRefreshAfterReload =
           !wasRejected &&
-          selectedNatureza.value !== 'urbana' &&
+          effectiveNaturezaForAi !== 'urbana' &&
           cachedData.vehiclePlate === undefined;
 
         const canAttemptAgain =
@@ -2529,7 +2882,7 @@ const processSelectedImage = async (file) => {
         if (!canAttemptAgain && !needsPlateRefreshAfterReload) {
           analysis = cachedData;
           attemptsUsed = prevAttempts;
-          analyzingStatusText.value = 'Foto já analisada. Reutilizando análise do cache...';
+          analyzingStatusText.value = 'Verificação já concluída anteriormente...';
         } else {
           attemptsUsed = prevAttempts;
         }
@@ -2540,28 +2893,26 @@ const processSelectedImage = async (file) => {
     }
     if (isStale()) return;
 
-    // Se não estiver em cache (ou se for a 2ª tentativa permitida), chama a IA do Google Gemini
     if (!analysis) {
-      // Anúncio premiado a cada 2 ocorrências salvas ou a cada 4 análises de foto
-      const gate = await ensureRewardedAdBeforeValidation(runId);
-      if (gate === 'stale' || isStale()) return;
-      if (gate === 'blocked') {
-        invalidateAnalysisRun();
-        step.value = 'ad-required';
+      if (!skipAdGate && shouldShowRewardedGate()) {
+        enterRewardedOptIn('first');
         return;
       }
 
-      analyzingStatusText.value = selectedNatureza.value === 'urbana'
-        ? 'Analisando acessibilidade urbana e segurança com IA...'
-        : 'Analisando veículo e segurança com IA...';
-      registerAiValidationSent();
-      analysis = await analyzeIncidentImage(geminiClient, optimizedBase64, selectedNatureza.value);
+      analyzingStatusText.value = isAutoCategoryMode.value
+        ? 'Identificando o tipo de ocorrência e privacidade...'
+        : (effectiveNaturezaForAi === 'urbana'
+          ? 'Analisando acessibilidade urbana e privacidade...'
+          : 'Analisando veículo e privacidade...');
+      analysis = await analyzeIncidentImage(geminiClient, optimizedBase64, effectiveNaturezaForAi);
       if (isStale()) return;
       attemptsUsed = attemptsUsed + 1;
 
-      // Salva no cache local de 24h caso a chamada tenha sido bem-sucedida
-      if (cacheKey && analysis && !analysis.apiError) {
-        saveGeminiAnalysisCache(cacheKey, analysis, attemptsUsed);
+      if (analysis && !analysis.apiError) {
+        recordCompletedAiValidation(validationAdUnit.value);
+        if (cacheKey) {
+          saveGeminiAnalysisCache(cacheKey, analysis, attemptsUsed);
+        }
       }
     }
 
@@ -2569,11 +2920,10 @@ const processSelectedImage = async (file) => {
       isApiError.value = true;
       canReanalyzeRejectedPhoto.value = false;
       step.value = 'error';
-      errorMessage.value = analysis.rejectionReason || 'Instabilidade temporária no serviço de IA (Google Gemini). Por favor, tente novamente.';
+      errorMessage.value = analysis.rejectionReason || 'Instabilidade temporária no serviço de IA. Por favor, tente novamente.';
       return;
     }
 
-    // Primeira validação obrigatória: foto gerada por IA segue fluxo de invalidação sem opção de reavaliar a mesma foto
     if (isAiGeneratedPhotoRejection(analysis)) {
       isApiError.value = false;
       canReanalyzeRejectedPhoto.value = false;
@@ -2585,13 +2935,12 @@ const processSelectedImage = async (file) => {
       return;
     }
 
-    if (selectedNatureza.value === 'urbana') {
-      // Validação para Mobilidade Urbana: rejeita sem 2ª tentativa se for imprópria ("foto inapropriada")
+    if (effectiveNaturezaForAi === 'urbana') {
       if (isInappropriatePhotoRejection(analysis)) {
         isApiError.value = false;
         canReanalyzeRejectedPhoto.value = false;
         step.value = 'error';
-        errorMessage.value = 'foto inapropriada';
+        errorMessage.value = INAPPROPRIATE_PHOTO_MSG;
         return;
       }
 
@@ -2599,35 +2948,56 @@ const processSelectedImage = async (file) => {
         isApiError.value = false;
         canReanalyzeRejectedPhoto.value = attemptsUsed < MAX_GEMINI_ANALYSIS_ATTEMPTS;
         step.value = 'error';
-        errorMessage.value = analysis.rejectionReason || 'A foto enviada não parece mostrar uma calçada, via pública ou ambiente urbano.';
+        errorMessage.value = analysis.rejectionReason || 'A foto enviada não parece mostrar uma calçada, via pública ou estacionamento.';
         return;
       }
 
-      urbanDescricao.value = (analysis.urbanDescription || '').trim().slice(0, 300);
-      pendingVehicleVerification.value = normalizeVerificacao(analysis.verification);
-      detectedVerificacao.value = '';
-      firstPhotoPossibleCredential.value = false;
-      secondPhotoPossibleCredential.value = false;
-      detectedPossibleCredential.value = false;
-      detectedIsRearView.value = false;
-      showSwitchToTrafficModal.value = Boolean(analysis.hasTrafficInfractionVehicle);
+      firstPhotoHash.value = computedHash || '';
+      firstPhotoOptimizedBase64.value = optimizedBase64;
+      firstPhotoVehiclePlate.value = normalizeVehiclePlate(analysis.vehiclePlate);
+      const suggestedVerif = normalizeVerificacao(analysis.verification);
+      const suggestedDesc = (analysis.urbanDescription || '').trim().slice(0, 300);
+
+      if (isAutoCategoryMode.value && analysis.hasTrafficInfractionVehicle) {
+        selectedNatureza.value = 'infracao_veicular';
+        detectedVerificacao.value = suggestedVerif;
+        aiSuggestedVerificacao.value = suggestedVerif;
+        pendingVehicleVerification.value = suggestedVerif;
+        urbanDescricao.value = suggestedDesc;
+        wasUrbanDescSuggestedByAi.value = Boolean(suggestedDesc);
+        firstPhotoPossibleCredential.value = Boolean(analysis.possibleCredential);
+        detectedPossibleCredential.value = firstPhotoPossibleCredential.value;
+        detectedIsRearView.value = Boolean(analysis.isRearView);
+        showSwitchToTrafficModal.value = false;
+      } else {
+        selectedNatureza.value = 'urbana';
+        urbanDescricao.value = suggestedDesc;
+        wasUrbanDescSuggestedByAi.value = Boolean(suggestedDesc);
+        pendingVehicleVerification.value = suggestedVerif;
+        detectedVerificacao.value = '';
+        firstPhotoPossibleCredential.value = false;
+        secondPhotoPossibleCredential.value = false;
+        detectedPossibleCredential.value = false;
+        detectedIsRearView.value = false;
+        showSwitchToTrafficModal.value = !isAutoCategoryMode.value && Boolean(analysis.hasTrafficInfractionVehicle);
+      }
     } else {
       const normalizedVerif = normalizeVerificacao(analysis.verification);
-      // Validação de adequação de conteúdo (foto inapropriada não permite 2ª tentativa):
       if (isInappropriatePhotoRejection(analysis)) {
         isApiError.value = false;
         canReanalyzeRejectedPhoto.value = false;
         step.value = 'error';
-        errorMessage.value = analysis.rejectionReason || 'foto inapropriada';
+        errorMessage.value = INAPPROPRIATE_PHOTO_MSG;
         return;
       }
 
-      // Validação de presença de veículo na vaga auditada (ou obstrução da área de transferência):
       if (!analysis.hasVehicle && normalizedVerif !== 'transferencia') {
         isApiError.value = false;
         canReanalyzeRejectedPhoto.value = attemptsUsed < MAX_GEMINI_ANALYSIS_ATTEMPTS;
         step.value = 'error';
-        errorMessage.value = analysis.rejectionReason || 'A foto precisa conter um veículo automotor na vaga auditada e cumprir as regras comunitárias.';
+        errorMessage.value =
+          (analysis.rejectionReason || '').replace(/vaga auditada/gi, 'vaga reservada') ||
+          'Não identificamos um veículo na vaga reservada. Afaste um pouco para mostrar o carro e a sinalização.';
         return;
       }
 
@@ -2641,9 +3011,13 @@ const processSelectedImage = async (file) => {
       firstPhotoOptimizedBase64.value = optimizedBase64;
       firstPhotoVehiclePlate.value = normalizeVehiclePlate(analysis.vehiclePlate);
       urbanDescricao.value = '';
+      wasUrbanDescSuggestedByAi.value = false;
       pendingVehicleVerification.value = '';
       showSwitchToTrafficModal.value = false;
     }
+
+    lastMaskedPlatesCount.value = Array.isArray(analysis.plates) ? analysis.plates.length : 0;
+    lastMaskedFacesCount.value = Array.isArray(analysis.faces) ? analysis.faces.length : 0;
 
     // 4. Se aprovado: queimar o blur pesado no Canvas e comprimir em WebP de alta definição
     analyzingStatusText.value = 'Aplicando desfoque pesado nas placas e rostos...';
@@ -2685,7 +3059,7 @@ const processSelectedImage = async (file) => {
   }
 };
 
-    const processSecondSelectedImage = async (file) => {
+    const processSecondSelectedImage = async (file, { skipAdGate = false } = {}) => {
       lastSecondSelectedFile.value = file;
       secondPhotoError.value = '';
       secondPhotoAdBlocked.value = false;
@@ -2775,23 +3149,19 @@ const processSelectedImage = async (file) => {
         }
 
         if (!secondAnalysis) {
-          // 2ª foto: exige anúncio quando já houve 4 análises desde o último anúncio
-          if (readAiValidationCount() >= AI_VALIDATIONS_PER_AD) {
-            const secondGate = await ensureRewardedAdBeforeValidation(runId);
-            if (secondGate === 'stale' || isStale()) return;
-            if (secondGate === 'blocked') {
-              secondPhotoAdBlocked.value = true;
-              step.value = 'preview';
-              return;
-            }
+          if (!skipAdGate && shouldShowRewardedGate()) {
+            enterRewardedOptIn('second');
+            return;
           }
           analyzingStatusText.value = 'Verificando placa, credencial e aplicando máscaras na 2ª foto...';
-          registerAiValidationSent();
           secondAnalysis = await analyzeSecondTrafficPhoto(geminiClient, secondOptimizedBase64);
           if (isStale()) return;
           secondAttemptsUsed = secondAttemptsUsed + 1;
-          if (secondCacheKey && secondAnalysis && !secondAnalysis.apiError) {
-            saveGeminiAnalysisCache(secondCacheKey, secondAnalysis, secondAttemptsUsed);
+          if (secondAnalysis && !secondAnalysis.apiError) {
+            recordCompletedAiValidation(validationAdUnit.value);
+            if (secondCacheKey) {
+              saveGeminiAnalysisCache(secondCacheKey, secondAnalysis, secondAttemptsUsed);
+            }
           }
         }
 
@@ -2816,9 +3186,7 @@ const processSelectedImage = async (file) => {
 
         if (isInappropriatePhotoRejection(secondAnalysis)) {
           canReanalyzeSecondPhoto.value = false;
-          secondPhotoError.value =
-            secondAnalysis.rejectionReason ||
-            'foto inapropriada';
+          secondPhotoError.value = INAPPROPRIATE_PHOTO_MSG;
           step.value = 'preview';
           return;
         }
@@ -3094,15 +3462,12 @@ const handleSaveIncident = async () => {
   if (finalCidade) currentCidade.value = finalCidade;
   if (finalEstado) currentEstado.value = finalEstado;
 
-  // Só bloqueia se realmente não houver coordenadas válidas nem cidade/estado após todas as tentativas
   if (!finalCidade || !finalEstado) {
-    if (locationSource.value === 'fallback') {
-      isSaving.value = false;
-      gpsStatusIsError.value = true;
-      gpsStatusMessage.value = 'Autorização do GPS ou ajuste no mapa necessário.';
-      saveError.value = 'Não foi possível identificar a Cidade e o Estado. Autorize o uso do GPS ou escolha o local no mapa para prosseguir.';
-      return;
-    }
+    isSaving.value = false;
+    gpsStatusIsError.value = true;
+    gpsStatusMessage.value = 'Não foi possível identificar cidade e estado neste ponto.';
+    saveError.value = 'A cidade e o estado são obrigatórios. Use "Usar meu GPS atual" ou ajuste o pino para uma rua próxima.';
+    return;
   }
 
   // Trava geográfica final: não permite finalizar a inclusão se o país não for Brasil
@@ -3130,55 +3495,68 @@ const handleSaveIncident = async () => {
 
   const timestampIso = new Date().toISOString();
 
+  const currentSaveRun = ++saveRunId;
+  savePhaseText.value = 'Preparando foto...';
+  canForceCancelSave.value = false;
+  if (saveStallTimer) clearTimeout(saveStallTimer);
+  saveStallTimer = setTimeout(() => {
+    if (isSaving.value && currentSaveRun === saveRunId) {
+      canForceCancelSave.value = true;
+    }
+  }, 15000);
+
   try {
-    // Redimensiona a imagem (já com os boxes de placas/rostos aplicados na resolução original)
-    // somente agora na hora de salvar no servidor
     const serverImageWebp = await resizeImageForServer(processedImageWebp.value);
     const serverImageWebp2 =
       selectedNatureza.value !== 'urbana' && secondProcessedImageWebp.value
         ? await resizeImageForServer(secondProcessedImageWebp.value)
         : '';
+    if (currentSaveRun !== saveRunId) return;
 
     let possivelDuplicidade = false;
     let duplicidadeDeId = '';
     let rotuloDuplicidade = '';
     let motivoDuplicidade = '';
 
-    // Sistema Anti-Duplicidade (apenas para Infrações de Trânsito que não estão retidas por credencial):
-    // Verifica se nos últimos 2 minutos num raio de 10m houve outro registro e pede ao Gemini para comparar os veículos
     if (!isPossibleCredential && selectedNatureza.value !== 'urbana' && geminiClient && serverImageWebp) {
+      savePhaseText.value = 'Verificando registros próximos...';
       try {
-        const recentNearby = await findRecentNearbyTrafficIncidents(
-          selectedLocation.latitude,
-          selectedLocation.longitude,
-          2 * 60 * 1000, // 2 minutos
-          10 // 10 metros
+        await withTimeout(
+          (async () => {
+            const recentNearby = await findRecentNearbyTrafficIncidents(
+              selectedLocation.latitude,
+              selectedLocation.longitude,
+              2 * 60 * 1000,
+              10
+            );
+            for (const candidate of recentNearby) {
+              const existingImgBase64 = await fetchIncidentImageAsBase64(candidate);
+              if (!existingImgBase64) continue;
+              const comparison = await compareVehicleDuplicityWithGemini(
+                geminiClient,
+                existingImgBase64,
+                serverImageWebp
+              );
+              if (comparison.isPossibleDuplicate) {
+                possivelDuplicidade = true;
+                duplicidadeDeId = String(candidate.duplicidade_de_id || candidate.id || '').trim();
+                rotuloDuplicidade = 'Possível duplicidade';
+                motivoDuplicidade = String(comparison.reason || '').trim();
+                break;
+              }
+            }
+          })(),
+          6000,
+          'duplicity'
         );
-
-        for (const candidate of recentNearby) {
-          const existingImgBase64 = await fetchIncidentImageAsBase64(candidate);
-          if (!existingImgBase64) continue;
-
-          const comparison = await compareVehicleDuplicityWithGemini(
-            geminiClient,
-            existingImgBase64,
-            serverImageWebp
-          );
-
-          if (comparison.isPossibleDuplicate) {
-            possivelDuplicidade = true;
-            duplicidadeDeId = String(candidate.duplicidade_de_id || candidate.id || '').trim();
-            rotuloDuplicidade = 'Possível duplicidade';
-            motivoDuplicidade = String(comparison.reason || '').trim();
-            break;
-          }
-        }
       } catch (dupErr) {
         console.warn('[CreateIncidentModal] Aviso na verificação anti-duplicidade:', dupErr);
       }
     }
+    if (currentSaveRun !== saveRunId) return;
 
-    const saveResult = await saveIncidentToFirebase({
+    savePhaseText.value = 'Enviando ocorrência...';
+    const saveResult = await withTimeout(saveIncidentToFirebase({
       data: timestampIso,
       latitude: selectedLocation.latitude,
       longitude: selectedLocation.longitude,
@@ -3199,7 +3577,7 @@ const handleSaveIncident = async () => {
       duplicidade_de_id: duplicidadeDeId,
       rotulo_duplicidade: rotuloDuplicidade,
       motivo_duplicidade: motivoDuplicidade
-    });
+    }), 30000, 'save');
 
     firstPhotoVehiclePlate.value = '';
     sessionPlateMemoryCache.clear();
@@ -3250,17 +3628,28 @@ const handleSaveIncident = async () => {
     };
     createdShareFeedback.value = '';
     successAdStatus.value = '';
+    if (currentSaveRun !== saveRunId) return;
     emit('incidentCreated', newIncident);
-    registerOccurrenceSaved();
+    clearDraftMeta();
+    recordSavedOccurrence(validationAdUnit.value);
 
-    // Conteúdo de sucesso exibido imediatamente: o banner ocupa um espaço fixo reservado,
-    // então não é preciso aguardar o anúncio carregar (sem véu de "Finalizando registro...").
     step.value = 'success';
   } catch (err) {
+    if (currentSaveRun !== saveRunId) return;
     console.error('Erro ao salvar no Firebase:', err);
-    saveError.value = 'Não foi possível salvar a ocorrência no momento. Tente novamente ou verifique a conexão.';
+    const isSaveTimeout = err instanceof Error && err.message.startsWith('TIMEOUT:');
+    saveError.value = isSaveTimeout
+      ? 'O envio demorou demais. Verifique sua conexão e tente salvar novamente.'
+      : 'Não foi possível salvar a ocorrência no momento. Tente novamente ou verifique a conexão.';
   } finally {
-    isSaving.value = false;
+    if (saveStallTimer) {
+      clearTimeout(saveStallTimer);
+      saveStallTimer = null;
+    }
+    if (currentSaveRun === saveRunId) {
+      isSaving.value = false;
+      canForceCancelSave.value = false;
+    }
   }
 };
 
@@ -3319,12 +3708,16 @@ const handleShareCreatedIncident = async () => {
       typeof navigator.canShare === 'function' &&
       navigator.canShare({ files: [file] });
 
+    const shareToken = encodeIncidentShareToken(Number(inc.latitude), Number(inc.longitude), inc.timestamp);
+    const shareOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://www.valepcd.com.br';
+    const shareUrl = shareToken ? `${shareOrigin}/multei?p=${encodeURIComponent(shareToken)}` : `${shareOrigin}/multei`;
+
     if (canShareFiles) {
       try {
         await navigator.share({
           files: [file],
           title: 'Ocorrência no Multei',
-          text: 'Veja esta ocorrência registrada no Multei.'
+          text: `Veja esta ocorrência registrada no Multei: ${shareUrl}`
         });
         feedback = 'Imagem compartilhada!';
       } catch (shareErr) {
@@ -3375,6 +3768,7 @@ const handleShareCreatedIncident = async () => {
   inset: 0;
   background-color: rgba(15, 23, 42, 0.75);
   backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3385,53 +3779,75 @@ const handleShareCreatedIncident = async () => {
 
 .modal-card {
   position: relative;
-  background: var(--surface, #ffffff);
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
   border-radius: var(--radius-lg, 24px);
-  padding: 2rem;
+  padding: 1.5rem 1.75rem 1.75rem;
   max-width: 560px;
   width: 100%;
   max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
-  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border: 1px solid var(--mp-border, rgba(15, 23, 42, 0.12));
 }
 
 .modal-header {
+  position: sticky;
+  top: -1.5rem;
+  z-index: 15;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 1.5rem;
+  gap: 0.75rem;
+  background: var(--mp-surface, #ffffff);
+  margin: -1.5rem -1.75rem 1.15rem;
+  padding: 1.15rem 1.35rem 0.9rem 1.75rem;
+  border-bottom: 1px solid var(--mp-border, rgba(15, 23, 42, 0.08));
 }
 
 .modal-title {
-  font-size: 1.4rem;
+  font-size: 1.25rem;
   font-weight: 800;
-  color: var(--text, #0f172a);
+  color: var(--mp-text, #0f172a);
+  margin: 0;
+  line-height: 1.25;
 }
 
 .btn-close {
   background: transparent;
-  border: none;
-  font-size: 1.25rem;
+  border: 1px solid transparent;
+  font-size: 1.2rem;
   cursor: pointer;
-  color: var(--text-muted, #475466);
-  border-radius: 8px;
-  padding: 0.25rem 0.5rem;
+  color: var(--mp-text-muted, #475466);
+  border-radius: 9999px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-close:hover {
+  background: var(--mp-surface-subtle, #f1f5f9);
+  color: var(--mp-text, #0f172a);
 }
 
 .step-desc {
-  font-size: 1.05rem;
-  color: var(--text-muted, #475569);
-  margin-bottom: 1.5rem;
-  line-height: 1.6;
+  font-size: 1rem;
+  color: var(--mp-text-muted, #475569);
+  margin-bottom: 1.25rem;
+  line-height: 1.55;
 }
 
 /* --- Etapa 0: Seleção de Categoria --- */
 .category-options {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.85rem;
 }
 
 .btn-category {
@@ -3439,13 +3855,15 @@ const handleShareCreatedIncident = async () => {
   align-items: center;
   gap: 1rem;
   width: 100%;
-  padding: 1.25rem 1.35rem;
+  min-height: 60px;
+  padding: 1.1rem 1.25rem;
   border-radius: var(--radius-md, 16px);
-  border: 2px solid #e2e8f0;
-  background: #ffffff;
+  border: 1.5px solid var(--mp-border-strong, #cbd5e1);
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
   cursor: pointer;
   text-align: left;
-  transition: all 0.2s ease;
+  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
 }
 
 .btn-category.is-traffic:hover {
@@ -3554,9 +3972,10 @@ const handleShareCreatedIncident = async () => {
   border: 2px dashed var(--primary, #86007D);
   background: rgba(134, 0, 125, 0.04);
   cursor: pointer;
-  transition: all 0.2s ease;
-  color: var(--text, #0f172a);
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease, color 0.2s ease;
+  color: var(--mp-text, #0f172a);
   text-align: center;
+  min-height: 56px;
 }
 
 .btn-upload:hover {
@@ -3632,136 +4051,30 @@ const handleShareCreatedIncident = async () => {
   height: 100%;
 }
 
-/* Overlay de Escaneamento e Anonimização */
-.privacy-scan-overlay {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
+/* Estado calmo de análise e anonimização (sem laser/grade/HUD) */
+.analyzing-calm-frame {
+  position: relative;
+  width: 100%;
+  max-height: 280px;
+  border-radius: 16px;
   overflow: hidden;
+  border: 1px solid var(--mp-border, #e2e8f0);
+  background: var(--mp-surface-subtle, #f1f5f9);
 }
 
-/* Grade de escaneamento cibernético */
-.privacy-scan-grid {
-  position: absolute;
-  inset: 0;
-  background-image: 
-    linear-gradient(rgba(168, 85, 247, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(168, 85, 247, 0.08) 1px, transparent 1px);
-  background-size: 24px 24px;
+.analyzing-calm-frame img {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+  object-fit: cover;
+  filter: blur(4px) brightness(0.92);
+  transform: scale(1.03);
 }
 
-/* Feixe laser de varredura que sobe e desce */
-.scanner-laser-beam {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, 
-    transparent 0%, 
-    rgba(168, 85, 247, 0.5) 15%, 
-    #c084fc 35%, 
-    #ffffff 50%, 
-    #f472b6 65%, 
-    rgba(244, 114, 182, 0.5) 85%, 
-    transparent 100%
-  );
-  box-shadow: 
-    0 0 12px 2px rgba(192, 132, 252, 0.8),
-    0 0 24px 4px rgba(244, 114, 182, 0.5);
-  animation: scanMove 2.6s ease-in-out infinite;
-  z-index: 5;
+.analyzing-status-ico {
+  color: var(--mp-primary, #86007d);
+  flex-shrink: 0;
 }
-
-.scanner-laser-beam::before {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 40px;
-  background: linear-gradient(180deg, transparent, rgba(168, 85, 247, 0.22));
-}
-
-.scanner-laser-beam::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 40px;
-  background: linear-gradient(0deg, transparent, rgba(236, 72, 153, 0.22));
-}
-
-/* Onda de desfoque sutil simulando filtro ativo */
-.scanner-blur-wave {
-  position: absolute;
-  inset: 0;
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-  opacity: 0.65;
-  animation: blurPulse 2.6s ease-in-out infinite;
-  z-index: 4;
-}
-
-/* Badge HUD de status de privacidade */
-.scan-hud-badge {
-  position: absolute;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  background: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(192, 132, 252, 0.4);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45), 0 0 12px rgba(134, 0, 125, 0.3);
-  padding: 0.45rem 0.95rem;
-  border-radius: 9999px;
-  z-index: 10;
-  white-space: nowrap;
-}
-
-.hud-shield-pulse {
-  font-size: 1.15rem;
-  animation: shieldPulse 1.8s ease-in-out infinite;
-}
-
-.hud-badge-info {
-  display: flex;
-  flex-direction: column;
-  text-align: left;
-}
-
-.hud-badge-title {
-  font-size: 0.8125rem;
-  font-weight: 800;
-  color: #ffffff;
-  letter-spacing: 0.3px;
-}
-
-.hud-badge-status {
-  font-size: 0.8125rem;
-  color: #cbd5e1;
-  font-weight: 500;
-}
-
-/* Cantoneiras de visor de IA */
-.hud-corner {
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  border-color: #c084fc;
-  border-style: solid;
-  z-index: 8;
-  opacity: 0.85;
-}
-
-.corner-tl { top: 12px; left: 12px; border-width: 2.5px 0 0 2.5px; border-top-left-radius: 4px; }
-.corner-tr { top: 12px; right: 12px; border-width: 2.5px 2.5px 0 0; border-top-right-radius: 4px; }
-.corner-bl { bottom: 12px; left: 12px; border-width: 0 0 2.5px 2.5px; border-bottom-left-radius: 4px; }
-.corner-br { bottom: 12px; right: 12px; border-width: 0 2.5px 2.5px 0; border-bottom-right-radius: 4px; }
 
 /* Detalhes de status e progresso abaixo da foto */
 .analyzing-details {
@@ -3784,23 +4097,23 @@ const handleShareCreatedIncident = async () => {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--primary, #86007D);
-  box-shadow: 0 0 0 0 rgba(134, 0, 125, 0.7);
-  animation: pulseDot 1.6s infinite;
+  background: var(--mp-primary, #86007d);
+  box-shadow: 0 0 0 0 rgba(134, 0, 125, 0.45);
+  animation: pulseDot 1.8s ease-out infinite;
   flex-shrink: 0;
 }
 
 .analyzing-text {
   font-size: 1.05rem;
   font-weight: 700;
-  color: var(--text, #0f172a);
+  color: var(--mp-text, #0f172a);
   margin: 0;
 }
 
 .analyzing-progress-bar {
   width: 100%;
   height: 4px;
-  background: #e2e8f0;
+  background: var(--mp-border, #e2e8f0);
   border-radius: 9999px;
   overflow: hidden;
   position: relative;
@@ -3812,53 +4125,23 @@ const handleShareCreatedIncident = async () => {
   top: 0;
   bottom: 0;
   width: 40%;
-  background: linear-gradient(90deg, #86007D, #c084fc, #ec4899);
+  background: var(--mp-primary, #86007d);
   border-radius: 9999px;
   animation: indeterminateBar 1.8s infinite ease-in-out;
 }
 
 .analyzing-sub {
-  font-size: 0.84rem;
-  color: var(--text-muted, #475466);
-}
-
-/* Keyframes de Animação */
-@keyframes scanMove {
-  0% {
-    top: 0%;
-  }
-  50% {
-    top: calc(100% - 3px);
-  }
-  100% {
-    top: 0%;
-  }
-}
-
-@keyframes blurPulse {
-  0%, 100% {
-    opacity: 0.4;
-  }
-  50% {
-    opacity: 0.85;
-  }
-}
-
-@keyframes shieldPulse {
-  0%, 100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.22);
-  }
+  font-size: 0.875rem;
+  color: var(--mp-text-muted, #475466);
+  margin: 0;
 }
 
 @keyframes pulseDot {
   0% {
-    box-shadow: 0 0 0 0 rgba(134, 0, 125, 0.7);
+    box-shadow: 0 0 0 0 rgba(134, 0, 125, 0.45);
   }
   70% {
-    box-shadow: 0 0 0 8px rgba(134, 0, 125, 0);
+    box-shadow: 0 0 0 7px rgba(134, 0, 125, 0);
   }
   100% {
     box-shadow: 0 0 0 0 rgba(134, 0, 125, 0);
@@ -3936,8 +4219,9 @@ const handleShareCreatedIncident = async () => {
   font-size: 0.8125rem;
   font-weight: 700;
   color: #ffffff;
-  background-color: var(--primary, #86007D);
+  background-color: var(--mp-primary, #86007d);
   backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
   border: 1px solid rgba(255, 255, 255, 0.3);
   pointer-events: none;
@@ -3968,7 +4252,9 @@ const handleShareCreatedIncident = async () => {
   color: #ffffff;
   background: rgba(15, 23, 42, 0.85);
   backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border: 1.5px solid rgba(255, 255, 255, 0.45);
+  min-height: 36px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
   cursor: pointer;
   z-index: 6;
@@ -3990,6 +4276,7 @@ const handleShareCreatedIncident = async () => {
   right: 12px;
   background: rgba(0, 0, 0, 0.75);
   backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   color: #ffffff;
   padding: 0.35rem 0.75rem;
   border-radius: 9999px;
@@ -4023,8 +4310,9 @@ const handleShareCreatedIncident = async () => {
   color: var(--primary, #86007D);
   background: rgba(134, 0, 125, 0.08);
   border: 1.5px dashed rgba(134, 0, 125, 0.45);
+  min-height: 44px;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
 }
 
 .btn-add-second-photo:hover:not(:disabled) {
@@ -4169,8 +4457,9 @@ const handleShareCreatedIncident = async () => {
   color: #b91c1c;
   font-size: 0.8125rem;
   font-weight: 700;
+  min-height: 40px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .btn-reanalyze-second-photo:hover:not(:disabled) {
@@ -4273,8 +4562,9 @@ const handleShareCreatedIncident = async () => {
   padding: 0.45rem 0.9rem;
   border-radius: 9999px;
   cursor: pointer;
-  font-size: 0.82rem;
-  transition: all 0.2s;
+  min-height: 44px;
+  font-size: 0.85rem;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -4362,19 +4652,20 @@ const handleShareCreatedIncident = async () => {
   width: 100%;
   padding: 0.55rem 0.75rem;
   border-radius: 8px;
-  border: 1.5px solid #cbd5e1;
-  background: #ffffff;
-  color: #0f172a;
-  font-size: 0.9rem;
+  border: 1.5px solid var(--mp-border-strong, #cbd5e1);
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
+  font-size: 1rem;
   font-family: inherit;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  min-height: 44px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
   box-sizing: border-box;
 }
 
 .edit-field-input:focus {
-  outline: none;
-  border-color: var(--primary, #86007D);
-  box-shadow: 0 0 0 3px rgba(134, 0, 125, 0.14);
+  outline: 2px solid transparent;
+  border-color: var(--mp-primary, #86007d);
+  box-shadow: var(--mp-focus-ring, 0 0 0 3px rgba(134, 0, 125, 0.28));
 }
 
 .edit-field-input.is-invalid {
@@ -4445,10 +4736,11 @@ const handleShareCreatedIncident = async () => {
   border: none;
   font-weight: 700;
   font-size: 0.82rem;
-  padding: 0.35rem 0.85rem;
+  padding: 0.45rem 0.95rem;
+  min-height: 40px;
   border-radius: 9999px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color 0.2s ease, transform 0.2s ease;
   white-space: nowrap;
 }
 
@@ -4595,8 +4887,9 @@ const handleShareCreatedIncident = async () => {
   border: 2px solid transparent;
   cursor: pointer;
   text-align: left;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  background: #ffffff;
+  min-height: 48px;
+  transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+  background: var(--mp-surface, #ffffff);
 }
 
 .btn-prominent:hover {
@@ -4690,7 +4983,8 @@ const handleShareCreatedIncident = async () => {
 }
 
 .verification-photo-badge.is-urbana {
-  background-color: #ca8a04;
+  background-color: var(--mp-urban-bg, #854d0e);
+  color: var(--mp-urban-fg, #ffffff);
 }
 
 .urban-description-box {
@@ -4726,23 +5020,23 @@ const handleShareCreatedIncident = async () => {
 
 .urban-desc-textarea {
   width: 100%;
-  border: 1.5px solid #cbd5e1;
+  border: 1.5px solid var(--mp-border-strong, #cbd5e1);
   border-radius: 8px;
-  padding: 0.6rem 0.75rem;
+  padding: 0.65rem 0.8rem;
   font-family: inherit;
-  font-size: 0.9rem;
-  color: #0f172a;
-  background: #ffffff;
+  font-size: 1rem;
+  color: var(--mp-text, #0f172a);
+  background: var(--mp-surface, #ffffff);
   resize: vertical;
-  outline: none;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  outline: 2px solid transparent;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
   box-sizing: border-box;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 .urban-desc-textarea:focus {
-  border-color: var(--primary, #86007D);
-  box-shadow: 0 0 0 3px rgba(134, 0, 125, 0.14);
+  border-color: var(--mp-primary, #86007d);
+  box-shadow: var(--mp-focus-ring, 0 0 0 3px rgba(134, 0, 125, 0.28));
 }
 
 .switch-natureza-overlay {
@@ -4750,6 +5044,7 @@ const handleShareCreatedIncident = async () => {
   inset: 0;
   background: rgba(15, 23, 42, 0.82);
   backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   z-index: 10020;
   display: flex;
   align-items: center;
@@ -5027,10 +5322,11 @@ const handleShareCreatedIncident = async () => {
   border: 2px solid var(--primary, #86007D);
   padding: 0.75rem 1.35rem;
   border-radius: 9999px;
+  min-height: 44px;
   font-weight: 700;
   font-size: 0.96rem;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
 .btn-share-created:hover:not(:disabled) {
@@ -5276,5 +5572,498 @@ const handleShareCreatedIncident = async () => {
   align-items: center;
   gap: 0.5rem;
   width: 100%;
+}
+
+/* --- Cabeçalho, stepper e novos controles acessíveis --- */
+.modal-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.modal-title-ico {
+  color: var(--mp-primary, #86007d);
+  flex-shrink: 0;
+}
+
+.wizard-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  list-style: none;
+  margin: 0 0 1.15rem;
+  padding: 0;
+}
+
+.wizard-step {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  padding: 0.38rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--mp-text-muted, #475569);
+  background: var(--mp-surface-subtle, #f1f5f9);
+  border: 1px solid transparent;
+}
+
+.wizard-step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 800;
+  background: var(--mp-border-strong, #cbd5e1);
+  color: var(--mp-text, #0f172a);
+  flex-shrink: 0;
+}
+
+.wizard-step.is-active {
+  background: var(--mp-primary-soft, rgba(134, 0, 125, 0.1));
+  border-color: var(--mp-primary, #86007d);
+  color: var(--mp-primary-ink, #6b0064);
+}
+
+.wizard-step.is-active .wizard-step-num {
+  background: var(--mp-primary, #86007d);
+  color: #ffffff;
+}
+
+.wizard-step.is-done {
+  background: var(--mp-success-bg, #ecfdf5);
+  color: var(--mp-success-fg, #065f46);
+}
+
+.wizard-step.is-done .wizard-step-num {
+  background: var(--mp-success-fg, #065f46);
+  color: #ffffff;
+}
+
+.civic-purpose-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0.9rem 0 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: var(--mp-surface-subtle, #f8fafc);
+  border: 1px solid var(--mp-border, #e2e8f0);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--mp-text-muted, #475569);
+  text-align: left;
+}
+
+.gps-why-summary-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.btn-camera.is-primary-upload {
+  background: var(--mp-primary, #86007d);
+  border: 2px solid var(--mp-primary, #86007d);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.btn-camera.is-primary-upload:hover {
+  background: var(--mp-primary-hover, #6d0066);
+  border-color: var(--mp-primary-hover, #6d0066);
+  color: #ffffff;
+}
+
+.btn-sublabel {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  opacity: 0.88;
+  margin-top: 0.15rem;
+}
+
+.btn-gallery {
+  background: var(--mp-surface-subtle, #f8fafc);
+  border: 1.5px solid var(--mp-border-strong, #cbd5e1);
+  color: var(--mp-text, #0f172a);
+}
+
+.step-ad-optin,
+.step-ad-required {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0;
+}
+
+.optin-icon-badge {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mp-primary-soft, rgba(134, 0, 125, 0.1));
+  color: var(--mp-primary, #86007d);
+}
+
+.optin-icon-badge.is-warn {
+  background: var(--mp-warn-bg, #fef3c7);
+  color: var(--mp-warn-fg, #92400e);
+}
+
+.optin-icon-badge.is-danger {
+  background: var(--mp-danger-bg, #fee2e2);
+  color: var(--mp-danger-fg, #991b1b);
+}
+
+.optin-eyebrow {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mp-primary-ink, #6b0064);
+}
+
+.step-preview,
+.preview-body-inner,
+.step-category,
+.step-upload {
+  display: flex;
+  flex-direction: column;
+}
+
+.restart-confirm-banner {
+  margin-bottom: 1rem;
+}
+
+.preview-natureza-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.btn-switch-natureza-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  padding: 0.35rem 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid var(--mp-border-strong, #cbd5e1);
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-switch-natureza-inline:hover {
+  background: var(--mp-surface-subtle, #f1f5f9);
+  border-color: var(--mp-primary, #86007d);
+}
+
+.btn-zoom-preview {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 40px;
+  padding: 0.4rem 0.85rem;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: rgba(15, 23, 42, 0.86);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #ffffff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  z-index: 6;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.btn-zoom-preview:hover {
+  background: var(--mp-primary, #86007d);
+  transform: translateY(-1px);
+}
+
+.privacy-summary-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.55rem 0 0.9rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+  background: var(--mp-success-bg, #ecfdf5);
+  border: 1px solid var(--mp-success-border, #a7f3d0);
+  color: var(--mp-success-fg, #065f46);
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.second-photo-unavailable-note {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: var(--mp-surface-subtle, #f8fafc);
+  border: 1px solid var(--mp-border, #e2e8f0);
+  color: var(--mp-text-muted, #475569);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.urban-desc-ai-hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--mp-text-muted, #475569);
+  line-height: 1.4;
+}
+
+.loc-text {
+  color: var(--mp-text, #0f172a);
+}
+
+.edit-field-street {
+  flex: 1 1 200px;
+}
+
+.edit-field-number {
+  flex: 0 1 110px;
+}
+
+.edit-address-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.btn-cancel-address-edit {
+  min-height: 44px;
+  padding: 0.45rem 0.9rem;
+  border-radius: 9999px;
+  border: 1px solid var(--mp-border-strong, #cbd5e1);
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.saving-note-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.45rem;
+}
+
+.btn-cancel-save-stall {
+  min-height: 40px;
+  padding: 0.35rem 0.85rem;
+  border-radius: 9999px;
+  border: 1px solid var(--mp-danger-border, #fca5a5);
+  background: var(--mp-danger-bg, #fef2f2);
+  color: var(--mp-danger-fg, #991b1b);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-register-another {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0.7rem 1.25rem;
+  border-radius: 9999px;
+  border: 1.5px solid var(--mp-border-strong, #cbd5e1);
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
+  font-weight: 700;
+  font-size: 0.94rem;
+  cursor: pointer;
+}
+
+.btn-primary,
+.btn-secondary {
+  min-height: 44px;
+}
+
+.mb-4 {
+  margin-bottom: 1rem;
+}
+
+.mt-4 {
+  margin-top: 1rem;
+}
+
+/* Lightbox de conferência de privacidade */
+.preview-lightbox-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10030;
+  background: rgba(2, 6, 23, 0.94);
+  display: flex;
+  flex-direction: column;
+  padding: max(0.75rem, env(safe-area-inset-top)) 0.75rem max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.preview-lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.65rem;
+  color: #ffffff;
+}
+
+.preview-lightbox-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.preview-lightbox-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.45rem 0.95rem;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  background: rgba(15, 23, 42, 0.85);
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.preview-lightbox-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+}
+
+.preview-lightbox-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 10px;
+}
+
+/* Ajustes para tema escuro herdado de [data-theme="dark"] */
+:global([data-theme="dark"]) .modal-card .location-box,
+:global([data-theme="dark"]) .modal-card .urban-description-box,
+:global([data-theme="dark"]) .modal-card .verificacao-card,
+:global([data-theme="dark"]) .modal-card .edit-address-panel,
+:global([data-theme="dark"]) .modal-card .switch-natureza-card {
+  background: var(--mp-surface-subtle, #1e293b);
+  border-color: var(--mp-border, rgba(148, 163, 184, 0.25));
+  color: var(--mp-text, #f8fafc);
+}
+
+:global([data-theme="dark"]) .modal-card .btn-category-title,
+:global([data-theme="dark"]) .modal-card .verificacao-title,
+:global([data-theme="dark"]) .modal-card .edit-address-title {
+  color: var(--mp-text, #f8fafc);
+}
+
+:global([data-theme="dark"]) .modal-card .btn-category-desc,
+:global([data-theme="dark"]) .modal-card .edit-address-status {
+  color: var(--mp-text-muted, #cbd5e1);
+}
+
+:global([data-theme="dark"]) .modal-card .verificacao-chip {
+  background: var(--mp-surface, #0f172a);
+  border-color: var(--mp-border-strong, #475569);
+  color: var(--mp-text, #f8fafc);
+}
+
+:global([data-theme="dark"]) .modal-card .restart-confirm {
+  background: #450a0a;
+  border-color: #b91c1c;
+}
+
+:global([data-theme="dark"]) .modal-card .restart-confirm-text {
+  color: #fecaca;
+}
+
+@media (max-width: 640px) {
+  .modal-backdrop {
+    padding: 0.5rem;
+  }
+
+  .modal-card {
+    padding: 1rem 1rem 1.25rem;
+    border-radius: 18px;
+  }
+
+  .modal-header {
+    top: -1rem;
+    margin: -1rem -1rem 1rem;
+    padding: 0.85rem 0.75rem 0.75rem 1rem;
+  }
+
+  .wizard-step {
+    font-size: 0.76rem;
+    padding: 0.35rem 0.35rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-radar-dot,
+  .analyzing-progress-fill,
+  .switch-natureza-overlay {
+    animation: none;
+  }
+
+  .analyzing-progress-fill {
+    left: 0;
+    width: 100%;
+    opacity: 0.45;
+  }
+
+  .btn-category,
+  .btn-upload,
+  .btn-switch-photo-corner,
+  .btn-zoom-preview,
+  .btn-finish-adjust,
+  .btn-prominent {
+    transition: none;
+  }
+
+  .btn-category:hover,
+  .btn-upload:hover,
+  .btn-switch-photo-corner:hover,
+  .btn-zoom-preview:hover,
+  .btn-finish-adjust:hover,
+  .btn-prominent:hover {
+    transform: none;
+  }
 }
 </style>

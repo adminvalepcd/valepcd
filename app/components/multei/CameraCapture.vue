@@ -1,116 +1,295 @@
 <template>
-  <div class="camera-backdrop">
+  <div
+    class="camera-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Câmera para fotografar ocorrência"
+  >
     <canvas ref="canvasRef" class="hidden-canvas" />
-    
+
+    <div class="camera-topbar">
+      <button
+        type="button"
+        class="btn-camera-circle"
+        aria-label="Fechar câmera"
+        data-modal-initial-focus
+        @click="$emit('cancel')"
+      >
+        <MulteiIcon name="x" :size="20" />
+      </button>
+
+      <span class="camera-ratio-pill">{{ badgeText }}</span>
+
+      <button
+        v-if="torchSupported"
+        type="button"
+        class="btn-camera-circle"
+        :class="{ 'is-torch-on': isTorchOn }"
+        :aria-pressed="isTorchOn ? 'true' : 'false'"
+        :aria-label="isTorchOn ? 'Desligar lanterna' : 'Ligar lanterna'"
+        @click="toggleTorch"
+      >
+        <MulteiIcon name="zap" :size="19" />
+      </button>
+      <span v-else class="camera-topbar-spacer" aria-hidden="true"></span>
+    </div>
+
     <div class="video-card">
-      <div v-if="isLoading" class="camera-state">
+      <div v-if="isLoading" class="camera-state" role="status" aria-live="polite">
         <LoadingSpinner />
         <p class="camera-state-msg">Iniciando câmera...</p>
       </div>
 
-      <div v-if="error" class="camera-state error">
+      <div v-if="error" class="camera-state error" role="alert">
+        <MulteiIcon name="alert-triangle" :size="36" class="camera-error-icon" />
         <p class="camera-error-msg">{{ error }}</p>
+        <div class="camera-error-actions">
+          <button type="button" class="camera-btn-primary" @click="startCamera">
+            <MulteiIcon name="refresh" :size="16" />
+            <span>Tentar novamente</span>
+          </button>
+          <button
+            v-if="showGallery"
+            type="button"
+            class="camera-btn-secondary"
+            @click="$emit('openGallery')"
+          >
+            <MulteiIcon name="image" :size="16" />
+            <span>Escolher da galeria</span>
+          </button>
+        </div>
       </div>
 
       <video
         ref="videoRef"
         autoplay
         playsinline
+        muted
         class="camera-video"
         :class="{ 'is-hidden': isLoading || !!error }"
       />
+
+      <div v-if="!isLoading && !error" class="camera-guides" aria-hidden="true">
+        <p class="camera-guide-top">
+          {{ hintText }}
+        </p>
+        <p class="camera-guide-bottom">
+          Registro anônimo para dados de fiscalização — não gera multa oficial.
+        </p>
+      </div>
+
+      <div v-if="showCaptureFlash" class="camera-flash" aria-hidden="true"></div>
     </div>
 
-    <!-- Botão de Disparo / Foto -->
+    <span class="sr-only" role="status" aria-live="polite">{{ captureAnnouncement }}</span>
+
+    <!-- Barra inferior: Galeria + Disparador -->
     <div class="camera-shutter-bar">
+      <div class="camera-bar-slot is-left">
+        <button
+          v-if="showGallery"
+          type="button"
+          class="btn-camera-gallery"
+          :disabled="isCapturing"
+          @click="$emit('openGallery')"
+        >
+          <MulteiIcon name="image" :size="18" />
+          <span>Galeria</span>
+        </button>
+      </div>
+
       <button
         type="button"
-        @click="handleCapture"
-        :disabled="!stream || !!error"
         class="btn-shutter"
-        aria-label="Tirar Foto"
+        :disabled="!stream || !!error || isCapturing"
+        :aria-busy="isCapturing ? 'true' : undefined"
+        aria-label="Tirar foto"
+        @click="handleCapture"
       >
-        <div class="shutter-inner">
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="shutter-icon">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.776 48.776 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
-          </svg>
-        </div>
+        <span class="shutter-inner">
+          <MulteiIcon name="camera" :size="26" />
+        </span>
       </button>
-    </div>
 
-    <!-- Botão Fechar -->
-    <button
-      type="button"
-      @click="emit('cancel')"
-      class="btn-camera-close"
-      aria-label="Cancelar Câmera"
-    >
-      ✕
-    </button>
+      <div class="camera-bar-slot is-right">
+        <button
+          v-if="showTypeHint"
+          type="button"
+          class="btn-camera-mode"
+          :disabled="isCapturing"
+          @click="$emit('chooseCategory')"
+        >
+          <span>Tipo</span>
+        </button>
+      </div>
+    </div>
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import LoadingSpinner from './LoadingSpinner.vue';
+import MulteiIcon from './MulteiIcon.vue';
 
-const emit = defineEmits(['photoTaken', 'cancel']);
+withDefaults(
+  defineProps<{
+    showGallery?: boolean;
+    showTypeHint?: boolean;
+    badgeText?: string;
+    hintText?: string;
+  }>(),
+  {
+    showGallery: true,
+    showTypeHint: false,
+    badgeText: 'Vertical 9:16',
+    hintText: 'Mostre o veículo ou obstáculo e a sinalização. Mantenha-se em local seguro.'
+  }
+);
 
-const videoRef = ref(null);
-const canvasRef = ref(null);
-const stream = ref(null);
-const error = ref(null);
+const emit = defineEmits<{
+  (e: 'photoTaken', file: File): void;
+  (e: 'openGallery'): void;
+  (e: 'chooseCategory'): void;
+  (e: 'cancel'): void;
+}>();
+
+const videoRef = ref<HTMLVideoElement | null>(null);
+const canvasRef = ref<HTMLCanvasElement | null>(null);
+const stream = ref<MediaStream | null>(null);
+const error = ref('');
 const isLoading = ref(true);
+const isCapturing = ref(false);
+const showCaptureFlash = ref(false);
+const captureAnnouncement = ref('');
+const torchSupported = ref(false);
+const isTorchOn = ref(false);
+let flashTimer: ReturnType<typeof setTimeout> | null = null;
 
-onMounted(async () => {
+const stopStream = () => {
+  if (stream.value) {
+    stream.value.getTracks().forEach((track) => track.stop());
+    stream.value = null;
+  }
+  torchSupported.value = false;
+  isTorchOn.value = false;
+};
+
+const requestCameraStream = async (): Promise<MediaStream> => {
+  const isPortraitViewport =
+    typeof window !== 'undefined' && window.innerHeight >= window.innerWidth;
+  // Mantém formato vertical 9:16 evitando receber stream paisagem recortado/esticado em retrato (F23)
+  const preferredConstraints: MediaStreamConstraints = {
+    audio: false,
+    video: isPortraitViewport
+      ? {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1080 },
+          height: { ideal: 1920 },
+          aspectRatio: { ideal: 9 / 16 }
+        }
+      : {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
+        }
+  };
+  try {
+    return await navigator.mediaDevices.getUserMedia(preferredConstraints);
+  } catch {
+    return navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' } }
+    });
+  }
+};
+
+const startCamera = async () => {
+  stopStream();
+  isLoading.value = true;
+  error.value = '';
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error('A API de Câmera não é suportada neste navegador.');
+      throw new Error('UNSUPPORTED');
     }
-    const mediaStream = await navigator.mediaDevices.getUserMedia({ 
-      video: {
-        facingMode: { ideal: 'environment' },
-        width: { ideal: 1920 },
-        height: { ideal: 1080 }
-      } 
-    });
+    const mediaStream = await requestCameraStream();
     stream.value = mediaStream;
     if (videoRef.value) {
       videoRef.value.srcObject = mediaStream;
     }
+    const track = mediaStream.getVideoTracks()[0];
+    const caps = track && typeof track.getCapabilities === 'function'
+      ? (track.getCapabilities() as MediaTrackCapabilities & { torch?: boolean })
+      : null;
+    torchSupported.value = Boolean(caps?.torch);
   } catch (err) {
-    console.error("Erro ao acessar câmera:", err);
-    let message = 'Não foi possível acessar a câmera.';
+    console.error('[CameraCapture] Erro ao acessar câmera:', err);
+    let message = 'Não foi possível acessar a câmera agora.';
     if (err instanceof Error) {
-      if (err.name === 'NotAllowedError') {
-        message = 'Permissão de câmera negada. Permita o acesso à câmera nas configurações do navegador.';
+      if (err.message === 'UNSUPPORTED') {
+        message = 'Seu navegador não suporta a câmera integrada. Use uma foto da galeria.';
+      } else if (err.name === 'NotAllowedError') {
+        message = 'Permissão de câmera negada. Libere o acesso nos ajustes do navegador ou escolha uma foto da galeria.';
       } else if (err.name === 'NotFoundError') {
-        message = 'Nenhuma câmera encontrada neste dispositivo.';
+        message = 'Nenhuma câmera encontrada neste aparelho. Escolha uma foto da galeria.';
       }
     }
     error.value = message;
   } finally {
     isLoading.value = false;
   }
+};
+
+const toggleTorch = async () => {
+  const track = stream.value?.getVideoTracks()[0];
+  if (!track || !torchSupported.value) return;
+  const next = !isTorchOn.value;
+  try {
+    await track.applyConstraints({
+      advanced: [{ torch: next } as MediaTrackConstraintSet]
+    });
+    isTorchOn.value = next;
+  } catch {
+    torchSupported.value = false;
+    isTorchOn.value = false;
+  }
+};
+
+onMounted(() => {
+  void startCamera();
 });
 
 onBeforeUnmount(() => {
-  if (stream.value) {
-    stream.value.getTracks().forEach(track => track.stop());
+  if (flashTimer) {
+    clearTimeout(flashTimer);
+    flashTimer = null;
   }
+  stopStream();
 });
 
 const TARGET_WIDTH = 1080;
 const TARGET_HEIGHT = 1920;
 
 const handleCapture = () => {
-  if (!videoRef.value || !canvasRef.value) return;
+  if (isCapturing.value || !videoRef.value || !canvasRef.value) return;
 
   const video = videoRef.value;
   const canvas = canvasRef.value;
-  const srcW = video.videoWidth || TARGET_WIDTH;
-  const srcH = video.videoHeight || TARGET_HEIGHT;
+  // F36: evita gerar JPEG preto antes do primeiro frame decodificado
+  if (!video.videoWidth || !video.videoHeight) {
+    captureAnnouncement.value = 'Aguarde a imagem da câmera carregar.';
+    return;
+  }
+
+  isCapturing.value = true;
+  showCaptureFlash.value = true;
+  captureAnnouncement.value = 'Foto capturada.';
+  if (flashTimer) clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => {
+    showCaptureFlash.value = false;
+  }, 160);
+
+  const srcW = video.videoWidth;
+  const srcH = video.videoHeight;
   const targetAspect = TARGET_WIDTH / TARGET_HEIGHT; // 9:16 (1080x1920)
   const srcAspect = srcW / srcH;
 
@@ -130,16 +309,24 @@ const handleCapture = () => {
   canvas.width = TARGET_WIDTH;
   canvas.height = TARGET_HEIGHT;
   const context = canvas.getContext('2d');
-  if (context) {
-    context.drawImage(video, sx, sy, sWidth, sHeight, 0, 0, TARGET_WIDTH, TARGET_HEIGHT);
-    canvas.toBlob((blob) => {
+  if (!context) {
+    isCapturing.value = false;
+    return;
+  }
+
+  context.drawImage(video, sx, sy, sWidth, sHeight, 0, 0, TARGET_WIDTH, TARGET_HEIGHT);
+  canvas.toBlob(
+    (blob) => {
+      isCapturing.value = false;
       if (blob) {
-        const fileName = `infracao-${Date.now()}.jpg`;
+        const fileName = `ocorrencia-${Date.now()}.jpg`;
         const file = new File([blob], fileName, { type: 'image/jpeg' });
         emit('photoTaken', file);
       }
-    }, 'image/jpeg', 0.92);
-  }
+    },
+    'image/jpeg',
+    0.92
+  );
 };
 </script>
 
@@ -147,29 +334,78 @@ const handleCapture = () => {
 .camera-backdrop {
   position: fixed;
   inset: 0;
-  background-color: rgba(0, 0, 0, 0.95);
+  background-color: #05070b;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  z-index: 10000;
-  padding: 0.75rem;
+  justify-content: space-between;
+  z-index: 10040;
+  padding: calc(0.65rem + env(safe-area-inset-top, 0px)) 0.75rem calc(1rem + env(safe-area-inset-bottom, 0px));
+  gap: 0.65rem;
 }
 
 .hidden-canvas {
   display: none;
 }
 
+.camera-topbar {
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.camera-topbar-spacer {
+  width: 44px;
+  height: 44px;
+}
+
+.btn-camera-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(15, 23, 42, 0.78);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.btn-camera-circle:hover {
+  background: rgba(30, 41, 59, 0.95);
+}
+
+.btn-camera-circle.is-torch-on {
+  background: #facc15;
+  border-color: #facc15;
+  color: #1c1917;
+}
+
+.camera-ratio-pill {
+  padding: 0.32rem 0.78rem;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #f8fafc;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
 .video-card {
   position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
   aspect-ratio: 9 / 16;
-  height: min(88dvh, 100%);
-  width: auto;
   max-width: 100%;
+  max-height: 100%;
   background-color: #0f172a;
   border-radius: 18px;
   overflow: hidden;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -179,11 +415,52 @@ const handleCapture = () => {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: opacity 0.3s;
+  transition: opacity 0.22s ease;
 }
 
 .camera-video.is-hidden {
   opacity: 0;
+}
+
+.camera-guides {
+  position: absolute;
+  inset: 0;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+}
+
+.camera-guide-top,
+.camera-guide-bottom {
+  margin: 0;
+  max-width: 92%;
+  padding: 0.45rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.camera-guide-top {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.camera-guide-bottom {
+  font-size: 0.75rem;
+  color: #e2e8f0;
+}
+
+.camera-flash {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.72);
+  pointer-events: none;
 }
 
 .camera-state {
@@ -195,82 +472,150 @@ const handleCapture = () => {
   justify-content: center;
   padding: 1.5rem;
   text-align: center;
+  gap: 0.75rem;
 }
 
 .camera-state-msg {
   color: #ffffff;
-  margin-top: 1rem;
-  font-size: 1.1rem;
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 600;
+}
+
+.camera-error-icon {
+  color: #fca5a5;
 }
 
 .camera-error-msg {
-  color: #f87171;
-  font-size: 1.05rem;
+  margin: 0;
+  color: #fecaca;
+  font-size: 0.94rem;
+  line-height: 1.45;
+  max-width: 300px;
+}
+
+.camera-error-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  width: 100%;
+  max-width: 240px;
+  margin-top: 0.35rem;
+}
+
+.camera-btn-primary,
+.camera-btn-secondary {
+  min-height: 44px;
+  padding: 0 1rem;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 0.88rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  cursor: pointer;
+}
+
+.camera-btn-primary {
+  background: var(--mp-brand, #86007d);
+  color: #ffffff;
+  border: 1.5px solid var(--mp-brand, #86007d);
+}
+
+.camera-btn-secondary {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.32);
 }
 
 .camera-shutter-bar {
-  position: absolute;
-  bottom: 2rem;
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: center;
+  width: 100%;
+  max-width: 460px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.camera-bar-slot.is-left {
+  justify-self: start;
+}
+
+.camera-bar-slot.is-right {
+  justify-self: end;
+}
+
+.btn-camera-gallery,
+.btn-camera-mode {
+  min-height: 44px;
+  padding: 0 0.9rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+
+.btn-camera-gallery:hover:not(:disabled),
+.btn-camera-mode:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .btn-shutter {
   background: #ffffff;
-  border: 4px solid rgba(255, 255, 255, 0.6);
-  padding: 6px;
+  border: 4px solid rgba(255, 255, 255, 0.55);
+  padding: 5px;
   border-radius: 50%;
   cursor: pointer;
-  transition: transform 0.15s ease, background-color 0.2s;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  transition: transform 0.14s ease, opacity 0.14s ease;
 }
 
 .btn-shutter:hover:not(:disabled) {
-  transform: scale(1.08);
+  transform: scale(1.04);
 }
 
 .btn-shutter:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
 .shutter-inner {
-  width: 60px;
-  height: 60px;
+  width: 58px;
+  height: 58px;
   border-radius: 50%;
-  background: var(--primary, #86007D);
+  background: var(--mp-brand, #86007d);
   display: flex;
   align-items: center;
   justify-content: center;
   color: #ffffff;
 }
 
-.shutter-icon {
-  width: 28px;
-  height: 28px;
+.btn-camera-circle:focus-visible,
+.btn-camera-gallery:focus-visible,
+.btn-camera-mode:focus-visible,
+.btn-shutter:focus-visible {
+  outline: 3px solid var(--mp-focus-ring-light, #f687d4);
+  outline-offset: 2px;
 }
 
-.btn-camera-close {
-  position: absolute;
-  top: 1.5rem;
-  right: 1.5rem;
-  background: rgba(0, 0, 0, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #ffffff;
-  font-size: 1.25rem;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.btn-camera-close:hover {
-  background: rgba(0, 0, 0, 0.85);
+@media (prefers-reduced-motion: reduce) {
+  .camera-video,
+  .btn-shutter,
+  .btn-camera-circle,
+  .btn-camera-gallery,
+  .btn-camera-mode {
+    transition: none;
+  }
+  .camera-flash {
+    display: none;
+  }
 }
 </style>
