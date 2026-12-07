@@ -63,7 +63,7 @@ export function useModalAccessibility(options: UseModalAccessibilityOptions) {
   const {
     modalRef,
     isOpen,
-    subOverlaySelector = '.report-overlay, .switch-natureza-overlay, .photo-expanded-overlay, .camera-overlay, .camera-backdrop',
+    subOverlaySelector = '.resolve-overlay, .report-overlay, .switch-natureza-overlay, .preview-lightbox-overlay, .photo-expanded-overlay, .camera-overlay, .camera-backdrop',
     canClose = () => true,
     onRequestClose
   } = options;
@@ -93,6 +93,29 @@ export function useModalAccessibility(options: UseModalAccessibilityOptions) {
   const focusInitialElement = () => {
     const container = getActiveContainer();
     if (!container) return;
+
+    const explicitTarget = Array.from(
+      container.querySelectorAll<HTMLElement>('[data-modal-initial-focus]')
+    ).find(isElementVisible);
+    if (explicitTarget) {
+      if (!explicitTarget.matches(FOCUSABLE_SELECTOR) && !explicitTarget.hasAttribute('tabindex')) {
+        explicitTarget.setAttribute('tabindex', '-1');
+      }
+      explicitTarget.focus();
+      return;
+    }
+
+    const headingTarget = Array.from(
+      container.querySelectorAll<HTMLElement>('h1, h2, h3')
+    ).find(isElementVisible);
+    if (headingTarget) {
+      if (!headingTarget.hasAttribute('tabindex')) {
+        headingTarget.setAttribute('tabindex', '-1');
+      }
+      headingTarget.focus();
+      return;
+    }
+
     const focusables = getFocusableElements(container);
     if (focusables.length > 0) {
       focusables[0]?.focus();

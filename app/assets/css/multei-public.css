@@ -1,0 +1,145 @@
+/* Tokens semânticos compartilhados para a superfície pública `/multei` (F11, F12, F45, F51).
+ * Todos os pares fundo/texto atendem WCAG AA (>= 4.5:1) em tema claro e escuro. */
+:root {
+  --mp-bg: #f1f5f9;
+  --mp-surface: #ffffff;
+  --mp-surface-alt: #f8fafc;
+  --mp-surface-subtle: #e2e8f0;
+  --mp-surface-hover: #e2e8f0;
+  --mp-surface-glass: rgba(255, 255, 255, 0.94);
+  --mp-border: #cbd5e1;
+  --mp-border-subtle: #e2e8f0;
+  --mp-border-strong: #64748b;
+
+  --mp-fg: #0f172a;         /* 17.9:1 em #fff */
+  --mp-muted: #475569;      /* 7.58:1 em #fff */
+
+  --mp-brand: #86007d;      /* 8.97:1 com #fff */
+  --mp-brand-hover: #6a0063;
+  --mp-brand-fg: #ffffff;
+  --mp-brand-tint: #fdf2fc;
+  --mp-brand-ink: #6d0066;  /* 9.9:1 em #fdf2fc */
+  --mp-brand-border: #c06cb9;
+
+  --mp-urban-bg: #854d0e;   /* 6.46:1 com #fff (corrige F12) */
+  --mp-urban-fg: #ffffff;
+  --mp-urban-tint: #fef9c3;
+  --mp-urban-ink: #713f12;
+  --mp-urban-border: #ca8a04;
+
+  --mp-ok-bg: #166534;      /* 7.13:1 com #fff */
+  --mp-ok-fg: #ffffff;
+  --mp-ok-tint: #ecfdf5;
+  --mp-ok-ink: #14532d;
+  --mp-ok-border: #34d399;
+
+  --mp-danger-bg: #b91c1c;
+  --mp-danger-fg: #ffffff;
+  --mp-danger-tint: #fef2f2;
+  --mp-danger-ink: #991b1b;
+  --mp-danger-border: #f87171;
+
+  --mp-info-tint: #f1f5f9;
+  --mp-info-ink: #1e293b;
+  --mp-info-border: #94a3b8;
+
+  --mp-overlay: rgba(15, 23, 42, 0.58);
+  --mp-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.09);
+  --mp-shadow-md: 0 10px 28px rgba(15, 23, 42, 0.16);
+
+  --mp-focus-ring: #86007d;
+  --mp-focus-ring-light: #f687d4;
+  --mp-focus-offset: 2px;
+  --mp-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --mp-radius-modal: 18px;
+}
+
+[data-theme="dark"] {
+  --mp-bg: #0b0f19;
+  --mp-surface: #161d2d;
+  --mp-surface-alt: #1d263a;
+  --mp-surface-subtle: #28334a;
+  --mp-surface-hover: #2d3a54;
+  --mp-surface-glass: rgba(22, 29, 45, 0.94);
+  --mp-border: #33415c;
+  --mp-border-subtle: #243047;
+  --mp-border-strong: #94a3b8;
+
+  --mp-fg: #f8fafc;
+  --mp-muted: #cbd5e1;
+
+  --mp-brand: #b517ab;
+  --mp-brand-hover: #cf2cc5;
+  --mp-brand-fg: #ffffff;
+  --mp-brand-tint: #341133;
+  --mp-brand-ink: #f9b8f4;
+  --mp-brand-border: #a64ca0;
+
+  --mp-urban-bg: #facc15;
+  --mp-urban-fg: #1c1917;   /* 13.5:1 */
+  --mp-urban-tint: #382c0b;
+  --mp-urban-ink: #fde68a;
+  --mp-urban-border: #ca8a04;
+
+  --mp-ok-bg: #15803d;
+  --mp-ok-fg: #ffffff;
+  --mp-ok-tint: #0d2e1c;
+  --mp-ok-ink: #bbf7d0;
+  --mp-ok-border: #22c55e;
+
+  --mp-danger-bg: #dc2626;
+  --mp-danger-fg: #ffffff;
+  --mp-danger-tint: #351215;
+  --mp-danger-ink: #fecaca;
+  --mp-danger-border: #ef4444;
+
+  --mp-info-tint: #1e293b;
+  --mp-info-ink: #e2e8f0;
+  --mp-info-border: #475569;
+
+  --mp-overlay: rgba(2, 6, 23, 0.74);
+  --mp-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.35);
+  --mp-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.52);
+
+  --mp-focus-ring: #f687d4;
+}
+
+/* Foco visível unificado na superfície pública e em modais teleportados (F45) */
+.multei-page-root :focus-visible,
+.multei-teleport-root :focus-visible {
+  outline: 3px solid var(--mp-focus-ring);
+  outline-offset: var(--mp-focus-offset);
+}
+
+.multei-page-root input:focus,
+.multei-page-root textarea:focus,
+.multei-page-root select:focus,
+.multei-teleport-root input:focus,
+.multei-teleport-root textarea:focus,
+.multei-teleport-root select:focus {
+  outline: 2px solid transparent;
+}
+
+.multei-page-root input:focus-visible,
+.multei-page-root textarea:focus-visible,
+.multei-page-root select:focus-visible,
+.multei-teleport-root input:focus-visible,
+.multei-teleport-root textarea:focus-visible,
+.multei-teleport-root select:focus-visible {
+  outline: 3px solid var(--mp-focus-ring);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .multei-page-root *,
+  .multei-page-root *::before,
+  .multei-page-root *::after,
+  .multei-teleport-root *,
+  .multei-teleport-root *::before,
+  .multei-teleport-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

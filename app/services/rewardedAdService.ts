@@ -392,13 +392,33 @@ export const disposeRewardedAdSession = (): void => {
   }
 };
 
-const hasRewardedAdConsent = (): boolean => {
+export const hasRewardedAdConsent = (): boolean => {
   if (typeof document === 'undefined') return false;
   try {
     return /(?:^|;\s*)multei_consent=all(?:;|$)/.test(document.cookie);
   } catch {
     return false;
   }
+};
+
+/**
+ * Retorna imediatamente o anúncio premiado se ele JÁ estiver pronto em memória.
+ * Permite chamar `result.show()` de forma síncrona dentro do clique de opt-in do usuário,
+ * preservando a user activation exigida pelo navegador / Google Publisher Tag.
+ */
+export const getReadyRewardedAd = (configuredUnit: string): PreparedRewardedAdResult | null => {
+  if (typeof window === 'undefined' || !hasRewardedAdConsent()) return null;
+  const effectiveUnit = resolveEffectiveAdUnitPath(configuredUnit);
+  if (!effectiveUnit) return null;
+  if (
+    activeSession &&
+    activeSession.adUnitPath === effectiveUnit &&
+    activeSession.status === 'ready' &&
+    activeSession.readyEvent
+  ) {
+    return buildReadyResult(activeSession);
+  }
+  return null;
 };
 
 /**
@@ -431,7 +451,7 @@ export const preloadRewardedAd = (configuredUnit: string): void => {
   };
   activeSession = session;
 
-  void loadGptLibrary(3500).then((gt) => {
+  void loadGptLibrary(6000).then((gt) => {
     if (!gt || activeSession?.id !== session.id) {
       if (activeSession?.id === session.id) {
         session.status = 'unavailable';
@@ -481,7 +501,7 @@ export const preloadRewardedAd = (configuredUnit: string): void => {
  */
 export const prepareRewardedAdWithTimeout = (
   configuredUnit: string,
-  maxWaitMs = 5000
+  maxWaitMs = 8000
 ): Promise<PreparedRewardedAdResult> => {
   if (typeof window === 'undefined' || !hasRewardedAdConsent()) {
     return Promise.resolve(buildUnavailableResult());
@@ -492,7 +512,7 @@ export const prepareRewardedAdWithTimeout = (
     return Promise.resolve(buildUnavailableResult());
   }
 
-  const safeWaitMs = Math.min(5000, Math.max(500, Math.round(Number(maxWaitMs) || 5000)));
+  const safeWaitMs = Math.min(8000, Math.max(500, Math.round(Number(maxWaitMs) || 8000)));
 
   if (
     activeSession &&
