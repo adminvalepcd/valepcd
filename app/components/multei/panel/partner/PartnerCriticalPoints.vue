@@ -59,6 +59,13 @@
     </p>
 
     <template v-else>
+      <!-- Mapa de calor por bairro com rótulos clicáveis e alternador Todas / Só abertas -->
+      <PartnerNeighborhoodHeatmap
+        :incidents="incidents"
+        :natureza="activeNatureza"
+        @select-neighborhood="emit('select-point', { groupBy: 'bairro', key: $event.key, label: $event.label, natureza: activeNatureza, abertas: $event.abertas })"
+      />
+
       <h4 class="cp-section-title">
         <template v-if="groupBy === 'rua'">Ruas com mais ocorrências</template>
         <template v-else>Bairros com mais ocorrências</template>
@@ -208,6 +215,7 @@ import {
 } from '~/utils/multeiCriticalPoints';
 import { buildCsv, downloadCsv, type CsvColumn } from '~/utils/multeiCsv';
 import PanelIcon from '../PanelIcon.vue';
+import PartnerNeighborhoodHeatmap from './PartnerNeighborhoodHeatmap.vue';
 
 interface CriticalPointSelection {
   groupBy: CriticalPointGroupBy;
