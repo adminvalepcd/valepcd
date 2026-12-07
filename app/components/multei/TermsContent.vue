@@ -14,7 +14,7 @@
       </p>
       <p class="terms-doc-consent">
         <strong>Última atualização:</strong> dezembro de 2026. Este documento complementa a
-        <NuxtLink to="/privacidade" class="terms-doc-link">Política de Privacidade e Cookies do Vale PcD</NuxtLink>.
+        <a href="/privacidade" target="_blank" rel="noopener noreferrer" class="terms-doc-link">Política de Privacidade e Cookies do Vale PcD<span class="sr-only"> (abre em nova aba)</span></a>.
         No que diz respeito ao Multei, prevalece o que está escrito aqui.
       </p>
     </header>
@@ -151,7 +151,7 @@
           <h3 v-if="headingTag === 'h1'" class="terms-clause-title">4. Infraestrutura e Servidores Fora do País</h3>
           <h4 v-else class="terms-clause-title">4. Infraestrutura e Servidores Fora do País</h4>
           <p>
-            Para processar a censura inteligente e manter o mapa no ar, o Multei utiliza serviços de computação em nuvem de grande porte: Google (Gemini para a análise das fotos, Firebase para o banco de dados e o armazenamento das imagens censuradas, Google Workspace para o envio de e-mails, Google Analytics e Google AdSense), Vercel (hospedagem do site) e Cloudflare (verificação anti-robô). Ao usar o Multei, você está ciente de que esses dados podem ser processados em servidores localizados fora do Brasil, conforme os termos e as políticas de privacidade de cada empresa, que adotam protocolos globais de segurança.
+            Para processar a censura inteligente e manter o mapa no ar, o Multei utiliza serviços de computação em nuvem de grande porte: Google (Gemini para a análise das fotos, Firebase para o banco de dados e o armazenamento das imagens censuradas, Google Workspace para o envio de e-mails, Google Analytics, Google AdSense e Google Ad Manager), Vercel (hospedagem do site) e Cloudflare (verificação anti-robô). Ao usar o Multei, você está ciente de que esses dados podem ser processados em servidores localizados fora do Brasil, conforme os termos e as políticas de privacidade de cada empresa, que adotam protocolos globais de segurança.
           </p>
         </article>
 
@@ -166,7 +166,7 @@
               <strong>Cookies Essenciais e de Desempenho:</strong> Utilizamos serviços como a Vercel para hospedar o site e entender métricas técnicas (como tempo de carregamento da página e prevenção de ataques). Esses cookies não rastreiam quem você é, apenas garantem que o site funcione de forma rápida e segura.
             </li>
             <li>
-              <strong>Cookies de Publicidade (Google AdSense):</strong> Para ajudar a custear a manutenção do projeto, exibimos anúncios fornecidos pelo Google AdSense. O Google e seus parceiros utilizam cookies para exibir anúncios relevantes com base nas suas visitas anteriores ao nosso site ou a outros sites na internet.
+              <strong>Cookies de Publicidade (Google AdSense e anúncios premiados via Google Ad Manager):</strong> Para ajudar a custear a manutenção do projeto e o processamento de Inteligência Artificial (censura de rostos e placas), exibimos anúncios fornecidos pelo Google AdSense e, mediante sua confirmação explícita em tela, podemos exibir um anúncio premiado curto do Google Ad Manager a cada <strong>2 ocorrências salvas</strong> ou <strong>4 análises concluídas por IA</strong> (o que ocorrer primeiro). O Google e seus parceiros podem utilizar cookies para exibir anúncios relevantes com base nas suas visitas anteriores ao nosso site ou a outros sites na internet.
             </li>
             <li>
               <strong>Sua escolha:</strong> Cookies de medição e de publicidade só são ativados se você escolher “Aceitar todos” no aviso de cookies. Com “Apenas essenciais”, anúncios ainda podem aparecer, mas sem personalização. A escolha vale por 30 dias para todo o site do Vale PcD e pode ser mudada a qualquer momento em “Preferências de cookies” (no rodapé do site ou no menu “Dúvidas?” do mapa). Você também pode gerenciar anúncios nas “Configurações de Anúncios” da sua conta Google ou bloquear cookies no navegador.
@@ -289,7 +289,7 @@ defineEmits<{
   padding: 0.85rem 1.1rem;
   border-radius: 12px;
   background: var(--td-surface-alt);
-  border-left: 4px solid var(--td-accent);
+  border: 1px solid var(--td-border);
 }
 
 .terms-doc-link {
@@ -317,7 +317,7 @@ defineEmits<{
 
 .terms-part-tag {
   display: inline-block;
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -396,6 +396,18 @@ defineEmits<{
   font-size: 0.98rem;
   line-height: 1.65;
   color: var(--td-text-secondary);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 @media (max-width: 640px) {

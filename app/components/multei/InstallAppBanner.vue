@@ -92,14 +92,17 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 const DISMISS_STORAGE_KEY = 'multei_install_dismissed_at';
+const VISIT_COUNT_STORAGE_KEY = 'multei_visit_count';
 const DISMISS_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 dias
 
 const props = withDefaults(
   defineProps<{
     suppressed?: boolean;
+    hasCreatedIncident?: boolean;
   }>(),
   {
-    suppressed: false
+    suppressed: false,
+    hasCreatedIncident: false
   }
 );
 
@@ -112,6 +115,7 @@ const bannerMode = ref<'hidden' | 'prompt' | 'ios'>('hidden');
 const isStandalone = ref(false);
 const isDismissed = ref(false);
 const isPrompting = ref(false);
+const visitCount = ref(0);
 const deferredPrompt = ref<BeforeInstallPromptEvent | null>(null);
 
 let standaloneMediaQuery: MediaQueryList | null = null;
@@ -121,14 +125,29 @@ const isDefaultMulteiScope = computed(
   () => route.path === '/multei' || route.path.startsWith('/multei/')
 );
 
+const hasEarnedInstallPrompt = computed(() => visitCount.value >= 2 || props.hasCreatedIncident);
+
 const shouldShow = computed(
   () =>
     !props.suppressed &&
+    hasEarnedInstallPrompt.value &&
     isDefaultMulteiScope.value &&
     !isStandalone.value &&
     !isDismissed.value &&
     bannerMode.value !== 'hidden'
 );
+
+function recordAndReadVisitCount(): number {
+  try {
+    const raw = window.localStorage.getItem(VISIT_COUNT_STORAGE_KEY);
+    const prev = raw ? Number.parseInt(raw, 10) : 0;
+    const next = Number.isFinite(prev) && prev > 0 ? prev + 1 : 1;
+    window.localStorage.setItem(VISIT_COUNT_STORAGE_KEY, String(next));
+    return next;
+  } catch {
+    return 1;
+  }
+}
 
 function readDismissedState(): boolean {
   try {
@@ -159,6 +178,7 @@ function detectStandalone(): boolean {
   return (
     Boolean(window.matchMedia?.('(display-mode: standalone)').matches) ||
     Boolean(window.matchMedia?.('(display-mode: fullscreen)').matches) ||
+    Boolean(window.matchMedia?.('(display-mode: minimal-ui)').matches) ||
     nav.standalone === true
   );
 }
@@ -237,6 +257,7 @@ function registerServiceWorker() {
 onMounted(() => {
   syncStandaloneState();
   isDismissed.value = readDismissedState();
+  visitCount.value = recordAndReadVisitCount();
 
   // Garante o registro do Service Worker mesmo quando `load` já disparou ou em modo mock local.
   if (document.readyState === 'complete') {
@@ -278,13 +299,13 @@ onBeforeUnmount(() => {
   margin: 0 auto 0.65rem;
   padding: 0.55rem 0.6rem 0.55rem 0.7rem;
   box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--mp-surface-glass, rgba(255, 255, 255, 0.96));
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(134, 0, 125, 0.18);
+  border: 1px solid var(--mp-border, rgba(134, 0, 125, 0.18));
   border-radius: 14px;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
-  color: #0f172a;
+  color: var(--mp-text, #0f172a);
   font-family: 'Poppins', sans-serif;
 }
 
@@ -309,14 +330,14 @@ onBeforeUnmount(() => {
   font-size: 0.84rem;
   font-weight: 700;
   line-height: 1.25;
-  color: #0f172a;
+  color: var(--mp-text, #0f172a);
 }
 
 .install-banner-desc {
   margin: 0.12rem 0 0;
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   line-height: 1.35;
-  color: #475569;
+  color: var(--mp-text-muted, #475569);
 }
 
 .ios-share-inline {
@@ -324,7 +345,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.18rem;
   vertical-align: -2px;
-  color: #86007d;
+  color: var(--mp-primary-ink, #6b0064);
 }
 
 .ios-share-icon {
@@ -339,14 +360,14 @@ onBeforeUnmount(() => {
 
 .install-banner-cta {
   flex-shrink: 0;
-  min-height: 36px;
-  padding: 0.42rem 0.9rem;
+  min-height: 44px;
+  padding: 0.45rem 1rem;
   border: none;
   border-radius: 9999px;
-  background: #86007d;
+  background: var(--mp-primary, #86007d);
   color: #ffffff;
   font-family: 'Poppins', sans-serif;
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -354,7 +375,7 @@ onBeforeUnmount(() => {
 }
 
 .install-banner-cta:hover:not(:disabled) {
-  background: #6a0063;
+  background: var(--mp-primary-hover, #6a0063);
   transform: translateY(-1px);
 }
 
@@ -368,20 +389,20 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: none;
   border-radius: 9999px;
   background: transparent;
-  color: #334155;
+  color: var(--mp-text-muted, #334155);
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .install-banner-close:hover {
-  background: rgba(15, 23, 42, 0.08);
-  color: #0f172a;
+  background: var(--mp-surface-subtle, rgba(15, 23, 42, 0.08));
+  color: var(--mp-text, #0f172a);
 }
 
 .install-close-icon {
@@ -414,13 +435,13 @@ onBeforeUnmount(() => {
   }
 
   .install-banner-cta {
-    min-height: 40px;
-    padding: 0.42rem 0.78rem;
+    min-height: 44px;
+    padding: 0.42rem 0.85rem;
   }
 
   .install-banner-close {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
   }
 }
 

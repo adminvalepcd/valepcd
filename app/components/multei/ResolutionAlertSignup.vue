@@ -7,13 +7,14 @@
       class="btn-alert-open"
       @click="openForm"
     >
-      <span aria-hidden="true">🔔</span>
+      <MulteiIcon name="bell" :size="16" />
       <span>Me avise quando resolver</span>
     </button>
 
     <div v-else class="alert-card">
       <h3 :id="headingId" ref="headingRef" tabindex="-1" class="alert-title">
-        <span aria-hidden="true">🔔</span> Me avise quando resolver
+        <MulteiIcon name="bell" :size="17" class="alert-title-ico" />
+        <span>Me avise quando resolver</span>
       </h3>
 
       <!-- Passo 1: e-mail + consentimento + anti-robô -->
@@ -49,13 +50,24 @@
           />
           <span>
             Quero receber um único e-mail quando esta ocorrência for resolvida. Li a
-            <NuxtLink to="/multei/termos#aviso-resolucao-email" target="_blank" rel="noopener">Política de Privacidade<span class="sr-only"> (abre em nova aba)</span></NuxtLink>.
+            <a href="/multei/termos#aviso-resolucao-email" target="_blank" rel="noopener noreferrer">Política de Privacidade<span class="sr-only"> (abre em nova aba)</span></a>.
           </span>
         </label>
 
-        <div v-if="turnstileSiteKey" ref="turnstileRef" class="alert-turnstile"></div>
+        <div v-if="turnstileSiteKey" ref="turnstileRef" tabindex="-1" class="alert-turnstile"></div>
 
-        <p v-if="errorMessage" :id="errorId" class="alert-error" role="alert">{{ errorMessage }}</p>
+        <p v-if="infoMessage" class="alert-info" role="status">{{ infoMessage }}</p>
+        <div v-if="errorMessage" :id="errorId" class="alert-error" role="alert">
+          <span>{{ errorMessage }}</span>
+          <button
+            v-if="turnstileLoadError"
+            type="button"
+            class="btn-alert-retry"
+            @click="renderTurnstile"
+          >
+            Tentar carregar novamente
+          </button>
+        </div>
 
         <div class="alert-actions">
           <button type="submit" class="btn-alert-primary" :disabled="isBusy">
@@ -99,7 +111,7 @@
           <button type="button" class="btn-alert-secondary" :disabled="isBusy || resendIn > 0" @click="resendCode">
             {{ resendIn > 0 ? `Reenviar código (${resendIn}s)` : 'Reenviar código' }}
           </button>
-          <button type="button" class="btn-alert-link" :disabled="isBusy" @click="changeEmail">
+          <button type="button" class="btn-alert-link" :disabled="isBusy" @click="changeEmail(false)">
             Trocar e-mail
           </button>
         </div>
@@ -107,8 +119,9 @@
 
       <!-- Concluído -->
       <div v-else-if="step === 'done'" class="alert-done" role="status">
-        <p class="alert-desc">
-          <span aria-hidden="true">✅</span> Pronto! Você receberá um e-mail quando esta ocorrência for resolvida.
+        <p class="alert-desc alert-done-row">
+          <MulteiIcon name="check-circle" :size="18" class="alert-done-ico" />
+          <span>Pronto! Você receberá um e-mail quando esta ocorrência for resolvida.</span>
         </p>
         <p class="alert-hint">Para desistir, use o link “Cancelar aviso” do e-mail com o código.</p>
       </div>
@@ -122,6 +135,7 @@ import {
   confirmResolutionAlertCode,
   requestResolutionAlertCode
 } from '~/services/multeiResolutionAlerts';
+import MulteiIcon from './MulteiIcon.vue';
 
 const props = defineProps<{ ocorrenciaId: string }>();
 
@@ -156,6 +170,7 @@ const turnstileRef = ref<HTMLElement | null>(null);
 let resendTimer: ReturnType<typeof setInterval> | null = null;
 let turnstileWidgetId: string | null = null;
 const turnstileToken = ref('');
+const turnstileLoadError = ref(false);
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -195,6 +210,7 @@ const loadTurnstileScript = () => {
 
 const renderTurnstile = async () => {
   if (!turnstileSiteKey.value) return;
+  turnstileLoadError.value = false;
   try {
     await loadTurnstileScript();
     await nextTick();
@@ -211,6 +227,7 @@ const renderTurnstile = async () => {
       size: 'flexible',
       callback: (t: string) => {
         turnstileToken.value = t;
+        turnstileLoadError.value = false;
       },
       'expired-callback': () => {
         turnstileToken.value = '';
@@ -220,7 +237,8 @@ const renderTurnstile = async () => {
       }
     });
   } catch {
-    errorMessage.value = 'Não foi possível carregar a verificação anti-robô. Recarregue a página e tente novamente.';
+    turnstileLoadError.value = true;
+    errorMessage.value = 'Não foi possível carregar a verificação anti-robô.';
   }
 };
 
@@ -296,7 +314,9 @@ const submitEmail = async () => {
     return;
   }
   if (turnstileSiteKey.value && !turnstileToken.value) {
-    errorMessage.value = 'Aguarde a verificação anti-robô terminar e tente de novo.';
+    errorMessage.value = 'Confirme a verificação anti-robô abaixo e tente novamente.';
+    turnstileRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    turnstileRef.value?.focus();
     return;
   }
   isBusy.value = true;
@@ -319,7 +339,7 @@ const submitEmail = async () => {
 const resendCode = async () => {
   // Reenviar exige nova verificação anti-robô quando ela está ativa
   if (turnstileSiteKey.value) {
-    await changeEmail(true);
+    await changeEmail(true, 'Confirme a verificação anti-robô e toque em Enviar código novamente.');
     return;
   }
   if (isBusy.value || resendIn.value > 0) return;
@@ -335,8 +355,9 @@ const resendCode = async () => {
   }
 };
 
-const changeEmail = async (keepEmail = false) => {
+const changeEmail = async (keepEmail = false, nextInfoMessage = '') => {
   resetMessages();
+  if (nextInfoMessage) infoMessage.value = nextInfoMessage;
   if (!keepEmail) email.value = '';
   code.value = '';
   step.value = 'form';
@@ -385,11 +406,12 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
+  min-height: 44px;
   padding: 0.6rem 1.1rem;
   border-radius: 9999px;
-  border: 1.5px solid rgba(134, 0, 125, 0.35);
-  background: rgba(134, 0, 125, 0.06);
-  color: var(--primary, #86007D);
+  border: 1.5px solid rgba(134, 0, 125, 0.38);
+  background: var(--mp-primary-soft, rgba(134, 0, 125, 0.08));
+  color: var(--mp-primary-ink, #6b0064);
   font-weight: 700;
   font-size: 0.9rem;
   font-family: inherit;
@@ -397,30 +419,38 @@ onBeforeUnmount(() => {
 }
 
 .btn-alert-open:hover {
-  background: rgba(134, 0, 125, 0.12);
+  background: rgba(134, 0, 125, 0.14);
 }
 
 .alert-card {
-  border: 1.5px solid rgba(134, 0, 125, 0.25);
+  border: 1.5px solid var(--mp-border-strong, rgba(134, 0, 125, 0.28));
   border-radius: 14px;
   padding: 0.95rem 1rem;
-  background: rgba(134, 0, 125, 0.04);
+  background: var(--mp-surface-subtle, rgba(134, 0, 125, 0.04));
   text-align: left;
 }
 
 .alert-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
   margin: 0 0 0.5rem;
   font-size: 1rem;
   font-weight: 800;
-  color: var(--text, #1e293b);
+  color: var(--mp-text, #0f172a);
+}
+
+.alert-title-ico {
+  color: var(--mp-primary, #86007d);
+  flex-shrink: 0;
 }
 
 .alert-title:focus {
-  outline: none;
+  outline: 2px solid transparent;
 }
 
 .alert-title:focus-visible {
-  outline: 3px solid var(--primary, #86007D);
+  outline: 3px solid var(--mp-primary, #86007d);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -435,28 +465,42 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 0.9rem;
   line-height: 1.5;
-  color: var(--text, #334155);
+  color: var(--mp-text, #334155);
+}
+
+.alert-done-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
+.alert-done-ico {
+  color: var(--mp-success-fg, #047857);
+  flex-shrink: 0;
+  margin-top: 0.15rem;
 }
 
 .alert-label {
-  font-size: 0.86rem;
+  font-size: 0.875rem;
   font-weight: 700;
-  color: var(--text, #1e293b);
+  color: var(--mp-text, #0f172a);
 }
 
 .alert-input {
   width: 100%;
+  min-height: 44px;
   padding: 0.65rem 0.8rem;
   border-radius: 10px;
-  border: 1.5px solid #94a3b8;
-  font-size: 0.95rem;
+  border: 1.5px solid var(--mp-border-strong, #94a3b8);
+  font-size: 1rem;
   font-family: inherit;
-  background: #ffffff;
-  color: #1e293b;
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
+  box-sizing: border-box;
 }
 
 .alert-input:focus {
-  outline: 3px solid var(--primary, #86007D);
+  outline: 3px solid var(--mp-primary, #86007d);
   outline-offset: 1px;
 }
 
@@ -478,49 +522,76 @@ onBeforeUnmount(() => {
   gap: 0.5rem;
   font-size: 0.84rem;
   line-height: 1.45;
-  color: var(--text, #334155);
+  color: var(--mp-text, #334155);
   cursor: pointer;
 }
 
 .alert-consent input {
   margin-top: 0.15rem;
-  width: 1.05rem;
-  height: 1.05rem;
+  width: 1.1rem;
+  height: 1.1rem;
   flex-shrink: 0;
-  accent-color: var(--primary, #86007D);
+  accent-color: var(--mp-primary, #86007d);
 }
 
 .alert-consent a {
-  color: var(--primary, #86007D);
+  color: var(--mp-primary-ink, #6b0064);
   font-weight: 700;
 }
 
 .alert-turnstile {
   min-height: 65px;
+  border-radius: 8px;
+}
+
+.alert-turnstile:focus-visible {
+  outline: 3px solid var(--mp-primary, #86007d);
+  outline-offset: 2px;
 }
 
 .alert-hint {
   margin: 0;
-  font-size: 0.8rem;
-  color: #475569;
+  font-size: 0.8125rem;
+  color: var(--mp-text-muted, #475569);
 }
 
 .alert-error {
   margin: 0;
   padding: 0.55rem 0.75rem;
   border-radius: 10px;
-  background: #fef2f2;
-  border: 1px solid #fca5a5;
-  color: #991b1b;
+  background: var(--mp-danger-bg, #fef2f2);
+  border: 1px solid var(--mp-danger-border, #fca5a5);
+  color: var(--mp-danger-fg, #991b1b);
   font-size: 0.85rem;
   font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
+.btn-alert-retry {
+  min-height: 40px;
+  padding: 0.35rem 0.85rem;
+  border-radius: 9999px;
+  border: 1px solid var(--mp-danger-fg, #991b1b);
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-danger-fg, #991b1b);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .alert-info {
   margin: 0;
-  font-size: 0.85rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 8px;
+  background: var(--mp-success-bg, #ecfdf5);
+  border: 1px solid var(--mp-success-border, #a7f3d0);
+  font-size: 0.84rem;
   font-weight: 700;
-  color: #166534;
+  color: var(--mp-success-fg, #065f46);
 }
 
 .alert-actions {
@@ -534,30 +605,31 @@ onBeforeUnmount(() => {
 .btn-alert-primary,
 .btn-alert-secondary,
 .btn-alert-link {
+  min-height: 44px;
   padding: 0.55rem 1rem;
   border-radius: 9999px;
   font-size: 0.88rem;
-  font-weight: 800;
+  font-weight: 700;
   font-family: inherit;
   cursor: pointer;
 }
 
 .btn-alert-primary {
   border: none;
-  background: var(--primary, #86007D);
+  background: var(--mp-primary, #86007d);
   color: #ffffff;
 }
 
 .btn-alert-secondary {
-  border: 1.5px solid #94a3b8;
-  background: #ffffff;
-  color: #1e293b;
+  border: 1.5px solid var(--mp-border-strong, #94a3b8);
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
 }
 
 .btn-alert-link {
   border: none;
   background: transparent;
-  color: var(--primary, #86007D);
+  color: var(--mp-primary-ink, #6b0064);
   text-decoration: underline;
 }
 

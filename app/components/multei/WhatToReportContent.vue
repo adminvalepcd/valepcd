@@ -11,7 +11,9 @@
 
     <section class="what-to-report-section" aria-labelledby="what-to-report-traffic-title">
       <component :is="sectionTag" id="what-to-report-traffic-title" class="what-to-report-section-title is-traffic">
-        <span class="what-to-report-section-icon" aria-hidden="true">♿</span>
+        <span class="what-to-report-section-icon">
+          <MulteiIcon name="car" :size="17" />
+        </span>
         Infrações de trânsito
       </component>
       <div class="what-to-report-accordion">
@@ -19,7 +21,7 @@
           <summary class="report-summary-trigger">
             <span class="report-summary-number" aria-hidden="true">1</span>
             <span class="report-summary-heading">Vaga exclusiva sem credencial</span>
-            <span class="report-summary-chevron" aria-hidden="true">▾</span>
+            <MulteiIcon name="chevron-down" :size="18" class="report-summary-chevron" />
           </summary>
           <div class="report-summary-body">
             <p><strong>O que é:</strong> veículos estacionados nas vagas reservadas sem exibir a credencial oficial no
@@ -35,7 +37,7 @@
           <summary class="report-summary-trigger">
             <span class="report-summary-number" aria-hidden="true">2</span>
             <span class="report-summary-heading">Bloqueio de calçadas e faixas de pedestres</span>
-            <span class="report-summary-chevron" aria-hidden="true">▾</span>
+            <MulteiIcon name="chevron-down" :size="18" class="report-summary-chevron" />
           </summary>
           <div class="report-summary-body">
             <p><strong>O que é:</strong> carros ou motos parados sobre o passeio público ou em cima das faixas de
@@ -51,7 +53,7 @@
           <summary class="report-summary-trigger">
             <span class="report-summary-number" aria-hidden="true">3</span>
             <span class="report-summary-heading">Obstrução de rampas e esquinas</span>
-            <span class="report-summary-chevron" aria-hidden="true">▾</span>
+            <MulteiIcon name="chevron-down" :size="18" class="report-summary-chevron" />
           </summary>
           <div class="report-summary-body">
             <p><strong>O que é:</strong> veículos estacionados a menos de 5 metros do alinhamento da via (nas esquinas),
@@ -65,7 +67,7 @@
           <summary class="report-summary-trigger">
             <span class="report-summary-number" aria-hidden="true">4</span>
             <span class="report-summary-heading">Invasão de ilhas e refúgios</span>
-            <span class="report-summary-chevron" aria-hidden="true">▾</span>
+            <MulteiIcon name="chevron-down" :size="18" class="report-summary-chevron" />
           </summary>
           <div class="report-summary-body">
             <p><strong>O que é:</strong> veículos parados nas áreas de segurança no meio de avenidas e vias largas.</p>
@@ -79,7 +81,9 @@
 
     <section class="what-to-report-section" aria-labelledby="what-to-report-urban-title">
       <component :is="sectionTag" id="what-to-report-urban-title" class="what-to-report-section-title is-urban">
-        <span class="what-to-report-section-icon" aria-hidden="true">🚧</span>
+        <span class="what-to-report-section-icon">
+          <MulteiIcon name="alert-triangle" :size="17" />
+        </span>
         Mobilidade urbana
       </component>
       <div class="what-to-report-accordion">
@@ -87,7 +91,7 @@
           <summary class="report-summary-trigger">
             <span class="report-summary-number" aria-hidden="true">1</span>
             <span class="report-summary-heading">Calçadas quebradas, buracos e desníveis</span>
-            <span class="report-summary-chevron" aria-hidden="true">▾</span>
+            <MulteiIcon name="chevron-down" :size="18" class="report-summary-chevron" />
           </summary>
           <div class="report-summary-body">
             <p><strong>O que é:</strong> piso solto ou afundado, buracos, raízes expostas e degraus no meio do passeio.</p>
@@ -100,7 +104,7 @@
           <summary class="report-summary-trigger">
             <span class="report-summary-number" aria-hidden="true">2</span>
             <span class="report-summary-heading">Obstáculos na rota acessível</span>
-            <span class="report-summary-chevron" aria-hidden="true">▾</span>
+            <MulteiIcon name="chevron-down" :size="18" class="report-summary-chevron" />
           </summary>
           <div class="report-summary-body">
             <p><strong>O que é:</strong> postes, lixeiras, entulho, mesas, placas ou obras ocupando a faixa livre da
@@ -113,7 +117,7 @@
           <summary class="report-summary-trigger">
             <span class="report-summary-number" aria-hidden="true">3</span>
             <span class="report-summary-heading">Rampas ausentes ou danificadas</span>
-            <span class="report-summary-chevron" aria-hidden="true">▾</span>
+            <MulteiIcon name="chevron-down" :size="18" class="report-summary-chevron" />
           </summary>
           <div class="report-summary-body">
             <p><strong>O que é:</strong> travessias sem rebaixamento de calçada ou com rampas quebradas, íngremes demais
@@ -127,7 +131,7 @@
           <summary class="report-summary-trigger">
             <span class="report-summary-number" aria-hidden="true">4</span>
             <span class="report-summary-heading">Piso tátil ausente ou danificado</span>
-            <span class="report-summary-chevron" aria-hidden="true">▾</span>
+            <MulteiIcon name="chevron-down" :size="18" class="report-summary-chevron" />
           </summary>
           <div class="report-summary-body">
             <p><strong>O que é:</strong> sinalização tátil no piso faltando, solta, coberta ou levando a obstáculos.</p>
@@ -144,14 +148,16 @@
 
     <section class="what-to-report-section" aria-labelledby="what-to-report-faq-title">
       <component :is="sectionTag" id="what-to-report-faq-title" class="what-to-report-section-title is-faq">
-        <span class="what-to-report-section-icon" aria-hidden="true">💬</span>
+        <span class="what-to-report-section-icon">
+          <MulteiIcon name="help" :size="17" />
+        </span>
         Dúvidas frequentes
       </component>
       <div class="what-to-report-accordion">
         <details class="report-summary-card">
           <summary class="report-summary-trigger">
             <span class="report-summary-heading">Multa em supermercado e shopping tem validade?</span>
-            <span class="report-summary-chevron" aria-hidden="true">▾</span>
+            <MulteiIcon name="chevron-down" :size="18" class="report-summary-chevron" />
           </summary>
           <div class="report-summary-body">
             <p><strong>Sim, tem total validade.</strong> Desde 2015, o Código de Trânsito Brasileiro (CTB) estabelece que
@@ -160,6 +166,9 @@
             <p class="report-legal-base"><strong>A infração principal:</strong> estacionar nas vagas reservadas para
               pessoas com deficiência ou idosos sem a credencial (Art. 181, XX). A multa é gravíssima e o veículo pode ser
               guinchado.</p>
+            <p><strong>Importante:</strong> o Multei não emite multas oficiais nem substitui o órgão de trânsito — os
+              registros geram dados públicos para apoiar a fiscalização. Para autuação no momento, acione o canal da sua
+              cidade (como 156 ou Detran).</p>
           </div>
         </details>
       </div>
@@ -169,6 +178,7 @@
 
 <script setup>
 import { computed } from 'vue';
+import MulteiIcon from './MulteiIcon.vue';
 
 // Conteúdo do guia "O que posso registrar?": usado no modal do mapa (título h2)
 // e na página /multei/o-que-registrar (título h1).
@@ -198,7 +208,7 @@ const sectionTag = computed(() => (props.headingLevel === 2 ? 'h3' : 'h2'));
 .what-to-report-title {
   font-size: clamp(1.55rem, 4vw, 2.1rem);
   font-weight: 800;
-  color: #0f172a;
+  color: var(--mp-text, #0f172a);
   margin: 0;
   line-height: 1.2;
 }
@@ -206,7 +216,7 @@ const sectionTag = computed(() => (props.headingLevel === 2 ? 'h3' : 'h2'));
 .what-to-report-intro {
   font-size: 1rem;
   line-height: 1.6;
-  color: #475569;
+  color: var(--mp-text-muted, #475569);
   margin: 0;
 }
 
@@ -217,17 +227,16 @@ const sectionTag = computed(() => (props.headingLevel === 2 ? 'h3' : 'h2'));
 }
 
 .report-summary-card {
-  background: #ffffff;
-  border: 1.5px solid rgba(15, 23, 42, 0.09);
+  background: var(--mp-surface, #ffffff);
+  border: 1.5px solid var(--mp-border, rgba(15, 23, 42, 0.1));
   border-radius: 16px;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
   overflow: hidden;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .report-summary-card[open] {
-  border-color: rgba(134, 0, 125, 0.35);
-  box-shadow: 0 8px 22px rgba(134, 0, 125, 0.1);
+  border-color: var(--mp-primary, #86007d);
+  box-shadow: 0 6px 18px rgba(134, 0, 125, 0.08);
 }
 
 .report-summary-trigger {
@@ -235,12 +244,13 @@ const sectionTag = computed(() => (props.headingLevel === 2 ? 'h3' : 'h2'));
   display: flex;
   align-items: center;
   gap: 0.85rem;
-  padding: 1rem 1.15rem;
+  min-height: 52px;
+  padding: 0.9rem 1.15rem;
   cursor: pointer;
   user-select: none;
   font-weight: 700;
-  color: #0f172a;
-  transition: background 0.18s ease;
+  color: var(--mp-text, #0f172a);
+  transition: background-color 0.18s ease;
 }
 
 .report-summary-trigger::-webkit-details-marker {
@@ -277,14 +287,14 @@ const sectionTag = computed(() => (props.headingLevel === 2 ? 'h3' : 'h2'));
 }
 
 .report-summary-chevron {
-  font-size: 1.1rem;
-  color: #64748b;
-  transition: transform 0.2s ease;
+  color: var(--mp-text-muted, #64748b);
+  flex-shrink: 0;
+  transition: transform 0.2s ease, color 0.2s ease;
 }
 
 .report-summary-card[open] .report-summary-chevron {
   transform: rotate(180deg);
-  color: var(--primary, #86007D);
+  color: var(--mp-primary, #86007d);
 }
 
 .report-summary-body {
@@ -292,9 +302,13 @@ const sectionTag = computed(() => (props.headingLevel === 2 ? 'h3' : 'h2'));
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  color: #334155;
+  color: var(--mp-text-muted, #334155);
   font-size: 0.94rem;
   line-height: 1.55;
+}
+
+.report-summary-body strong {
+  color: var(--mp-text, #0f172a);
 }
 
 .report-summary-body p {
@@ -302,14 +316,18 @@ const sectionTag = computed(() => (props.headingLevel === 2 ? 'h3' : 'h2'));
 }
 
 .report-legal-base {
-  display: inline-block;
-  margin-top: 0.2rem !important;
-  padding: 0.45rem 0.75rem;
+  display: block;
+  padding: 0.55rem 0.85rem;
   border-radius: 10px;
-  background: #f1f5f9;
-  color: #0f172a;
+  background: var(--mp-surface-subtle, #f1f5f9);
+  color: var(--mp-text, #0f172a);
   font-size: 0.85rem;
-  border-left: 3px solid var(--primary, #86007D);
+  line-height: 1.5;
+  border: 1px solid var(--mp-border, #cbd5e1);
+}
+
+.report-summary-body .report-legal-base {
+  margin-top: 0.2rem;
 }
 
 .what-to-report-section {
@@ -326,7 +344,7 @@ const sectionTag = computed(() => (props.headingLevel === 2 ? 'h3' : 'h2'));
   margin: 0;
   font-size: 1.1rem;
   font-weight: 800;
-  color: #0f172a;
+  color: var(--mp-text, #0f172a);
 }
 
 .what-to-report-section-icon {
@@ -336,16 +354,19 @@ const sectionTag = computed(() => (props.headingLevel === 2 ? 'h3' : 'h2'));
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
-  font-size: 1.05rem;
-  background: rgba(134, 0, 125, 0.1);
+  background: var(--mp-primary-soft, rgba(134, 0, 125, 0.1));
+  color: var(--mp-primary-ink, #6b0064);
+  flex-shrink: 0;
 }
 
 .what-to-report-section-title.is-urban .what-to-report-section-icon {
-  background: rgba(217, 119, 6, 0.15);
+  background: var(--mp-warn-bg, #fef3c7);
+  color: var(--mp-warn-fg, #854d0e);
 }
 
 .what-to-report-section-title.is-faq .what-to-report-section-icon {
-  background: rgba(3, 105, 161, 0.12);
+  background: rgba(3, 105, 161, 0.14);
+  color: var(--mp-info-fg, #075985);
 }
 
 .what-to-report-section-note {
@@ -355,6 +376,14 @@ const sectionTag = computed(() => (props.headingLevel === 2 ? 'h3' : 'h2'));
 @media (max-width: 640px) {
   .report-summary-body {
     padding: 0 1rem 1rem 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .report-summary-card,
+  .report-summary-trigger,
+  .report-summary-chevron {
+    transition: none;
   }
 }
 </style>

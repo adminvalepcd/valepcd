@@ -1,8 +1,8 @@
 <template>
   <div class="gps-denied-help" role="region" :aria-labelledby="titleId">
     <p :id="titleId" class="gps-denied-title">
-      <span aria-hidden="true">📍</span>
-      {{ title }}
+      <MulteiIcon name="map-pin" :size="18" class="gps-denied-ico" />
+      <span>{{ title }}</span>
     </p>
     <p class="gps-denied-desc">
       O navegador bloqueou o acesso à localização deste site. Para liberar:
@@ -24,6 +24,7 @@
 
 <script setup>
 import { computed, ref, onMounted, useId } from 'vue';
+import MulteiIcon from './MulteiIcon.vue';
 
 defineProps({
   title: {
@@ -56,7 +57,14 @@ const detectPlatform = () => {
   const ua = navigator.userAgent || '';
   const isIPadOs = /Macintosh/.test(ua) && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1;
   const isIos = /iPhone|iPad|iPod/.test(ua) || isIPadOs;
+  const isStandalone =
+    typeof window !== 'undefined' &&
+    (navigator.standalone === true ||
+      Boolean(window.matchMedia?.('(display-mode: standalone)').matches) ||
+      Boolean(window.matchMedia?.('(display-mode: fullscreen)').matches) ||
+      Boolean(window.matchMedia?.('(display-mode: minimal-ui)').matches));
   if (isIos) {
+    if (isStandalone) return 'ios-standalone';
     return /CriOS|FxiOS|EdgiOS/.test(ua) ? 'ios-other' : 'ios-safari';
   }
   if (/Android/.test(ua)) {
@@ -72,6 +80,14 @@ onMounted(() => {
 });
 
 const HELP_BY_PLATFORM = {
+  'ios-standalone': {
+    steps: [
+      'Abra os Ajustes do iPhone ou iPad (no app instalado não aparece a barra "aA" do Safari).',
+      'Vá em Privacidade e Segurança › Serviços de Localização e confirme que está ativado.',
+      'Toque em "Sites do Safari" e escolha "Perguntar ou Ao Compartilhar" ou "Ao Usar o App".'
+    ],
+    note: 'Depois de liberar, volte ao Multei e toque em "Já liberei, tentar novamente".'
+  },
   'ios-safari': {
     steps: [
       'Toque em "aA" (ou no ícone à esquerda do endereço) na barra do Safari.',
@@ -148,16 +164,23 @@ const help = computed(() => HELP_BY_PLATFORM[platform.value] || HELP_BY_PLATFORM
   gap: 8px;
   padding: 14px 16px;
   border-radius: 14px;
-  background: #fff7ed;
-  border: 1px solid #fdba74;
-  color: #431407;
+  background: var(--mp-warn-bg, #fff7ed);
+  border: 1px solid var(--mp-warn-border, #fdba74);
+  color: var(--mp-warn-fg, #431407);
   text-align: left;
 }
 
 .gps-denied-title {
   margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-weight: 800;
   font-size: 1rem;
+}
+
+.gps-denied-ico {
+  flex-shrink: 0;
 }
 
 .gps-denied-desc,
@@ -168,7 +191,7 @@ const help = computed(() => HELP_BY_PLATFORM[platform.value] || HELP_BY_PLATFORM
 }
 
 .gps-denied-note {
-  color: #7c2d12;
+  color: var(--mp-warn-fg, #7c2d12);
 }
 
 .gps-denied-steps {
@@ -211,13 +234,13 @@ const help = computed(() => HELP_BY_PLATFORM[platform.value] || HELP_BY_PLATFORM
 
 .gps-denied-btn-secondary {
   background: transparent;
-  color: #7c2d12;
-  border: 1px solid #fdba74;
+  color: var(--mp-warn-fg, #7c2d12);
+  border: 1px solid var(--mp-warn-border, #fdba74);
 }
 
 .gps-denied-btn-primary:focus-visible,
 .gps-denied-btn-secondary:focus-visible {
-  outline: 3px solid #1d4ed8;
+  outline: 3px solid var(--mp-primary, #86007d);
   outline-offset: 2px;
 }
 </style>

@@ -1,7 +1,7 @@
 <template>
-  <div :class="['spinner-container', customClass]">
-    <div class="spinner-circle"></div>
-    <span class="sr-only">Carregando...</span>
+  <div :class="['spinner-container', customClass]" :role="srLabel ? 'status' : undefined">
+    <div class="spinner-circle" aria-hidden="true"></div>
+    <span v-if="srLabel" class="sr-only">{{ srLabel }}</span>
   </div>
 </template>
 
@@ -10,6 +10,10 @@ defineProps({
   customClass: {
     type: String,
     default: ''
+  },
+  srLabel: {
+    type: String,
+    default: 'Carregando...'
   }
 });
 </script>
@@ -36,6 +40,12 @@ defineProps({
   }
   to {
     transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner-circle {
+    animation-duration: 2.8s;
   }
 }
 
