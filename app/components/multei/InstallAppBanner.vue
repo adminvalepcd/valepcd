@@ -6,7 +6,7 @@
       aria-label="Instalar aplicativo Multei"
     >
       <img
-        src="/icons/multei-icon-192.png"
+        src="/icons/multei-icon-192.png?v=2"
         alt=""
         width="36"
         height="36"
@@ -294,7 +294,9 @@ onBeforeUnmount(() => {
   border-radius: 9px;
   flex-shrink: 0;
   display: block;
-  box-shadow: 0 2px 6px rgba(134, 0, 125, 0.25);
+  background: #ffffff;
+  border: 1px solid rgba(134, 0, 125, 0.14);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
 }
 
 .install-banner-copy {

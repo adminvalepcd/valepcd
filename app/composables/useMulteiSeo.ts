@@ -37,7 +37,7 @@ export function useMulteiSeo(options: {
         key: 'multei-apple-touch-icon',
         rel: 'apple-touch-icon',
         sizes: '180x180',
-        href: '/icons/multei-icon-180.png'
+        href: '/icons/multei-icon-180.png?v=2'
       }
     ],
     meta: [
