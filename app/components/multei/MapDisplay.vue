@@ -6,16 +6,21 @@
       <p class="map-loading-text">Carregando mapa...</p>
     </div>
 
-    <!-- Estado de erro -->
-    <div v-else-if="mapError" class="map-error-overlay">
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"
-        class="map-error-icon">
+    <!-- Estado de erro (F32, F66) -->
+    <div v-else-if="mapError" class="map-error-overlay" role="alert">
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor"
+        class="map-error-icon" aria-hidden="true" focusable="false">
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
       </svg>
-      <h3 class="map-error-title">Erro no Mapa</h3>
+      <h2 class="map-error-title">Não foi possível carregar o mapa</h2>
       <p class="map-error-desc">{{ mapError }}</p>
-      <p class="map-error-sub">Verifique se a chave de API possui a Maps JavaScript API ativada.</p>
+      <p class="map-error-sub">Verifique sua conexão com a internet e tente novamente.</p>
+      <button type="button" class="map-error-retry" :disabled="isRetryingMap" @click="retryLoadMap">
+        {{ isRetryingMap ? 'Tentando novamente...' : 'Tentar novamente' }}
+      </button>
     </div>
+
+    <span v-if="myLocationStatus" class="sr-only" role="status" aria-live="polite">{{ myLocationStatus }}</span>
 
     <!-- Elemento do Canvas do Google Maps -->
     <div ref="mapContainer" class="map-canvas-element" :style="{ height: props.height, minHeight: props.height }" />
@@ -104,13 +109,17 @@ const props = defineProps({
 const emit = defineEmits(['markerClick', 'pinLocationChange', 'boundsChange', 'userLocationFound', 'userLocationError', 'radiusLimitReached']);
 
 const config = useRuntimeConfig();
-const mapsApiKey = config.public.googleMapsApiKey || 'AIzaSyBE9MtDA7cziFHANDknpjvgP5jkAvXyguU';
+// F74: sem chave literal de fallback no componente cliente
+const mapsApiKey = String(config.public.googleMapsApiKey || '').trim();
 
 const mapContainer = ref(null);
-  const map = shallowRef(null);
-  const clusterer = shallowRef(null);
+const map = shallowRef(null);
+const clusterer = shallowRef(null);
 const mapError = ref(null);
+const isRetryingMap = ref(false);
+const myLocationStatus = ref('');
 const isApiLoaded = ref(false);
+let authFailureHandler = null;
 let listenerRef = null;
 let dragendListenerRef = null;
 let clickListenerRef = null;
@@ -241,6 +250,12 @@ const loadGoogleMapsScript = () => {
     });
   }
 
+  if (!mapsApiKey) {
+    console.error('[MapDisplay] NUXT_PUBLIC_GOOGLE_MAPS_API_KEY não configurada.');
+    mapError.value = 'O serviço de mapa está temporariamente indisponível no momento.';
+    return Promise.reject(new Error('Missing Google Maps API key'));
+  }
+
   window.__googleMapsLoaderPromise = new Promise((resolve, reject) => {
     // `loading=async` exige o padrão de callback: o `onload` do script dispara antes
     // da API terminar de inicializar, então `google.maps` ainda não estaria disponível.
@@ -249,13 +264,19 @@ const loadGoogleMapsScript = () => {
       delete window[GOOGLE_MAPS_CALLBACK];
     };
 
+    const existing = document.getElementById('google-maps-script');
+    if (existing) {
+      existing.remove();
+    }
+
     const script = document.createElement('script');
     script.id = 'google-maps-script';
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${mapsApiKey}&libraries=geocoding&v=quarterly&loading=async&callback=${GOOGLE_MAPS_CALLBACK}`;
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(mapsApiKey)}&libraries=geocoding&v=quarterly&loading=async&callback=${GOOGLE_MAPS_CALLBACK}`;
     script.async = true;
     script.onerror = (err) => {
       window.__googleMapsLoaderPromise = null;
-      mapError.value = 'Não foi possível carregar o Google Maps. Verifique sua conexão e a chave de API.';
+      console.error('[MapDisplay] Falha ao carregar script do Google Maps:', err);
+      mapError.value = 'Não foi possível carregar o mapa agora.';
       reject(err);
     };
     document.head.appendChild(script);
@@ -422,7 +443,7 @@ watch(() => props.showUserLocationDot, (visible) => {
     }
   }
   if (myLocationSvgEl) {
-    myLocationSvgEl.style.fill = visible ? '#1a73e8' : '#666666';
+    myLocationSvgEl.style.fill = visible ? '#86007D' : '#475569';
   }
 });
 
@@ -436,32 +457,34 @@ watch(() => props.bottomPadding, (newPad) => {
 
 const createMyLocationControl = (mapInstance, googleMaps) => {
   const controlDiv = document.createElement('div');
-  controlDiv.style.margin = '10px';
+  controlDiv.style.margin = '10px 10px 12px';
 
   const controlButton = document.createElement('button');
   controlButton.type = 'button';
   controlButton.title = 'Centralizar na minha localização';
   controlButton.setAttribute('aria-label', 'Centralizar na minha localização');
-  controlButton.style.backgroundColor = '#ffffff';
-  controlButton.style.border = 'none';
-  controlButton.style.borderRadius = '2px';
-  controlButton.style.boxShadow = 'rgba(0, 0, 0, 0.3) 0px 1px 4px -1px';
+  controlButton.setAttribute('aria-busy', 'false');
+  controlButton.style.backgroundColor = 'var(--mp-surface, #ffffff)';
+  controlButton.style.border = '1px solid var(--mp-border, #cbd5e1)';
+  controlButton.style.borderRadius = '9999px';
+  controlButton.style.boxShadow = '0 4px 14px rgba(15, 23, 42, 0.22)';
   controlButton.style.cursor = 'pointer';
-  controlButton.style.width = '40px';
-  controlButton.style.height = '40px';
+  controlButton.style.width = '44px';
+  controlButton.style.height = '44px';
   controlButton.style.padding = '0';
   controlButton.style.display = 'flex';
   controlButton.style.alignItems = 'center';
   controlButton.style.justifyContent = 'center';
-  controlButton.style.transition = 'background-color 0.15s ease';
+  controlButton.style.transition = 'background-color 0.15s ease, opacity 0.15s ease';
 
   const svgNS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(svgNS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('width', '20');
   svg.setAttribute('height', '20');
-  svg.style.fill = props.showUserLocationDot ? '#1a73e8' : '#666666';
-  svg.style.transition = 'fill 0.2s ease, transform 0.3s ease';
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.fill = props.showUserLocationDot ? '#86007D' : '#475569';
+  svg.style.transition = 'fill 0.2s ease';
   myLocationSvgEl = svg;
 
   const path = document.createElementNS(svgNS, 'path');
@@ -474,25 +497,29 @@ const createMyLocationControl = (mapInstance, googleMaps) => {
   controlDiv.appendChild(controlButton);
 
   controlButton.addEventListener('mouseenter', () => {
-    controlButton.style.backgroundColor = '#f8fafc';
-    if (svg.style.fill !== 'rgb(26, 115, 232)' && svg.style.fill !== '#1a73e8') {
-      svg.style.fill = '#333333';
+    if (!controlButton.disabled) {
+      controlButton.style.backgroundColor = 'var(--mp-surface-alt, #f8fafc)';
     }
   });
   controlButton.addEventListener('mouseleave', () => {
-    controlButton.style.backgroundColor = '#ffffff';
-    if (svg.style.fill !== 'rgb(26, 115, 232)' && svg.style.fill !== '#1a73e8') {
-      svg.style.fill = '#666666';
-    }
+    controlButton.style.backgroundColor = 'var(--mp-surface, #ffffff)';
   });
 
+  let isLocating = false;
   controlButton.addEventListener('click', async () => {
-    svg.style.fill = '#1a73e8';
-    svg.style.transform = 'rotate(45deg)';
+    if (isLocating) return;
+    isLocating = true;
+    controlButton.disabled = true;
+    controlButton.setAttribute('aria-busy', 'true');
+    controlButton.style.opacity = '0.7';
+    controlButton.title = 'Obtendo sua localização...';
+    myLocationStatus.value = 'Obtendo sua localização...';
+    svg.style.fill = '#86007D';
     try {
       const coords = await requestUserLocation();
-      svg.style.transform = 'rotate(0deg)';
-      svg.style.fill = '#1a73e8';
+      svg.style.fill = '#86007D';
+      controlButton.title = 'Centralizar na minha localização';
+      myLocationStatus.value = 'Mapa centralizado na sua localização.';
 
       updateUserLocationDot(coords.latitude, coords.longitude);
 
@@ -506,11 +533,17 @@ const createMyLocationControl = (mapInstance, googleMaps) => {
       }
       emit('userLocationFound', { latitude: coords.latitude, longitude: coords.longitude });
     } catch (err) {
-      svg.style.transform = 'rotate(0deg)';
-      svg.style.fill = '#dc2626';
+      svg.style.fill = '#b91c1c';
+      controlButton.title = 'Não foi possível obter sua localização. Toque para tentar novamente.';
+      myLocationStatus.value = 'Não foi possível obter sua localização. Verifique a permissão de GPS.';
       console.warn('[MapDisplay] Não foi possível obter GPS pelo botão Minha Localização:', err?.message || err);
       // Permite que a página exiba instruções de como liberar a localização (ex.: permissão negada)
       emit('userLocationError', { code: Number(err?.code) || 0 });
+    } finally {
+      isLocating = false;
+      controlButton.disabled = false;
+      controlButton.setAttribute('aria-busy', 'false');
+      controlButton.style.opacity = '1';
     }
   });
 
@@ -640,8 +673,8 @@ const initMap = () => {
       }
     }, 400);
   } catch (error) {
-    console.error("Failed to initialize Google Map:", error);
-    mapError.value = `Failed to load map: ${error instanceof Error ? error.message : 'Unknown error.'}`;
+    console.error('[MapDisplay] Falha ao inicializar Google Map:', error);
+    mapError.value = 'Não foi possível carregar o mapa agora.';
   }
 };
 
@@ -875,19 +908,23 @@ const updateMarkers = () => {
     }
 
     const fillColor =
-      variant === 'resolvido' ? '#16a34a' : variant === 'urbana' ? '#ca8a04' : '#86007D';
+      variant === 'resolvido' ? '#166534' : variant === 'urbana' ? '#854d0e' : '#86007D';
     const textColor =
-      variant === 'resolvido' ? '#15803d' : variant === 'urbana' ? '#92400e' : '#86007D';
+      variant === 'resolvido' ? '#14532d' : variant === 'urbana' ? '#713f12' : '#86007D';
 
     let iconObj;
 
     if (sizeTier === 'single') {
-      // Tamanho 1: 1 denúncia (32x42, apenas o ícone centralizado)
+      // Tamanho 1: 1 ocorrência (32x42, apenas o ícone vetorial centralizado — F37)
       const innerGraphic =
         variant === 'resolvido'
-          ? `<path d="M12.2 14.3l2.5 2.5 5.3-5.4" fill="none" stroke="#15803d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`
+          ? `<path d="M12.2 14.3l2.5 2.5 5.3-5.4" fill="none" stroke="#166534" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`
           : variant === 'urbana'
-            ? `<text x="16.4" y="14.5" text-anchor="middle" dominant-baseline="central" font-size="9.5">🚧</text>`
+            ? `<g transform="translate(10.5, 8.6) scale(0.46)" fill="none" stroke="#854d0e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <circle cx="12" cy="17" r="1" fill="#854d0e" stroke="none"/>
+              </g>`
             : `<g transform="translate(10.5, 8.5) scale(0.46)" fill="#86007D">
                 <circle cx="12" cy="4" r="2.2"/>
                 <path d="M19 13v-2c-1.54.02-3.09-.75-4.07-1.83l-1.29-1.43c-.38-.42-.93-.68-1.53-.74H12c-.35-.04-.71.04-1.04.22-.64.35-1.06 1.01-1.06 1.78V15c0 .55.45 1 1 1s1-.45 1-1v-4.1l1.6 1.6c.33.33.75.52 1.2.55v4.95c0 1.1.9 2 2 2h3c.55 0 1-.45 1-1s-.45-1-1-1h-3v-4.9z"/>
@@ -914,12 +951,16 @@ const updateMarkers = () => {
         anchor: new googleMaps.Point(16, 40)
       };
     } else if (sizeTier === 'twoDigit') {
-      // Tamanho 2: 2 a 99 denúncias (52x50, número de denúncias antes do ícone)
+      // Tamanho 2: 2 a 99 ocorrências (52x50, número antes do ícone vetorial — F37)
       const innerGraphic =
         variant === 'resolvido'
-          ? `<path d="M32.2 18.3l2.6 2.6 5.5-5.6" fill="none" stroke="#15803d" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>`
+          ? `<path d="M32.2 18.3l2.6 2.6 5.5-5.6" fill="none" stroke="#166534" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>`
           : variant === 'urbana'
-            ? `<text x="36.5" y="18.5" text-anchor="middle" dominant-baseline="central" font-size="10.5">🚧</text>`
+            ? `<g transform="translate(30.9, 12.6) scale(0.47)" fill="none" stroke="#854d0e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <circle cx="12" cy="17" r="1" fill="#854d0e" stroke="none"/>
+              </g>`
             : `<g transform="translate(30.8, 12.2) scale(0.47)" fill="#86007D">
                 <circle cx="12" cy="4" r="2.2"/>
                 <path d="M19 13v-2c-1.54.02-3.09-.75-4.07-1.83l-1.29-1.43c-.38-.42-.93-.68-1.53-.74H12c-.35-.04-.71.04-1.04.22-.64.35-1.06 1.01-1.06 1.78V15c0 .55.45 1 1 1s1-.45 1-1v-4.1l1.6 1.6c.33.33.75.52 1.2.55v4.95c0 1.1.9 2 2 2h3c.55 0 1-.45 1-1s-.45-1-1-1h-3v-4.9z"/>
@@ -948,12 +989,16 @@ const updateMarkers = () => {
         anchor: new googleMaps.Point(26, 47)
       };
     } else {
-      // Tamanho 3: 100+ denúncias (66x58, exibe "+99" antes do ícone)
+      // Tamanho 3: 100+ ocorrências (66x58, exibe "+99" antes do ícone vetorial — F37)
       const innerGraphic =
         variant === 'resolvido'
-          ? `<path d="M43 20.5l3.2 3.2 6.5-6.6" fill="none" stroke="#15803d" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>`
+          ? `<path d="M43 20.5l3.2 3.2 6.5-6.6" fill="none" stroke="#166534" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>`
           : variant === 'urbana'
-            ? `<text x="48" y="20.5" text-anchor="middle" dominant-baseline="central" font-size="12.5">🚧</text>`
+            ? `<g transform="translate(41.5, 13.7) scale(0.55)" fill="none" stroke="#854d0e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <circle cx="12" cy="17" r="1" fill="#854d0e" stroke="none"/>
+              </g>`
             : `<g transform="translate(41.2, 13.2) scale(0.55)" fill="#86007D">
                 <circle cx="12" cy="4" r="2.2"/>
                 <path d="M19 13v-2c-1.54.02-3.09-.75-4.07-1.83l-1.29-1.43c-.38-.42-.93-.68-1.53-.74H12c-.35-.04-.71.04-1.04.22-.64.35-1.06 1.01-1.06 1.78V15c0 .55.45 1 1 1s1-.45 1-1v-4.1l1.6 1.6c.33.33.75.52 1.2.55v4.95c0 1.1.9 2 2 2h3c.55 0 1-.45 1-1s-.45-1-1-1h-3v-4.9z"/>
@@ -1038,7 +1083,10 @@ const updateMarkers = () => {
     const groupList = Array.isArray(incident?.groupItems) && incident.groupItems.length > 0
       ? incident.groupItems
       : [incident];
-    const groupCount = Math.max(1, Number(incident?.groupCount || groupList.length || 1));
+    const groupCount = Math.max(
+      1,
+      Number(incident?.displayGroupCount ?? incident?.groupCount ?? groupList.length ?? 1)
+    );
     const isResolved = groupList.every((item) => isIncidentResolved(item));
     const natureza = String(incident?.natureza || 'infracao_veicular').trim().toLowerCase();
     const variant = isResolved ? 'resolvido' : natureza === 'urbana' ? 'urbana' : 'pcd';
@@ -1049,12 +1097,13 @@ const updateMarkers = () => {
       incident.description ||
       (incident.cidade
         ? `${incident.cidade} - ${incident.estado}`
-        : `Ocorrência registrada em ${new Date(incident.timestamp).toLocaleTimeString()}`);
+        : `Ocorrência registrada em ${new Date(incident.timestamp).toLocaleTimeString('pt-BR')}`);
+    const resolvedSuffix = incident.cidade ? ` • ${incident.cidade}` : '';
     const markerTitle =
       groupCount > 1
-        ? `${groupCount > 99 ? '+99' : groupCount} denúncias agrupadas neste endereço • ${baseLocationTitle}`
+        ? `${groupCount > 99 ? '+99' : groupCount} ocorrências agrupadas neste endereço • ${baseLocationTitle}`
         : isResolved
-          ? `Problema de acesso urbano resolvido • ${incident.cidade || ''}`
+          ? `Problema de acesso urbano resolvido${resolvedSuffix}`
           : baseLocationTitle;
 
     const marker = markRaw(new googleMaps.Marker({
@@ -1166,21 +1215,56 @@ watch(() => props.highlightIncidentId, (newId) => {
   updateMarkers();
 });
 
+const retryLoadMap = async () => {
+  if (isRetryingMap.value) return;
+  isRetryingMap.value = true;
+  mapError.value = null;
+  if (typeof window !== 'undefined') {
+    window.__googleMapsLoaderPromise = null;
+  }
+  try {
+    await Promise.all([loadGoogleMapsScript(), loadClustererScript()]);
+    initMap();
+  } catch (e) {
+    console.error('[MapDisplay] Falha ao tentar recarregar mapa:', e);
+    if (!mapError.value) {
+      mapError.value = 'Não foi possível carregar o mapa agora.';
+    }
+  } finally {
+    isRetryingMap.value = false;
+  }
+};
+
+const centerOnCoords = (latitude, longitude, zoom = 16) => {
+  if (!map.value || !isValidCoord(latitude, longitude)) return;
+  map.value.panTo({ lat: Number(latitude), lng: Number(longitude) });
+  if (typeof zoom === 'number' && (map.value.getZoom() || 0) < zoom) {
+    map.value.setZoom(zoom);
+  }
+};
+
+defineExpose({ centerOnCoords });
+
 onMounted(async () => {
-  const handleAuthFailure = () => {
-    mapError.value = "Google Maps authentication failed. Please verify API key permissions and billing in Google Cloud Console.";
+  authFailureHandler = () => {
+    console.error('[MapDisplay] Google Maps authentication failure (gmp-auth-failure).');
+    mapError.value = 'O serviço de mapa está temporariamente indisponível.';
   };
-  window.addEventListener('gmp-auth-failure', handleAuthFailure);
+  window.addEventListener('gmp-auth-failure', authFailureHandler);
 
   try {
     await Promise.all([loadGoogleMapsScript(), loadClustererScript()]);
     initMap();
   } catch (e) {
-    console.error("Falha ao inicializar mapa:", e);
+    console.error('[MapDisplay] Falha ao inicializar mapa:', e);
   }
 });
 
 onBeforeUnmount(() => {
+  if (authFailureHandler && typeof window !== 'undefined') {
+    window.removeEventListener('gmp-auth-failure', authFailureHandler);
+    authFailureHandler = null;
+  }
   if (activeMarkers.length > 0) {
     activeMarkers.forEach((marker) => {
       marker.setMap(null);
@@ -1227,12 +1311,13 @@ onBeforeUnmount(() => {
 <style scoped>
 .map-display-wrapper {
   position: relative;
+  isolation: isolate;
   width: 100%;
   overflow: hidden;
   border-radius: 16px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-  background: #f1f5f9;
+  border: 1px solid var(--mp-border, rgba(0, 0, 0, 0.12));
+  box-shadow: var(--mp-shadow-sm, 0 4px 16px rgba(0, 0, 0, 0.08));
+  background: var(--mp-bg, #f1f5f9);
 }
 
 .map-loading-overlay {
@@ -1242,14 +1327,14 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: #f8fafc;
+  background: var(--mp-surface-alt, #f8fafc);
   z-index: 50;
 }
 
 .map-loading-text {
   margin-top: 1rem;
   font-size: 0.95rem;
-  color: #475569;
+  color: var(--mp-muted, #475569);
   font-weight: 500;
 }
 
@@ -1260,7 +1345,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: #fef2f2;
+  background: var(--mp-danger-tint, #fef2f2);
   padding: 1.5rem;
   text-align: center;
   z-index: 50;
@@ -1269,28 +1354,51 @@ onBeforeUnmount(() => {
 .map-error-icon {
   width: 48px;
   height: 48px;
-  color: #dc2626;
+  color: var(--mp-danger-bg, #b91c1c);
   margin-bottom: 0.75rem;
 }
 
 .map-error-title {
   font-size: 1.15rem;
   font-weight: 700;
-  color: #991b1b;
-  margin-bottom: 0.5rem;
+  color: var(--mp-danger-ink, #991b1b);
+  margin: 0 0 0.5rem;
 }
 
 .map-error-desc {
-  font-size: 0.88rem;
-  color: #475569;
+  font-size: 0.92rem;
+  color: var(--mp-fg, #0f172a);
   max-width: 380px;
   line-height: 1.5;
+  margin: 0;
 }
 
 .map-error-sub {
-  font-size: 0.78rem;
-  color: #94a3b8;
-  margin-top: 0.5rem;
+  font-size: 0.84rem;
+  color: var(--mp-muted, #475569);
+  margin: 0.5rem 0 1rem;
+}
+
+.map-error-retry {
+  min-height: 44px;
+  padding: 0 1.25rem;
+  border-radius: 9999px;
+  border: 0;
+  background: var(--mp-brand, #86007D);
+  color: var(--mp-brand-fg, #ffffff);
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.map-error-retry:hover:not(:disabled) {
+  background: var(--mp-brand-hover, #6a0063);
+}
+
+.map-error-retry:disabled {
+  opacity: 0.65;
+  cursor: wait;
 }
 
 .map-canvas-element {
@@ -1298,14 +1406,14 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 
-/* Pino Vermelho Centralizado */
+/* Pino Vermelho Centralizado (isolado dentro de .map-display-wrapper — F67) */
 .map-center-pin {
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -100%);
   pointer-events: none;
-  z-index: 9999;
+  z-index: 25;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1314,7 +1422,7 @@ onBeforeUnmount(() => {
 
 .pin-marker {
   transform-origin: bottom center;
-  animation: pinDrop 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  animation: pinDrop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1335,16 +1443,18 @@ onBeforeUnmount(() => {
 
 @keyframes pinDrop {
   0% {
-    transform: translateY(-24px) scale(0.85);
+    transform: translateY(-16px) scale(0.94);
     opacity: 0;
-  }
-  70% {
-    transform: translateY(2px) scale(1.05);
-    opacity: 1;
   }
   100% {
     transform: translateY(0) scale(1);
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pin-marker {
+    animation: none;
   }
 }
 </style>
