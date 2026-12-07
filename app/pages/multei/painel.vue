@@ -24,12 +24,6 @@
             <span>Mapa do Multei</span>
           </NuxtLink>
 
-          <NuxtLink to="/multei/sobre" target="_blank" rel="noopener" class="btn-secondary-nav">
-            <PanelIcon name="bar-chart" :size="15" />
-            <span>Estatísticas</span>
-            <NewWindowIcon />
-          </NuxtLink>
-
           <span v-if="isDevMockMode" class="dev-mock-pill">
             <PanelIcon name="flask" :size="13" />
             <span>Mock BH</span>
@@ -2706,8 +2700,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
 }
 
-.btn-back-multei,
-.btn-secondary-nav {
+.btn-back-multei {
   display: inline-flex;
   align-items: center;
   gap: 0.42rem;
@@ -2723,8 +2716,7 @@ onBeforeUnmount(() => {
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.btn-back-multei:hover,
-.btn-secondary-nav:hover {
+.btn-back-multei:hover {
   background: var(--pp-surface-hover);
   border-color: var(--pp-border-strong);
 }
