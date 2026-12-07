@@ -1,0 +1,33 @@
+{
+  "id": "/multei",
+  "name": "Multei · Vale PcD",
+  "short_name": "Multei",
+  "description": "Mapa colaborativo, gratuito e anônimo para denunciar vagas PcD desrespeitadas e calçadas sem acessibilidade.",
+  "lang": "pt-BR",
+  "start_url": "/multei",
+  "scope": "/multei",
+  "display": "standalone",
+  "theme_color": "#86007D",
+  "background_color": "#86007D",
+  "categories": ["utilities", "navigation", "social"],
+  "icons": [
+    {
+      "src": "/icons/multei-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/multei-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/multei-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

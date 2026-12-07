@@ -23,6 +23,31 @@ export function useMulteiSeo(options: {
   const route = useRoute();
   const url = `${SITE_URL}${route.path === '/' ? '' : route.path}`;
   const imageAlt = `Logo do Multei: pino roxo com o símbolo de acessibilidade e a frase “${MULTEI_TAGLINE}”`;
+  const isDefaultMulteiScope = computed(
+    () => route.path === '/multei' || route.path.startsWith('/multei/')
+  );
+
+  // Metadados de PWA (atalho na tela inicial em modo standalone) restritos às páginas do Multei.
+  useHead(() => ({
+    link: [
+      ...(isDefaultMulteiScope.value
+        ? [{ key: 'multei-manifest', rel: 'manifest', href: '/manifest-multei.webmanifest' }]
+        : []),
+      {
+        key: 'multei-apple-touch-icon',
+        rel: 'apple-touch-icon',
+        sizes: '180x180',
+        href: '/icons/multei-icon-180.png'
+      }
+    ],
+    meta: [
+      { key: 'multei-theme-color', name: 'theme-color', content: '#86007D' },
+      { key: 'multei-mobile-web-app-capable', name: 'mobile-web-app-capable', content: 'yes' },
+      { key: 'multei-apple-mobile-web-app-capable', name: 'apple-mobile-web-app-capable', content: 'yes' },
+      { key: 'multei-apple-mobile-web-app-status-bar-style', name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
+      { key: 'multei-apple-mobile-web-app-title', name: 'apple-mobile-web-app-title', content: 'Multei' }
+    ]
+  }));
 
   useSeoMeta({
     ogType: 'website',

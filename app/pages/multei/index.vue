@@ -1,5 +1,5 @@
 <template>
-  <div class="multei-page-root" :class="{ 'is-modal-open': isAnyModalOpen }">
+  <div class="multei-page-root" :class="{ 'is-modal-open': isAnyModalOpen, 'is-standalone': isStandaloneApp }">
     <div
       class="multei-fullscreen-page"
       :style="fullscreenPageStyle"
@@ -224,6 +224,11 @@
         :inert="isAnyModalOpen || undefined"
         :aria-hidden="isAnyModalOpen ? 'true' : undefined"
       >
+        <MulteiInstallAppBanner
+          :suppressed="isWaitingForInitialAd || isAnyModalOpen || isConsentVisible || Boolean(gpsPanelMode) || isHelpMenuOpen"
+          @standalone-change="isStandaloneApp = $event"
+        />
+
         <div class="bottom-action-container">
           <div class="report-btn-wrap">
             <Transition name="fade-slide">
@@ -626,6 +631,7 @@ const config = useRuntimeConfig();
 const route = useRoute();
 const appsScriptUrl = ref(config.public.appsScriptUrl || '');
 
+const isStandaloneApp = ref(false);
 const isCreateModalOpen = ref(false);
 const selectedIncident = ref(null);
 const isLoadingSheet = ref(false);
@@ -3592,6 +3598,39 @@ onMounted(async () => {
     text-align: center;
     padding: 0.52rem 0.75rem;
     font-size: 0.8rem;
+  }
+}
+
+/* Quando aberto como app instalado (PWA standalone), oculta o botão de sair para a home do Vale PcD
+   e respeita o recorte superior (notch / Dynamic Island). */
+.multei-page-root.is-standalone .btn-back-home {
+  display: none;
+}
+
+.multei-page-root.is-standalone .top-header-bar {
+  padding-top: calc(14px + env(safe-area-inset-top, 0px));
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  .btn-back-home {
+    display: none;
+  }
+
+  .top-header-bar {
+    padding-top: calc(14px + env(safe-area-inset-top, 0px));
+  }
+}
+
+@media (max-width: 640px) and (display-mode: standalone),
+  (max-width: 640px) and (display-mode: fullscreen) {
+  .top-header-bar {
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+  }
+}
+
+@media (max-width: 640px) {
+  .multei-page-root.is-standalone .top-header-bar {
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
   }
 }
 </style>
