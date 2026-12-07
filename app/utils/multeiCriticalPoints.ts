@@ -44,6 +44,27 @@ export interface CriticalPoint {
   longitude: number;
 }
 
+export interface NeighborhoodHeatPoint {
+  latitude: number;
+  longitude: number;
+}
+
+export interface NeighborhoodHeatCluster extends CriticalPoint {
+  /** Quantidade de ocorrências do bairro com coordenadas válidas no escopo selecionado. */
+  geoCount: number;
+  /** Raio aproximado de espalhamento do bairro em metros (entre 260 m e 1400 m). */
+  spreadMeters: number;
+  /** Coordenadas válidas das ocorrências do bairro. */
+  points: NeighborhoodHeatPoint[];
+}
+
+export interface NeighborhoodHeatmapData {
+  clusters: NeighborhoodHeatCluster[];
+  maxCount: number;
+  mappedIncidents: number;
+  unmappedIncidents: number;
+}
+
 export interface TimeDistribution {
   /** Índice 0–23 = hora local. */
   byHour: number[];
@@ -194,6 +215,135 @@ export function computeCriticalPoints(
   });
 
   return top > 0 ? points.slice(0, top) : points;
+}
+
+function approxDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const meanLatRad = (((lat1 + lat2) / 2) * Math.PI) / 180;
+  const dy = (lat2 - lat1) * 111320;
+  const dx = (lng2 - lng1) * 111320 * Math.cos(meanLatRad);
+  return Math.hypot(dx, dy);
+}
+
+/**
+ * Agrupa ocorrências válidas por bairro com centroide, lista de coordenadas e raio estimado
+ * de espalhamento para o mapa de calor interno do painel.
+ */
+export function computeNeighborhoodHeatmap(
+  incidents: ReadonlyArray<CriticalPointIncidentInput>,
+  options?: { natureza?: CriticalPointNatureza; onlyOpen?: boolean }
+): NeighborhoodHeatmapData {
+  interface HeatAcc {
+    key: string;
+    labels: Map<string, number>;
+    count: number;
+    abertas: number;
+    lastAtMs: number;
+    latSum: number;
+    lngSum: number;
+    points: NeighborhoodHeatPoint[];
+  }
+
+  const groups = new Map<string, HeatAcc>();
+  let mappedIncidents = 0;
+  let unmappedIncidents = 0;
+
+  for (const inc of incidents || []) {
+    if (!inc || !matchesNatureza(inc, options?.natureza)) continue;
+    const open = isIncidentOpen(inc);
+    if (options?.onlyOpen && !open) continue;
+
+    const bairroLabel = String(inc.bairro ?? '').replace(/\s+/g, ' ').trim();
+    const key = normalizeText(bairroLabel);
+    const lat = Number(inc.latitude);
+    const lng = Number(inc.longitude);
+    const hasGeo =
+      inc.latitude !== null &&
+      inc.latitude !== undefined &&
+      inc.longitude !== null &&
+      inc.longitude !== undefined &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      Math.abs(lat) <= 90 &&
+      Math.abs(lng) <= 180 &&
+      !(lat === 0 && lng === 0);
+
+    if (!key || !hasGeo) {
+      unmappedIncidents++;
+      continue;
+    }
+
+    mappedIncidents++;
+    let acc = groups.get(key);
+    if (!acc) {
+      acc = {
+        key,
+        labels: new Map(),
+        count: 0,
+        abertas: 0,
+        lastAtMs: NaN,
+        latSum: 0,
+        lngSum: 0,
+        points: []
+      };
+      groups.set(key, acc);
+    }
+
+    acc.count++;
+    if (open) acc.abertas++;
+    acc.labels.set(bairroLabel, (acc.labels.get(bairroLabel) || 0) + 1);
+    acc.latSum += lat;
+    acc.lngSum += lng;
+    acc.points.push({ latitude: lat, longitude: lng });
+
+    const t = parseIncidentTime(inc.timestamp);
+    if (Number.isFinite(t) && (!Number.isFinite(acc.lastAtMs) || t > acc.lastAtMs)) {
+      acc.lastAtMs = t;
+    }
+  }
+
+  const clusters: NeighborhoodHeatCluster[] = Array.from(groups.values()).map((acc) => {
+    const label = mostFrequent(acc.labels);
+    const centroidLat = acc.latSum / acc.points.length;
+    const centroidLng = acc.lngSum / acc.points.length;
+
+    let spreadMeters = 380;
+    if (acc.points.length > 1) {
+      const distances = acc.points
+        .map((pt) => approxDistanceMeters(centroidLat, centroidLng, pt.latitude, pt.longitude))
+        .sort((a, b) => a - b);
+      const p75 = distances[Math.min(distances.length - 1, Math.floor(distances.length * 0.75))] ?? 0;
+      spreadMeters = Math.round(Math.min(1400, Math.max(260, p75 * 1.35 + 160)));
+    }
+
+    return {
+      key: acc.key,
+      label,
+      bairro: label,
+      count: acc.count,
+      abertas: acc.abertas,
+      geoCount: acc.points.length,
+      lastAt: Number.isFinite(acc.lastAtMs) ? new Date(acc.lastAtMs).toISOString() : '',
+      latitude: centroidLat,
+      longitude: centroidLng,
+      spreadMeters,
+      points: acc.points
+    };
+  });
+
+  clusters.sort((a, b) => {
+    if (b.count !== a.count) return b.count - a.count;
+    const ta = a.lastAt ? Date.parse(a.lastAt) : 0;
+    const tb = b.lastAt ? Date.parse(b.lastAt) : 0;
+    if (tb !== ta) return tb - ta;
+    return a.label.localeCompare(b.label, 'pt-BR');
+  });
+
+  return {
+    clusters,
+    maxCount: clusters[0]?.count ?? 0,
+    mappedIncidents,
+    unmappedIncidents
+  };
 }
 
 const WEEKDAY_INDEX: Record<string, number> = {

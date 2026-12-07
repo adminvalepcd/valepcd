@@ -1701,9 +1701,12 @@ export async function mockCreatePanelUserInFirebase(
   if (rawPassword && rawPassword.length < 6) {
     throw new Error('A senha deve ter pelo menos 6 caracteres.');
   }
-  if (!cleanCidade) throw new Error('Informe a cidade do usuário.');
-  if (!cleanEstado || cleanEstado.length !== 2) {
+  if (cleanRole === 'parceria' && !cleanCidade) throw new Error('Informe a cidade do usuário.');
+  if (cleanRole === 'parceria' && (!cleanEstado || cleanEstado.length !== 2)) {
     throw new Error('Informe a UF (estado com 2 letras, ex: SP).');
+  }
+  if (cleanEstado && cleanEstado.length !== 2) {
+    throw new Error('A UF deve conter 2 letras (ex: SP).');
   }
 
   const store = getMockStore();
@@ -1771,9 +1774,12 @@ export async function mockUpdatePanelUserInFirebase(
   if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     throw new Error('Informe um endereço de e-mail válido.');
   }
-  if (!cleanCidade) throw new Error('Informe a cidade do usuário.');
-  if (!cleanEstado || cleanEstado.length !== 2) {
+  if (cleanRole === 'parceria' && !cleanCidade) throw new Error('Informe a cidade do usuário.');
+  if (cleanRole === 'parceria' && (!cleanEstado || cleanEstado.length !== 2)) {
     throw new Error('Informe a UF (estado com 2 letras, ex: SP).');
+  }
+  if (cleanEstado && cleanEstado.length !== 2) {
+    throw new Error('A UF deve conter 2 letras (ex: SP).');
   }
 
   const store = getMockStore();

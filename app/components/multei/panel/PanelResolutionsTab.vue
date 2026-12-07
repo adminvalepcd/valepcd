@@ -1,18 +1,17 @@
 <template>
   <section
-    v-if="active"
+    v-show="active"
     ref="rootRef"
     class="resolutions-review-section moderation-tab-root"
     :class="{ 'is-mobile-detail-open': isMobile && mobileDetailOpen }"
-    aria-labelledby="admin-heading"
+    aria-labelledby="resolutions-heading"
   >
-    <!-- ABA: RESOLUÇÕES ENVIADAS POR CIDADÃOS (Disponível para Admin e Parcerias) -->
+    <!-- ABA: RESOLUÇÕES ENVIADAS POR CIDADÃOS (Admin e Parcerias) -->
     <header class="panel-header">
       <div>
-        <span class="panel-kicker">{{ kickerLabel }}</span>
-        <h2 id="admin-heading" class="panel-main-title">Resoluções enviadas por cidadãos</h2>
+        <h2 id="resolutions-heading" class="panel-main-title">Resoluções enviadas por cidadãos</h2>
         <p class="panel-main-subtitle">
-          Quando um cidadão informa que um problema de mobilidade urbana foi corrigido, ele envia uma foto do “depois”. Compare com a foto do “antes” e decida: <strong>confirmar a correção</strong> (a ocorrência passa a aparecer como corrigida no mapa, com as fotos de antes e depois) ou <strong>rejeitar a correção</strong> (a ocorrência continua aparecendo como não corrigida).
+          Compare a foto do “antes” com o “depois” enviado pela comunidade e decida: <strong>confirmar a correção</strong> (publica o antes e depois no mapa e dispara avisos por e-mail aos inscritos) ou <strong>rejeitar a correção</strong> (a ocorrência continua em aberto).
         </p>
       </div>
 
@@ -23,16 +22,40 @@
           :disabled="isLoadingResolutions"
           @click="loadResolutions"
         >
-          <span aria-hidden="true">🔄</span>
+          <PanelIcon name="refresh" :size="15" />
           <span>{{ isLoadingResolutions ? 'Atualizando...' : 'Atualizar lista' }}</span>
         </button>
-        <span v-if="lastUpdatedLabel" class="last-updated-label">{{ lastUpdatedLabel }}</span>
+        <span v-if="lastUpdatedLabel" class="last-updated-label tabular-nums">{{ lastUpdatedLabel }}</span>
       </div>
     </header>
 
     <!-- Barra de Filtros -->
     <div class="occurrences-filter-bar" role="region" aria-label="Filtros de resoluções">
       <div class="occurrences-filter-grid" :class="isAdminRole ? 'is-admin-grid' : 'is-partner-grid'">
+        <!-- Busca por código, rua ou descrição (F13) -->
+        <div class="form-field filter-field">
+          <label for="filter-resolution-search" class="field-label">Buscar por código, rua ou descrição</label>
+          <div class="bairro-search-wrap">
+            <input
+              id="filter-resolution-search"
+              ref="searchInputRef"
+              v-model="resolutionSearchQuery"
+              type="search"
+              placeholder="Código, rua, bairro ou descrição"
+              class="field-input filter-input-with-clear"
+            />
+            <button
+              v-if="resolutionSearchQuery"
+              type="button"
+              class="btn-inline-clear"
+              aria-label="Limpar busca"
+              @click="resolutionSearchQuery = ''"
+            >
+              <PanelIcon name="close" :size="15" />
+            </button>
+          </div>
+        </div>
+
         <!-- Estado (UF) - Exclusivo Admin -->
         <div v-if="isAdminRole" class="form-field filter-field">
           <label for="filter-resolution-estado" class="field-label">Estado (UF)</label>
@@ -49,7 +72,7 @@
           </select>
         </div>
 
-        <!-- Cidade (IBGE) - Exclusivo Admin -->
+        <!-- Cidade (IBGE, limpa ao trocar UF — F15) - Exclusivo Admin -->
         <div v-if="isAdminRole" class="form-field filter-field">
           <label for="filter-resolution-cidade" class="field-label">
             Cidade {{ resolutionFilterEstado ? `(${resolutionFilterEstado})` : '' }}
@@ -62,7 +85,7 @@
           />
         </div>
 
-        <!-- Bairro (Disponível para Parceiros e Admin) -->
+        <!-- Bairro -->
         <div class="form-field filter-field">
           <label for="filter-resolution-bairro" class="field-label">Bairro</label>
           <div class="bairro-search-wrap">
@@ -81,17 +104,45 @@
               aria-label="Limpar filtro de bairro"
               @click="resolutionFilterBairro = ''"
             >
-              <span aria-hidden="true">✕</span>
+              <PanelIcon name="close" :size="15" />
             </button>
             <datalist id="resolution-bairros-datalist">
               <option v-for="b in availableResolutionBairros" :key="b" :value="b" />
             </datalist>
           </div>
         </div>
+
+        <!-- Ordenação (F43) -->
+        <div class="form-field filter-field">
+          <label for="filter-resolution-sort" class="field-label">Ordenar por</label>
+          <select
+            id="filter-resolution-sort"
+            v-model="resolutionSortBy"
+            class="field-input filter-select"
+          >
+            <option value="oldest">Mais antigas primeiro</option>
+            <option value="newest">Mais recentes</option>
+          </select>
+        </div>
+
+        <!-- Filtro de veredito em Revisadas (F43) -->
+        <div v-if="resolutionActiveTab === 'revisadas'" class="form-field filter-field">
+          <label for="filter-resolution-verdict" class="field-label">Resultado da análise</label>
+          <select
+            id="filter-resolution-verdict"
+            v-model="resolutionFilterVerdict"
+            class="field-input filter-select"
+          >
+            <option value="">Todos os resultados</option>
+            <option value="procedente">Correção confirmada</option>
+            <option value="improcedente">Correção rejeitada</option>
+          </select>
+        </div>
       </div>
 
       <div v-if="hasActiveResolutionFilters || !isAdminRole" class="filter-bar-footer">
         <span class="filter-active-summary">
+          <template v-if="scopeLabel">{{ scopeLabel }} · </template>
           Exibindo <strong>{{ pendingResolutionItems.length + reviewedResolutionItems.length }}</strong> de <strong>{{ scopedResolutions.length }}</strong> resoluções
         </span>
         <button
@@ -100,12 +151,50 @@
           class="btn-clear-all-filters"
           @click="clearResolutionFilters"
         >
-          <span aria-hidden="true">✕</span> Limpar filtros
+          <PanelIcon name="close" :size="14" />
+          <span>Limpar filtros</span>
         </button>
       </div>
     </div>
 
+    <!-- Banner de erro de carregamento (F7) -->
+    <div v-if="resolutionsLoadError" class="panel-load-error-banner" role="alert">
+      <div class="panel-load-error-copy">
+        <PanelIcon name="alert-triangle" :size="20" />
+        <div>
+          <strong>Erro ao carregar resoluções</strong>
+          <p>{{ resolutionsLoadError }}</p>
+        </div>
+      </div>
+      <button type="button" class="btn-retry-load" :disabled="isLoadingResolutions" @click="loadResolutions">
+        <PanelIcon name="refresh" :size="15" />
+        <span>Tentar novamente</span>
+      </button>
+    </div>
+
+    <!-- Skeleton inicial (F63) -->
     <div
+      v-if="isLoadingResolutions && allResolutions.length === 0"
+      class="panel-skeleton-layout"
+      role="status"
+      aria-label="Carregando resoluções enviadas por cidadãos"
+    >
+      <div class="panel-skeleton-card">
+        <div class="panel-skeleton-line is-tabs"></div>
+        <div class="panel-skeleton-line is-item"></div>
+        <div class="panel-skeleton-line is-item"></div>
+        <div class="panel-skeleton-line is-item"></div>
+      </div>
+      <div class="panel-skeleton-card">
+        <div class="panel-skeleton-line is-title"></div>
+        <div class="panel-skeleton-line is-media"></div>
+        <div class="panel-skeleton-line"></div>
+        <div class="panel-skeleton-line"></div>
+      </div>
+    </div>
+
+    <div
+      v-else-if="!resolutionsLoadError || allResolutions.length > 0"
       class="master-detail-grid"
       :class="{ 'is-mobile-detail-open': isMobile && mobileDetailOpen }"
     >
@@ -113,7 +202,6 @@
       <section class="master-column" aria-labelledby="resolutions-list-heading">
         <h3 id="resolutions-list-heading" class="sr-only">Lista de resoluções para análise</h3>
 
-        <!-- Sub-abas: Pendentes vs Revisadas (padrão ARIA de abas, com setas/Home/End) -->
         <div class="filter-tabs" role="tablist" aria-label="Filtrar por status de análise">
           <button
             v-for="tab in SUB_TABS"
@@ -139,16 +227,14 @@
           role="tabpanel"
           class="subtab-panel"
           :aria-labelledby="`resolutions-subtab-${resolutionActiveTab}`"
-          :tabindex="isLoadingResolutions || filteredResolutionItems.length === 0 ? 0 : undefined"
+          :tabindex="filteredResolutionItems.length === 0 ? 0 : undefined"
         >
-          <div v-if="isLoadingResolutions" class="list-empty-state">
-            <div class="spinner-circle" aria-hidden="true"></div>
-            <p>Carregando resoluções...</p>
-          </div>
-
-          <div v-else-if="filteredResolutionItems.length === 0" class="list-empty-state">
+          <div v-if="filteredResolutionItems.length === 0" class="list-empty-state">
             <span class="empty-icon" aria-hidden="true">
-              {{ hasActiveResolutionFilters ? '🔎' : resolutionActiveTab === 'pendentes' ? '✨' : '📋' }}
+              <PanelIcon
+                :name="hasActiveResolutionFilters ? 'search' : resolutionActiveTab === 'pendentes' ? 'check-circle' : 'inbox'"
+                :size="22"
+              />
             </span>
             <template v-if="hasActiveResolutionFilters">
               <p class="empty-title">Nenhuma resolução encontrada para os filtros selecionados</p>
@@ -181,10 +267,10 @@
                 <div class="report-item-top">
                   <span
                     class="natureza-pill"
-                    :class="resItem.natureza === 'transito' ? 'pill-transito' : 'pill-urbana'"
+                    :class="getPanelCategoryMeta(resItem.natureza || 'urbana').pillClass"
                   >
-                    <span aria-hidden="true">{{ naturezaIcon(resItem.natureza) }}</span>
-                    {{ naturezaLabel(resItem.natureza) }}
+                    <PanelIcon :name="getPanelCategoryMeta(resItem.natureza || 'urbana').icon" :size="13" />
+                    {{ getPanelCategoryMeta(resItem.natureza || 'urbana').label }}
                   </span>
                 </div>
 
@@ -206,11 +292,12 @@
                     class="verdict-mini-badge"
                     :class="`verdict-${getVerdictInfo(resItem.resultado_revisao).tone}`"
                   >
-                    <span aria-hidden="true">{{ getVerdictInfo(resItem.resultado_revisao).icon }}</span>
+                    <PanelIcon :name="getVerdictInfo(resItem.resultado_revisao).icon" :size="12" />
                     {{ getVerdictInfo(resItem.resultado_revisao).label }}
                   </span>
                   <span v-else class="verdict-mini-badge verdict-pendente">
-                    <span aria-hidden="true">⏳</span> Aguardando análise
+                    <PanelIcon name="clock" :size="12" />
+                    Aguardando análise
                   </span>
                 </div>
               </button>
@@ -222,16 +309,18 @@
       <!-- COLUNA DIREITA: Comparativo Antes/Depois + Decisão -->
       <section class="detail-column" aria-labelledby="resolutions-detail-heading">
         <button
-          v-if="isMobile"
           type="button"
-          class="btn-back-to-list"
+          class="btn-mobile-back-list"
           @click="backToList"
         >
-          <span aria-hidden="true">←</span> Voltar à lista
+          <PanelIcon name="arrow-left" :size="16" />
+          <span>Voltar à lista</span>
         </button>
 
         <div v-if="!selectedResolutionItem" class="detail-empty-state">
-          <span class="empty-icon" aria-hidden="true">👈</span>
+          <span class="empty-icon" aria-hidden="true">
+            <PanelIcon name="check-square" :size="22" />
+          </span>
           <h3 id="resolutions-detail-heading" ref="detailHeadingRef" tabindex="-1" class="empty-title">
             Selecione uma resolução na lista
           </h3>
@@ -241,6 +330,15 @@
         </div>
 
         <div v-else class="detail-card">
+          <!-- Aviso de atualização concorrente durante edição (F21) -->
+          <div v-if="isSelectedItemStale" class="concurrent-update-banner" role="status">
+            <span>{{ staleNoticeMessage }}</span>
+            <button type="button" class="btn-cancel-edit" @click="dismissStaleAndSync">
+              <PanelIcon name="refresh" :size="14" />
+              <span>Atualizar visualização</span>
+            </button>
+          </div>
+
           <div class="detail-header">
             <div class="detail-header-main">
               <h3 id="resolutions-detail-heading" ref="detailHeadingRef" tabindex="-1" class="detail-title">
@@ -249,10 +347,10 @@
               <div class="detail-header-badges">
                 <span
                   class="natureza-pill"
-                  :class="selectedResolutionItem.natureza === 'transito' ? 'pill-transito' : 'pill-urbana'"
+                  :class="getPanelCategoryMeta(selectedResolutionItem.natureza || 'urbana').pillClass"
                 >
-                  <span aria-hidden="true">{{ naturezaIcon(selectedResolutionItem.natureza) }}</span>
-                  {{ naturezaLabel(selectedResolutionItem.natureza) }}
+                  <PanelIcon :name="getPanelCategoryMeta(selectedResolutionItem.natureza || 'urbana').icon" :size="13" />
+                  {{ getPanelCategoryMeta(selectedResolutionItem.natureza || 'urbana').label }}
                 </span>
 
                 <span
@@ -260,61 +358,65 @@
                   class="verdict-mini-badge"
                   :class="`verdict-${getVerdictInfo(selectedResolutionItem.resultado_revisao).tone}`"
                 >
-                  <span aria-hidden="true">{{ getVerdictInfo(selectedResolutionItem.resultado_revisao).icon }}</span>
+                  <PanelIcon :name="getVerdictInfo(selectedResolutionItem.resultado_revisao).icon" :size="12" />
                   {{ getVerdictInfo(selectedResolutionItem.resultado_revisao).label }}
                 </span>
                 <span v-else class="verdict-mini-badge verdict-pendente">
-                  <span aria-hidden="true">⏳</span> Aguardando análise
+                  <PanelIcon name="clock" :size="12" />
+                  Aguardando análise
                 </span>
               </div>
             </div>
 
-            <div class="copy-code-wrap">
-              <button
-                type="button"
-                class="btn-copy-code"
-                @click="copyCode(selectedResolutionItem.ocorrenciaId || selectedResolutionItem.id, 'main')"
-              >
-                <span aria-hidden="true">📋</span>
-                {{ copiedKey === 'main' ? 'Código copiado' : 'Copiar código da ocorrência' }}
-              </button>
-              <p v-if="copyFallbackCode" class="copy-fallback">
-                Não foi possível copiar automaticamente. Código: <code>{{ copyFallbackCode }}</code>
-              </p>
-            </div>
+            <CopyCodeButton
+              :code="selectedResolutionItem.ocorrenciaId || selectedResolutionItem.id"
+              label="Copiar código"
+              subject="da ocorrência"
+            />
           </div>
 
           <!-- Comparativo ANTES e DEPOIS -->
           <div class="panel-before-after-wrapper">
             <div class="panel-ba-grid">
-              <!-- Card ANTES (Ocorrência Original) -->
+              <!-- Card ANTES -->
               <div class="panel-ba-card panel-ba-before">
                 <div class="panel-ba-header panel-ba-header-before">
-                  <span><span aria-hidden="true">🚧</span> Antes • ocorrência registrada</span>
+                  <span class="ba-label-with-icon">
+                    <PanelIcon name="accessibility" :size="15" />
+                    <span>Antes · ocorrência registrada</span>
+                  </span>
                 </div>
                 <div class="panel-ba-photo-wrap">
                   <template v-if="selectedResolutionItem.ocorrenciaFotoUrl">
-                    <img
-                      :src="selectedResolutionItem.ocorrenciaFotoUrl"
-                      alt="Foto de antes: problema registrado na ocorrência"
-                      class="panel-ba-img"
-                      @click="openPanelLightbox(selectedResolutionItem.ocorrenciaFotoUrl)"
-                    />
+                    <button
+                      type="button"
+                      class="photo-img-button"
+                      :aria-label="`Ampliar foto de antes em ${formatLocation(selectedResolutionItem)}`"
+                      @click="openBeforeAfterGallery('before')"
+                    >
+                      <img
+                        :src="selectedResolutionItem.ocorrenciaFotoUrl"
+                        :alt="`Antes: problema registrado em ${formatLocation(selectedResolutionItem)}`"
+                        class="panel-ba-img"
+                      />
+                    </button>
                     <button
                       type="button"
                       class="btn-expand-photo"
-                      @click="openPanelLightbox(selectedResolutionItem.ocorrenciaFotoUrl)"
+                      @click="openBeforeAfterGallery('before')"
                     >
-                      <span aria-hidden="true">🔍</span> Ampliar foto de antes
+                      <PanelIcon name="zoom-in" :size="15" />
+                      <span>Ampliar foto de antes</span>
                     </button>
                   </template>
                   <div v-else class="photo-missing">
-                    <span><span aria-hidden="true">🖼️</span> Foto de antes não disponível</span>
+                    <PanelIcon name="image" :size="18" />
+                    <span>Foto de antes não disponível</span>
                   </div>
                 </div>
-                <div v-if="selectedResolutionItem.ocorrenciaData" class="panel-ba-date-box panel-ba-date-before">
+                <div v-if="selectedResolutionItem.ocorrenciaData" class="panel-ba-date-box">
                   <span class="panel-ba-date-label">Data da ocorrência</span>
-                  <strong class="panel-ba-date-val">
+                  <strong class="panel-ba-date-val tabular-nums">
                     {{ formatDateTime(selectedResolutionItem.ocorrenciaData) }}
                   </strong>
                 </div>
@@ -323,34 +425,45 @@
                 </p>
               </div>
 
-              <!-- Card DEPOIS (Foto da correção enviada) -->
+              <!-- Card DEPOIS -->
               <div class="panel-ba-card panel-ba-after">
                 <div class="panel-ba-header panel-ba-header-after">
-                  <span><span aria-hidden="true">📸</span> Depois • correção enviada</span>
+                  <span class="ba-label-with-icon">
+                    <PanelIcon name="camera" :size="15" />
+                    <span>Depois · correção enviada</span>
+                  </span>
                 </div>
                 <div class="panel-ba-photo-wrap">
                   <template v-if="selectedResolutionItem.fotoUrl">
-                    <img
-                      :src="selectedResolutionItem.fotoUrl"
-                      alt="Foto de depois: comprovação da correção enviada"
-                      class="panel-ba-img"
-                      @click="openPanelLightbox(selectedResolutionItem.fotoUrl)"
-                    />
+                    <button
+                      type="button"
+                      class="photo-img-button"
+                      :aria-label="`Ampliar foto de depois em ${formatLocation(selectedResolutionItem)}`"
+                      @click="openBeforeAfterGallery('after')"
+                    >
+                      <img
+                        :src="selectedResolutionItem.fotoUrl"
+                        :alt="`Depois: comprovação da correção em ${formatLocation(selectedResolutionItem)}`"
+                        class="panel-ba-img"
+                      />
+                    </button>
                     <button
                       type="button"
                       class="btn-expand-photo"
-                      @click="openPanelLightbox(selectedResolutionItem.fotoUrl)"
+                      @click="openBeforeAfterGallery('after')"
                     >
-                      <span aria-hidden="true">🔍</span> Ampliar foto de depois
+                      <PanelIcon name="zoom-in" :size="15" />
+                      <span>Ampliar foto de depois</span>
                     </button>
                   </template>
                   <div v-else class="photo-missing">
-                    <span><span aria-hidden="true">🖼️</span> Sem foto da correção</span>
+                    <PanelIcon name="image" :size="18" />
+                    <span>Sem foto da correção</span>
                   </div>
                 </div>
-                <div class="panel-ba-date-box panel-ba-date-after">
+                <div class="panel-ba-date-box">
                   <span class="panel-ba-date-label">Data do envio da correção</span>
-                  <strong class="panel-ba-date-val">
+                  <strong class="panel-ba-date-val tabular-nums">
                     {{ formatDateTime(selectedResolutionItem.data) }}
                   </strong>
                 </div>
@@ -369,10 +482,11 @@
               tabindex="-1"
               class="reviewed-status-banner"
               :class="`banner-${getVerdictInfo(selectedResolutionItem.resultado_revisao).tone}`"
+              :role="recentlyDecidedMatches ? 'status' : undefined"
             >
               <div class="banner-title">
-                <span aria-hidden="true">{{ getVerdictInfo(selectedResolutionItem.resultado_revisao).icon }}</span>
-                {{ getBannerTitle(selectedResolutionItem.resultado_revisao) }}
+                <PanelIcon :name="getVerdictInfo(selectedResolutionItem.resultado_revisao).icon" :size="17" />
+                <span>{{ getBannerTitle(selectedResolutionItem.resultado_revisao) }}</span>
               </div>
               <div v-if="selectedResolutionItem.data_revisao" class="banner-meta">
                 Analisada em {{ formatDateTime(selectedResolutionItem.data_revisao) }}
@@ -384,124 +498,265 @@
               </p>
             </div>
 
-            <p v-if="resolutionDecisionSuccess" class="user-success-alert">
-              {{ resolutionDecisionSuccess }}
-            </p>
-
             <div v-if="selectedResolutionItem.revisada && hasNextPending" class="next-pending-row">
               <button type="button" class="btn-next-pending" @click="goToNextPending">
-                Próximo pendente <span aria-hidden="true">→</span>
+                <span>Próximo pendente</span>
+                <PanelIcon name="arrow-right" :size="15" />
               </button>
-              <span class="next-pending-count">{{ nextPendingCountLabel }}</span>
+              <span class="next-pending-count tabular-nums">{{ nextPendingCountLabel }}</span>
             </div>
             <p
-              v-else-if="selectedResolutionItem.revisada && recentlyDecidedId === selectedResolutionItem.id"
+              v-else-if="selectedResolutionItem.revisada && recentlyDecidedMatches"
               class="next-pending-count"
             >
               Não há mais resoluções aguardando análise.
             </p>
 
-            <h4 v-if="selectedResolutionItem.revisada" class="box-section-title">Alterar a análise</h4>
-            <h4 v-else class="box-section-title">Sua análise</h4>
+            <!-- Disclosure "Alterar a análise" para itens já revisados (F32) -->
+            <div v-if="selectedResolutionItem.revisada" class="redecide-disclosure">
+              <button
+                type="button"
+                class="btn-toggle-redecide"
+                :aria-expanded="isRedeciding ? 'true' : 'false'"
+                aria-controls="resolutions-redecide-panel"
+                @click="isRedeciding = !isRedeciding"
+              >
+                <PanelIcon name="edit" :size="15" />
+                <span>{{ isRedeciding ? 'Ocultar alteração de análise' : 'Alterar a análise' }}</span>
+                <PanelIcon name="chevron-down" :size="15" :class="{ 'is-rotated': isRedeciding }" />
+              </button>
 
-            <div class="admin-note-field">
-              <label for="resolution-obs-input" class="field-label">
-                Observação da análise (opcional)
-              </label>
-              <textarea
-                id="resolution-obs-input"
-                v-model="resolutionNote"
-                :maxlength="NOTE_MAX"
-                rows="3"
-                placeholder="Ex.: a foto mostra a rampa reparada e livre de obstáculos..."
-                class="field-input note-textarea"
-                aria-describedby="resolution-obs-counter"
-                :disabled="isSubmittingResolutionDecision"
-              ></textarea>
-              <div class="note-field-footer">
-                <span id="resolution-obs-counter" class="note-counter">{{ resolutionNote.length }}/{{ NOTE_MAX }} caracteres</span>
-              </div>
-            </div>
+              <div
+                v-if="isRedeciding"
+                id="resolutions-redecide-panel"
+                class="redecide-disclosure-panel"
+              >
+                <div class="admin-note-field">
+                  <label for="resolution-obs-input" class="field-label">
+                    Observação da análise (opcional)
+                  </label>
+                  <textarea
+                    id="resolution-obs-input"
+                    v-model="resolutionNote"
+                    :maxlength="NOTE_MAX"
+                    rows="3"
+                    placeholder="Ex.: a foto mostra a rampa reparada e livre de obstáculos..."
+                    class="field-input note-textarea"
+                    aria-describedby="resolution-obs-counter"
+                    :disabled="isSubmittingResolutionDecision"
+                  ></textarea>
+                  <div class="note-field-footer">
+                    <span id="resolution-obs-counter" class="note-counter tabular-nums">{{ resolutionNote.length }}/{{ NOTE_MAX }} caracteres</span>
+                  </div>
+                </div>
 
-            <p v-if="resolutionDecisionError" class="login-error-alert" role="alert">
-              {{ resolutionDecisionError }}
-            </p>
-
-            <!-- Confirmação inline para "Rejeitar correção" -->
-            <div
-              v-if="isConfirmingReject"
-              class="confirm-inline"
-              role="group"
-              aria-labelledby="resolutions-confirm-title"
-              aria-describedby="resolutions-confirm-summary"
-              @keydown.esc.prevent="cancelConfirm"
-            >
-              <p id="resolutions-confirm-title" class="confirm-inline-title">
-                <span aria-hidden="true">⚠️</span> Rejeitar esta correção?
-              </p>
-              <p id="resolutions-confirm-summary" class="confirm-inline-summary">{{ rejectSummary }}</p>
-              <p v-if="resolutionNote.trim()" class="confirm-inline-summary">
-                <strong>Observação:</strong> {{ resolutionNote.trim() }}
-              </p>
-              <p class="confirm-inline-hint">
-                Se precisar, você poderá alterar esta análise depois, na lista “Revisadas”.
-              </p>
-              <div class="confirm-inline-actions">
-                <button
-                  ref="confirmCancelBtnRef"
-                  type="button"
-                  class="btn-confirm-cancel"
-                  :disabled="isSubmittingResolutionDecision"
-                  @click="cancelConfirm"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  class="btn-confirm-destructive"
-                  :disabled="isSubmittingResolutionDecision"
-                  @click="confirmReject"
-                >
-                  {{ isSubmittingResolutionDecision ? 'Salvando...' : 'Confirmar rejeição' }}
-                </button>
-              </div>
-            </div>
-
-            <div v-else class="decision-actions-stack">
-              <div class="decision-option">
-                <button
-                  type="button"
-                  class="btn-action btn-action-positive"
-                  :disabled="isSubmittingResolutionDecision"
-                  aria-describedby="resolution-confirm-desc"
-                  @click="handleResolutionReviewDecision('procedente')"
-                >
-                  Confirmar correção
-                </button>
-                <p id="resolution-confirm-desc" class="decision-option-desc">
-                  A ocorrência passa a aparecer como corrigida no mapa, com as fotos de antes e depois.
+                <p v-if="resolutionDecisionError" class="login-error-alert" role="alert">
+                  {{ resolutionDecisionError }}
                 </p>
-              </div>
 
-              <div class="decision-option">
-                <button
-                  type="button"
-                  class="btn-action btn-action-destructive"
-                  :disabled="isSubmittingResolutionDecision"
-                  aria-describedby="resolution-reject-desc"
-                  @click="requestReject"
+                <!-- Confirmação inline unificada: confirmar (F3) ou rejeitar -->
+                <div
+                  v-if="pendingConfirmMode"
+                  class="confirm-inline"
+                  :class="pendingConfirmMode === 'approve' ? 'is-approve' : 'is-reject'"
+                  role="group"
+                  aria-labelledby="resolutions-confirm-title"
+                  aria-describedby="resolutions-confirm-summary"
+                  @keydown.esc.prevent="cancelConfirm"
                 >
-                  Rejeitar correção
-                </button>
-                <p id="resolution-reject-desc" class="decision-option-desc">
-                  A ocorrência continua aparecendo como não corrigida. Pede confirmação antes de salvar.
-                </p>
+                  <p id="resolutions-confirm-title" class="confirm-inline-title">
+                    <PanelIcon :name="pendingConfirmMode === 'approve' ? 'mail' : 'alert-triangle'" :size="17" />
+                    <span>
+                      {{ pendingConfirmMode === 'approve' ? 'Confirmar correção e enviar avisos?' : 'Rejeitar esta correção?' }}
+                    </span>
+                  </p>
+                  <p id="resolutions-confirm-summary" class="confirm-inline-summary">
+                    {{ pendingConfirmMode === 'approve' ? approveSummary : rejectSummary }}
+                  </p>
+                  <p v-if="resolutionNote.trim()" class="confirm-inline-summary">
+                    <strong>Observação:</strong> {{ resolutionNote.trim() }}
+                  </p>
+                  <p class="confirm-inline-hint">
+                    <template v-if="pendingConfirmMode === 'approve'">
+                      Os e-mails disparados aos cidadãos inscritos não podem ser desfeitos. O status da ocorrência pode ser ajustado depois em “Revisadas”.
+                    </template>
+                    <template v-else>
+                      Se precisar, você poderá alterar esta análise depois, na lista “Revisadas”.
+                    </template>
+                  </p>
+                  <div class="confirm-inline-actions">
+                    <button
+                      ref="confirmCancelBtnRef"
+                      type="button"
+                      class="btn-confirm-cancel"
+                      :disabled="isSubmittingResolutionDecision"
+                      @click="cancelConfirm"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      :class="pendingConfirmMode === 'approve' ? 'btn-confirm-positive' : 'btn-confirm-destructive'"
+                      :disabled="isSubmittingResolutionDecision"
+                      @click="executePendingConfirm"
+                    >
+                      <template v-if="isSubmittingResolutionDecision">Salvando...</template>
+                      <template v-else-if="pendingConfirmMode === 'approve'">Confirmar e enviar avisos</template>
+                      <template v-else>Confirmar rejeição</template>
+                    </button>
+                  </div>
+                </div>
+
+                <div v-else class="decision-actions-stack">
+                  <div class="decision-option">
+                    <button
+                      type="button"
+                      class="btn-action btn-action-positive"
+                      :disabled="isSubmittingResolutionDecision"
+                      aria-describedby="resolution-confirm-desc"
+                      @click="requestConfirm('approve')"
+                    >
+                      Confirmar correção
+                    </button>
+                    <p id="resolution-confirm-desc" class="decision-option-desc">
+                      Publica o antes e depois no mapa e envia avisos por e-mail aos inscritos. Pede confirmação antes de salvar.
+                    </p>
+                  </div>
+
+                  <div class="decision-option">
+                    <button
+                      type="button"
+                      class="btn-action btn-action-destructive"
+                      :disabled="isSubmittingResolutionDecision"
+                      aria-describedby="resolution-reject-desc"
+                      @click="requestConfirm('reject')"
+                    >
+                      Rejeitar correção
+                    </button>
+                    <p id="resolution-reject-desc" class="decision-option-desc">
+                      A ocorrência continua aparecendo como não corrigida. Pede confirmação antes de salvar.
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
+
+            <!-- Fluxo aberto quando ainda aguardando análise -->
+            <template v-else>
+              <h4 class="box-section-title">Sua análise</h4>
+
+              <div class="admin-note-field">
+                <label for="resolution-obs-input" class="field-label">
+                  Observação da análise (opcional)
+                </label>
+                <textarea
+                  id="resolution-obs-input"
+                  v-model="resolutionNote"
+                  :maxlength="NOTE_MAX"
+                  rows="3"
+                  placeholder="Ex.: a foto mostra a rampa reparada e livre de obstáculos..."
+                  class="field-input note-textarea"
+                  aria-describedby="resolution-obs-counter"
+                  :disabled="isSubmittingResolutionDecision"
+                ></textarea>
+                <div class="note-field-footer">
+                  <span id="resolution-obs-counter" class="note-counter tabular-nums">{{ resolutionNote.length }}/{{ NOTE_MAX }} caracteres</span>
+                </div>
+              </div>
+
+              <p v-if="resolutionDecisionError" class="login-error-alert" role="alert">
+                {{ resolutionDecisionError }}
+              </p>
+
+              <!-- Confirmação inline: confirmar (F3) ou rejeitar -->
+              <div
+                v-if="pendingConfirmMode"
+                class="confirm-inline"
+                :class="pendingConfirmMode === 'approve' ? 'is-approve' : 'is-reject'"
+                role="group"
+                aria-labelledby="resolutions-confirm-title"
+                aria-describedby="resolutions-confirm-summary"
+                @keydown.esc.prevent="cancelConfirm"
+              >
+                <p id="resolutions-confirm-title" class="confirm-inline-title">
+                  <PanelIcon :name="pendingConfirmMode === 'approve' ? 'mail' : 'alert-triangle'" :size="17" />
+                  <span>
+                    {{ pendingConfirmMode === 'approve' ? 'Confirmar correção e enviar avisos?' : 'Rejeitar esta correção?' }}
+                  </span>
+                </p>
+                <p id="resolutions-confirm-summary" class="confirm-inline-summary">
+                  {{ pendingConfirmMode === 'approve' ? approveSummary : rejectSummary }}
+                </p>
+                <p v-if="resolutionNote.trim()" class="confirm-inline-summary">
+                  <strong>Observação:</strong> {{ resolutionNote.trim() }}
+                </p>
+                <p class="confirm-inline-hint">
+                  <template v-if="pendingConfirmMode === 'approve'">
+                    Os e-mails disparados aos cidadãos inscritos não podem ser desfeitos. O status da ocorrência pode ser ajustado depois em “Revisadas”.
+                  </template>
+                  <template v-else>
+                    Se precisar, você poderá alterar esta análise depois, na lista “Revisadas”.
+                  </template>
+                </p>
+                <div class="confirm-inline-actions">
+                  <button
+                    ref="confirmCancelBtnRef"
+                    type="button"
+                    class="btn-confirm-cancel"
+                    :disabled="isSubmittingResolutionDecision"
+                    @click="cancelConfirm"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    :class="pendingConfirmMode === 'approve' ? 'btn-confirm-positive' : 'btn-confirm-destructive'"
+                    :disabled="isSubmittingResolutionDecision"
+                    @click="executePendingConfirm"
+                  >
+                    <template v-if="isSubmittingResolutionDecision">Salvando...</template>
+                    <template v-else-if="pendingConfirmMode === 'approve'">Confirmar e enviar avisos</template>
+                    <template v-else>Confirmar rejeição</template>
+                  </button>
+                </div>
+              </div>
+
+              <div v-else class="decision-actions-stack">
+                <div class="decision-option">
+                  <button
+                    type="button"
+                    class="btn-action btn-action-positive"
+                    :disabled="isSubmittingResolutionDecision"
+                    aria-describedby="resolution-confirm-desc"
+                    @click="requestConfirm('approve')"
+                  >
+                    Confirmar correção
+                  </button>
+                  <p id="resolution-confirm-desc" class="decision-option-desc">
+                    Publica o antes e depois no mapa e envia avisos por e-mail aos inscritos. Pede confirmação antes de salvar.
+                  </p>
+                </div>
+
+                <div class="decision-option">
+                  <button
+                    type="button"
+                    class="btn-action btn-action-destructive"
+                    :disabled="isSubmittingResolutionDecision"
+                    aria-describedby="resolution-reject-desc"
+                    @click="requestConfirm('reject')"
+                  >
+                    Rejeitar correção
+                  </button>
+                  <p id="resolution-reject-desc" class="decision-option-desc">
+                    A ocorrência continua aparecendo como não corrigida. Pede confirmação antes de salvar.
+                  </p>
+                </div>
+              </div>
+            </template>
           </div>
 
           <!-- Dados de Localização -->
-          <div class="detail-metadata-box mt-4">
+          <div class="detail-metadata-box detail-metadata-spacer">
             <h4 class="box-section-title">Dados e localização</h4>
             <div class="metadata-grid">
               <div class="meta-item">
@@ -529,11 +784,12 @@
                     class="btn-open-multei-map"
                     @click="openMulteiLocationModalFor(selectedResolutionItem)"
                   >
-                    <span aria-hidden="true">🗺️</span> Abrir local no Multei
+                    <PanelIcon name="map" :size="15" />
+                    <span>Abrir local no Multei</span>
                   </button>
                   <details v-if="hasCoords(selectedResolutionItem)" class="coords-details">
                     <summary>Ver coordenadas</summary>
-                    <span class="coords-value">{{ formatCoords(selectedResolutionItem) }}</span>
+                    <span class="coords-value">{{ formatPanelCoords(selectedResolutionItem.latitude, selectedResolutionItem.longitude) }}</span>
                   </details>
                   <span v-else>Coordenadas não informadas</span>
                 </div>
@@ -549,11 +805,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { normalizeState } from '~/services/geoService';
-import {
-  BRAZIL_STATES,
-  getCapitalByState,
-  normalizeSearchText
-} from '~/services/ibgeService';
+import { BRAZIL_STATES, normalizeSearchText } from '~/services/ibgeService';
 import {
   fetchResolvedIncidentsForPanel,
   reviewResolvedIncidentInFirebase,
@@ -563,12 +815,18 @@ import {
 } from '~/services/firebaseService';
 import {
   useMulteiPanelShared,
-  formatPanelDateTime as formatDateTime
+  formatPanelDateTime as formatDateTime,
+  formatPanelCoords,
+  formatPanelUpdatedAt,
+  getPanelCategoryMeta,
+  hasPanelCoords,
+  normalizePanelSearch,
+  type PanelLightboxPhoto
 } from '~/composables/useMulteiPanelShared';
+import PanelIcon, { type PanelIconName } from './PanelIcon.vue';
+import CopyCodeButton from './CopyCodeButton.vue';
 
-// Aba "Análise de Resolução" (Admin e Parcerias). Montada enquanto houver sessão;
-// `active` só controla a exibição, para preservar estado/filtros ao trocar de aba.
-defineProps<{ active: boolean }>();
+const props = defineProps<{ active: boolean }>();
 
 const emit = defineEmits<{
   (e: 'pending-count', count: number): void;
@@ -582,89 +840,151 @@ const emit = defineEmits<{
   ): void;
 }>();
 
-const { userProfile, isAdminRole, announceSr, openPanelLightbox, openMulteiLocationModalFor } =
-  useMulteiPanelShared();
+const route = useRoute();
+const router = useRouter();
+
+const {
+  userProfile,
+  isAdminRole,
+  announceSr,
+  openPanelLightbox,
+  openMulteiLocationModalFor,
+  registerDirtyChecker
+} = useMulteiPanelShared();
 
 type SubTab = 'pendentes' | 'revisadas';
 type DecisionTone = 'positive' | 'destructive' | 'neutral';
+type SortMode = 'oldest' | 'newest';
 
 const SUB_TABS: SubTab[] = ['pendentes', 'revisadas'];
 const NOTE_MAX = 500;
 const MOBILE_QUERY = '(max-width: 960px)';
 
 const rootRef = ref<HTMLElement | null>(null);
+const searchInputRef = ref<HTMLInputElement | null>(null);
 const detailHeadingRef = ref<HTMLElement | null>(null);
 const resultBannerRef = ref<HTMLElement | null>(null);
 const confirmCancelBtnRef = ref<HTMLButtonElement | null>(null);
 
-// Estado da aba (resoluções enviadas por cidadãos • Admin e Parcerias)
 const allResolutions = ref<ResolvedIncidentPanelItem[]>([]);
 const isLoadingResolutions = ref(false);
+const resolutionsLoadError = ref('');
 const resolutionActiveTab = ref<SubTab>('pendentes');
 const selectedResolutionItem = ref<ResolvedIncidentPanelItem | null>(null);
+const pendingDeepLinkItemId = ref('');
+
+// Filtros e ordenação
+const resolutionSearchQuery = ref('');
 const resolutionFilterEstado = ref('');
 const resolutionFilterCidade = ref('');
 const resolutionFilterBairro = ref('');
+const resolutionFilterVerdict = ref<'' | ResolutionReviewDecision>('');
+const resolutionSortBy = ref<SortMode>('oldest');
+
+// F21: rascunhos de observação por item
+const noteDrafts = ref<Record<string, string>>({});
 const resolutionNote = ref('');
-const isSubmittingResolutionDecision = ref(false);
-const resolutionDecisionError = ref('');
-const resolutionDecisionSuccess = ref('');
+let isHydratingNote = false;
 
-// Item recém-analisado continua selecionado (sem avanço automático — decisão do usuário)
-const recentlyDecidedId = ref<string | null>(null);
-
-// Confirmação inline de "Rejeitar correção"
-const isConfirmingReject = ref(false);
-let confirmReturnFocusEl: HTMLElement | null = null;
-
-// "Copiar código"
-const copiedKey = ref('');
-const copyFallbackCode = ref('');
-let copiedResetTimer: ReturnType<typeof setTimeout> | null = null;
-
-const kickerLabel = computed(() => {
-  if (isAdminRole.value) return 'Análise • Todas as cidades';
-  const cidade = userProfile.value?.cidade || '';
-  const estado = userProfile.value?.estado || '';
-  if (cidade) return estado ? `Parceria • ${cidade}/${estado}` : `Parceria • ${cidade}`;
-  return 'Análise de correções';
-});
-
-const handleResolutionEstadoFilterChange = () => {
-  if (resolutionFilterEstado.value) {
-    resolutionFilterCidade.value = getCapitalByState(resolutionFilterEstado.value);
+const loadNoteForItem = (item?: ResolvedIncidentPanelItem | null) => {
+  isHydratingNote = true;
+  if (!item) {
+    resolutionNote.value = '';
+  } else if (Object.prototype.hasOwnProperty.call(noteDrafts.value, item.id)) {
+    resolutionNote.value = noteDrafts.value[item.id] ?? '';
   } else {
-    resolutionFilterCidade.value = '';
+    resolutionNote.value = item.observacao_admin || '';
   }
-  resolutionFilterBairro.value = '';
+  isHydratingNote = false;
 };
 
-const clearResolutionFilters = () => {
-  resolutionFilterEstado.value = '';
+watch(resolutionNote, (val) => {
+  if (isHydratingNote) return;
+  const item = selectedResolutionItem.value;
+  if (!item) return;
+  const saved = item.observacao_admin || '';
+  if (val === saved) {
+    if (Object.prototype.hasOwnProperty.call(noteDrafts.value, item.id)) {
+      const next = { ...noteDrafts.value };
+      delete next[item.id];
+      noteDrafts.value = next;
+    }
+  } else {
+    noteDrafts.value = { ...noteDrafts.value, [item.id]: val };
+  }
+});
+
+const clearNoteDraft = (itemId?: string) => {
+  if (!itemId || !Object.prototype.hasOwnProperty.call(noteDrafts.value, itemId)) return;
+  const next = { ...noteDrafts.value };
+  delete next[itemId];
+  noteDrafts.value = next;
+};
+
+const isSubmittingResolutionDecision = ref(false);
+const resolutionDecisionError = ref('');
+const recentlyDecidedId = ref<string | null>(null);
+const isRedeciding = ref(false);
+const isSelectedItemStale = ref(false);
+const staleNoticeMessage = ref('');
+
+// F3: confirmação inline tanto para confirmar (dispara e-mails irreversíveis) quanto para rejeitar
+const pendingConfirmMode = ref<'approve' | 'reject' | null>(null);
+let confirmReturnFocusEl: HTMLElement | null = null;
+
+const recentlyDecidedMatches = computed(
+  () => Boolean(selectedResolutionItem.value && recentlyDecidedId.value === selectedResolutionItem.value.id)
+);
+
+const hasDirtyEditsFor = (item?: ResolvedIncidentPanelItem | null): boolean => {
+  if (!item) return false;
+  return Boolean(Object.prototype.hasOwnProperty.call(noteDrafts.value, item.id) || pendingConfirmMode.value);
+};
+
+const hasAnyDirtyState = computed(
+  () => Object.keys(noteDrafts.value).length > 0 || Boolean(pendingConfirmMode.value)
+);
+
+const scopeLabel = computed(() => {
+  if (isAdminRole.value) return '';
+  const cidade = userProfile.value?.cidade || '';
+  const estado = userProfile.value?.estado || '';
+  if (cidade) return estado ? `${cidade}/${estado}` : cidade;
+  return '';
+});
+
+// F15: ao trocar UF, limpa a cidade
+const handleResolutionEstadoFilterChange = () => {
   resolutionFilterCidade.value = '';
   resolutionFilterBairro.value = '';
 };
 
+const clearResolutionFilters = () => {
+  resolutionSearchQuery.value = '';
+  resolutionFilterEstado.value = '';
+  resolutionFilterCidade.value = '';
+  resolutionFilterBairro.value = '';
+  resolutionFilterVerdict.value = '';
+};
+
 const hasActiveResolutionFilters = computed(() =>
   Boolean(
-    (isAdminRole.value && (resolutionFilterEstado.value || resolutionFilterCidade.value.trim())) ||
-      resolutionFilterBairro.value.trim()
+    resolutionSearchQuery.value.trim() ||
+      (isAdminRole.value && (resolutionFilterEstado.value || resolutionFilterCidade.value.trim())) ||
+      resolutionFilterBairro.value.trim() ||
+      (resolutionActiveTab.value === 'revisadas' && resolutionFilterVerdict.value)
   )
 );
 
 const scopedResolutions = computed(() => {
-  if (isAdminRole.value) {
-    return allResolutions.value;
-  }
+  if (isAdminRole.value) return allResolutions.value;
   const partnerCity = normalizeSearchText(userProfile.value?.cidade || '');
   const partnerUf = (normalizeState(userProfile.value?.estado || '') || userProfile.value?.estado || '')
     .trim()
     .toUpperCase();
 
   return allResolutions.value.filter((item) => {
-    if (partnerCity && normalizeSearchText(item.cidade) !== partnerCity) {
-      return false;
-    }
+    if (partnerCity && normalizeSearchText(item.cidade) !== partnerCity) return false;
     if (partnerUf) {
       const itemUf = (normalizeState(item.estado || '') || item.estado || '').trim().toUpperCase();
       if (itemUf && itemUf !== partnerUf) return false;
@@ -689,38 +1009,78 @@ const availableResolutionBairros = computed(() => {
   return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
 });
 
+const parseResolutionTime = (item: ResolvedIncidentPanelItem): number => {
+  const ts = new Date(item.data || '').getTime();
+  return Number.isFinite(ts) ? ts : 0;
+};
+
+const sortResolutions = (items: ResolvedIncidentPanelItem[]): ResolvedIncidentPanelItem[] => {
+  const copy = [...items];
+  copy.sort((a, b) =>
+    resolutionSortBy.value === 'newest'
+      ? parseResolutionTime(b) - parseResolutionTime(a)
+      : parseResolutionTime(a) - parseResolutionTime(b)
+  );
+  return copy;
+};
+
 const baseFilteredResolutions = computed(() => {
+  const query = normalizePanelSearch(resolutionSearchQuery.value);
   const targetUf = isAdminRole.value ? resolutionFilterEstado.value.trim().toUpperCase() : '';
   const targetCity = isAdminRole.value ? normalizeSearchText(resolutionFilterCidade.value) : '';
   const targetBairro = normalizeSearchText(resolutionFilterBairro.value);
 
   return scopedResolutions.value.filter((item) => {
+    if (query) {
+      const haystack = normalizePanelSearch(
+        [
+          item.id,
+          item.ocorrenciaId,
+          item.rua,
+          item.bairro,
+          item.cidade,
+          item.descricao,
+          item.ocorrenciaDescricao
+        ]
+          .filter(Boolean)
+          .join(' ')
+      );
+      if (!haystack.includes(query)) return false;
+    }
     if (targetUf) {
       const itemUf = (normalizeState(item.estado || '') || item.estado || '').trim().toUpperCase();
       if (itemUf !== targetUf) return false;
     }
-    if (targetCity) {
-      if (normalizeSearchText(item.cidade) !== targetCity) return false;
-    }
-    if (targetBairro) {
-      if (!normalizeSearchText(item.bairro).includes(targetBairro)) return false;
-    }
+    if (targetCity && normalizeSearchText(item.cidade) !== targetCity) return false;
+    if (targetBairro && !normalizeSearchText(item.bairro).includes(targetBairro)) return false;
     return true;
   });
 });
 
 const pendingResolutionItems = computed(() =>
-  baseFilteredResolutions.value.filter((item) => !item.revisada)
+  sortResolutions(baseFilteredResolutions.value.filter((item) => !item.revisada))
 );
 
-const reviewedResolutionItems = computed(() =>
-  baseFilteredResolutions.value.filter((item) => item.revisada)
-);
+const reviewedResolutionItems = computed(() => {
+  const targetVerdict = resolutionFilterVerdict.value;
+  return sortResolutions(
+    baseFilteredResolutions.value.filter((item) => {
+      if (!item.revisada) return false;
+      if (targetVerdict && item.resultado_revisao !== targetVerdict) return false;
+      return true;
+    })
+  );
+});
 
 const filteredResolutionItems = computed(() =>
   resolutionActiveTab.value === 'pendentes'
     ? pendingResolutionItems.value
     : reviewedResolutionItems.value
+);
+
+// F19: badge da aba principal reflete o total pendente do escopo sem filtros ativos
+const totalUnfilteredPendingCount = computed(
+  () => scopedResolutions.value.filter((item) => !item.revisada).length
 );
 
 const isRecentlyDecided = (item?: ResolvedIncidentPanelItem | null) =>
@@ -729,48 +1089,134 @@ const isRecentlyDecided = (item?: ResolvedIncidentPanelItem | null) =>
 watch(
   () => selectedResolutionItem.value?.id,
   () => {
-    isConfirmingReject.value = false;
-    copyFallbackCode.value = '';
-    copiedKey.value = '';
+    pendingConfirmMode.value = null;
+    isRedeciding.value = false;
+    isSelectedItemStale.value = false;
+    staleNoticeMessage.value = '';
   }
 );
 
 watch(filteredResolutionItems, (list) => {
+  if (pendingDeepLinkItemId.value && scopedResolutions.value.length > 0) {
+    const match = scopedResolutions.value.find(
+      (i) => i.ocorrenciaId === pendingDeepLinkItemId.value || i.id === pendingDeepLinkItemId.value
+    );
+    pendingDeepLinkItemId.value = '';
+    if (match) {
+      resolutionActiveTab.value = match.revisada ? 'revisadas' : 'pendentes';
+      selectedResolutionItem.value = match;
+      loadNoteForItem(match);
+      return;
+    }
+  }
   if (!selectedResolutionItem.value) {
     selectedResolutionItem.value = list[0] || null;
-    resolutionNote.value = selectedResolutionItem.value?.observacao_admin || '';
+    loadNoteForItem(selectedResolutionItem.value);
     return;
   }
-  // Mantém o item recém-analisado selecionado (mostrando o resultado), mesmo fora da lista atual
   if (isRecentlyDecided(selectedResolutionItem.value)) {
     const fresh = allResolutions.value.find((i) => i.id === selectedResolutionItem.value?.id);
     if (fresh && fresh !== selectedResolutionItem.value) selectedResolutionItem.value = fresh;
     return;
   }
+  if (isSelectedItemStale.value || hasDirtyEditsFor(selectedResolutionItem.value)) {
+    return;
+  }
   const stillExists = list.some((i) => i.id === selectedResolutionItem.value?.id);
   if (!stillExists) {
     selectedResolutionItem.value = list[0] || null;
-    resolutionNote.value = selectedResolutionItem.value?.observacao_admin || '';
+    loadNoteForItem(selectedResolutionItem.value);
   }
 });
 
-// "Atualizado há X min" (tick a cada 30s)
-const lastUpdatedAt = ref<number | null>(null);
-const nowTick = ref(Date.now());
-let nowTickTimer: ReturnType<typeof setInterval> | null = null;
+// Sincronização leve com URL quando ativa (F35)
+const syncQueryWithSelection = () => {
+  if (!props.active) return;
+  const targetStatus = resolutionActiveTab.value;
+  const targetItem = selectedResolutionItem.value?.id || '';
+  const currentStatus = String(route.query.status || '');
+  const currentItem = String(route.query.item || '');
+  if (currentStatus === targetStatus && currentItem === targetItem) return;
+  const nextQuery: Record<string, any> = { ...route.query, status: targetStatus };
+  if (targetItem) nextQuery.item = targetItem;
+  else delete nextQuery.item;
+  void router.replace({ query: nextQuery });
+};
 
-const lastUpdatedLabel = computed(() => {
-  if (!lastUpdatedAt.value) return '';
-  const minutes = Math.max(0, Math.floor((nowTick.value - lastUpdatedAt.value) / 60000));
-  if (minutes < 1) return 'Atualizado agora';
-  if (minutes < 60) return `Atualizado há ${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return `Atualizado há ${hours} h`;
+const hydrateFromRouteQuery = () => {
+  if (!props.active) return;
+  const qStatus = String(route.query.status || '');
+  if (qStatus === 'pendentes' || qStatus === 'revisadas') {
+    resolutionActiveTab.value = qStatus;
+  }
+  const qItem = String(route.query.item || '').trim();
+  if (qItem && selectedResolutionItem.value?.id !== qItem && selectedResolutionItem.value?.ocorrenciaId !== qItem) {
+    const found = scopedResolutions.value.find((i) => i.ocorrenciaId === qItem || i.id === qItem);
+    if (found) {
+      resolutionActiveTab.value = found.revisada ? 'revisadas' : 'pendentes';
+      selectedResolutionItem.value = found;
+      loadNoteForItem(found);
+    } else {
+      pendingDeepLinkItemId.value = qItem;
+    }
+  }
+};
+
+watch(() => props.active, (isActive) => {
+  if (isActive) {
+    hydrateFromRouteQuery();
+    syncQueryWithSelection();
+  }
 });
 
-const markUpdated = () => {
-  lastUpdatedAt.value = Date.now();
-  nowTick.value = lastUpdatedAt.value;
+watch([resolutionActiveTab, () => selectedResolutionItem.value?.id], () => {
+  syncQueryWithSelection();
+});
+
+const lastUpdatedAt = ref<number | null>(null);
+const lastUpdatedLabel = computed(() => formatPanelUpdatedAt(lastUpdatedAt.value));
+
+const dismissStaleAndSync = () => {
+  isSelectedItemStale.value = false;
+  staleNoticeMessage.value = '';
+  const current = selectedResolutionItem.value;
+  if (current) {
+    clearNoteDraft(current.id);
+    const fresh = allResolutions.value.find((i) => i.id === current.id);
+    if (fresh && Boolean(fresh.revisada) === (resolutionActiveTab.value === 'revisadas')) {
+      selectedResolutionItem.value = fresh;
+      loadNoteForItem(fresh);
+      return;
+    }
+  }
+  selectedResolutionItem.value = filteredResolutionItems.value[0] || null;
+  loadNoteForItem(selectedResolutionItem.value);
+};
+
+// F41/F42: galeria Antes/Depois no lightbox com alt contextual
+const openBeforeAfterGallery = (target: 'before' | 'after') => {
+  const item = selectedResolutionItem.value;
+  if (!item) return;
+  const where = formatLocation(item);
+  const gallery: PanelLightboxPhoto[] = [];
+  let targetIndex = 0;
+  if (item.ocorrenciaFotoUrl) {
+    gallery.push({
+      url: item.ocorrenciaFotoUrl,
+      alt: `Antes: problema registrado em ${where}`,
+      caption: `Antes · ${where}`
+    });
+  }
+  if (item.fotoUrl) {
+    if (target === 'after') targetIndex = gallery.length;
+    gallery.push({
+      url: item.fotoUrl,
+      alt: `Depois: comprovação da correção em ${where}`,
+      caption: `Depois · ${where}`
+    });
+  }
+  if (gallery.length === 0) return;
+  openPanelLightbox(gallery, targetIndex);
 };
 
 let hasResyncedStats = false;
@@ -786,8 +1232,8 @@ const loadResolutions = async (options?: { silent?: boolean } | Event) => {
   );
   if (!isSilent) {
     isLoadingResolutions.value = true;
+    resolutionsLoadError.value = '';
     resolutionDecisionError.value = '';
-    resolutionDecisionSuccess.value = '';
   }
   try {
     const items = await fetchResolvedIncidentsForPanel({
@@ -795,13 +1241,25 @@ const loadResolutions = async (options?: { silent?: boolean } | Event) => {
       estado: isAdminRole.value ? undefined : userProfile.value.estado
     });
     allResolutions.value = items;
-    markUpdated();
+    resolutionsLoadError.value = '';
+    lastUpdatedAt.value = Date.now();
 
-    // Admin: ao abrir a aba, confere uma vez o total público de resolvidos com as decisões registradas
-    // (corrige contagens antigas, como uma correção rejeitada que ainda contava)
     if (isAdminRole.value && !hasResyncedStats) {
       hasResyncedStats = true;
       void recalculateAndSyncMulteiStats(true).catch(() => {});
+    }
+
+    if (pendingDeepLinkItemId.value) {
+      const match = scopedResolutions.value.find(
+        (i) => i.ocorrenciaId === pendingDeepLinkItemId.value || i.id === pendingDeepLinkItemId.value
+      );
+      pendingDeepLinkItemId.value = '';
+      if (match) {
+        resolutionActiveTab.value = match.revisada ? 'revisadas' : 'pendentes';
+        selectedResolutionItem.value = match;
+        loadNoteForItem(match);
+        return;
+      }
     }
 
     const currentList =
@@ -811,23 +1269,34 @@ const loadResolutions = async (options?: { silent?: boolean } | Event) => {
 
     if (selectedResolutionItem.value) {
       const updatedSelected = items.find((i) => i.id === selectedResolutionItem.value?.id);
-      if (
+      const matchesTab =
         updatedSelected &&
         (Boolean(updatedSelected.revisada) === (resolutionActiveTab.value === 'revisadas') ||
-          isRecentlyDecided(updatedSelected))
-      ) {
+          isRecentlyDecided(updatedSelected));
+      if (matchesTab && updatedSelected) {
         selectedResolutionItem.value = updatedSelected;
-        if (!isSilent) {
-          resolutionNote.value = updatedSelected.observacao_admin || '';
+        if (!isSilent && !hasDirtyEditsFor(updatedSelected)) {
+          loadNoteForItem(updatedSelected);
         }
+        return;
+      }
+      if (isSilent && hasDirtyEditsFor(selectedResolutionItem.value)) {
+        isSelectedItemStale.value = true;
+        staleNoticeMessage.value = updatedSelected
+          ? 'Esta resolução foi analisada em outra sessão enquanto você escrevia. Seu rascunho foi mantido abaixo.'
+          : 'Esta resolução saiu da lista em outra sessão enquanto você escrevia. Seu rascunho foi mantido abaixo.';
         return;
       }
     }
     recentlyDecidedId.value = null;
     selectedResolutionItem.value = currentList[0] || null;
-    resolutionNote.value = selectedResolutionItem.value?.observacao_admin || '';
+    loadNoteForItem(selectedResolutionItem.value);
   } catch (err) {
     console.warn('[painel] Erro ao carregar resoluções:', err);
+    if (!isSilent || allResolutions.value.length === 0) {
+      resolutionsLoadError.value =
+        'Não foi possível carregar as resoluções enviadas. Verifique sua conexão e tente novamente.';
+    }
   } finally {
     if (!isSilent) {
       isLoadingResolutions.value = false;
@@ -837,21 +1306,23 @@ const loadResolutions = async (options?: { silent?: boolean } | Event) => {
 
 const resetTransientDecisionState = () => {
   resolutionDecisionError.value = '';
-  resolutionDecisionSuccess.value = '';
   recentlyDecidedId.value = null;
-  isConfirmingReject.value = false;
+  pendingConfirmMode.value = null;
+  isRedeciding.value = false;
+  isSelectedItemStale.value = false;
+  staleNoticeMessage.value = '';
 };
 
 const selectResolutionTab = (tab: SubTab) => {
   resolutionActiveTab.value = tab;
+  if (tab === 'pendentes') resolutionFilterVerdict.value = '';
   resetTransientDecisionState();
   const list =
     tab === 'pendentes' ? pendingResolutionItems.value : reviewedResolutionItems.value;
   selectedResolutionItem.value = list[0] || null;
-  resolutionNote.value = selectedResolutionItem.value?.observacao_admin || '';
+  loadNoteForItem(selectedResolutionItem.value);
 };
 
-// Navegação por teclado nas sub-abas (padrão ARIA: setas, Home e End; ativação automática)
 const onSubTabKeydown = (event: KeyboardEvent) => {
   const currentIdx = SUB_TABS.indexOf(resolutionActiveTab.value);
   let nextIdx = -1;
@@ -868,7 +1339,7 @@ const onSubTabKeydown = (event: KeyboardEvent) => {
   });
 };
 
-// Celular (<= 960px): detalhe em tela própria com "← Voltar à lista"
+// Celular (<= 960px)
 const isMobile = ref(false);
 const mobileDetailOpen = ref(false);
 let mobileMql: MediaQueryList | null = null;
@@ -880,6 +1351,7 @@ const handleMobileChange = (event: MediaQueryListEvent | MediaQueryList) => {
 
 const focusDetailHeading = async () => {
   await nextTick();
+  detailHeadingRef.value?.scrollIntoView({ block: 'start' });
   detailHeadingRef.value?.focus();
 };
 
@@ -906,21 +1378,17 @@ const selectResolutionIncident = (item: ResolvedIncidentPanelItem, opts?: { open
     resetTransientDecisionState();
   }
   selectedResolutionItem.value = item;
-  resolutionNote.value = item.observacao_admin || '';
+  loadNoteForItem(item);
   resolutionDecisionError.value = '';
   if (opts?.openDetail) void openMobileDetail();
 };
 
-const naturezaIcon = (natureza?: string) => (natureza === 'transito' ? '🚗' : '🚧');
-const naturezaLabel = (natureza?: string) =>
-  natureza === 'transito' ? 'Infração de trânsito' : 'Mobilidade urbana';
-
 const getVerdictInfo = (
   decision?: ResolutionReviewDecision | ''
-): { tone: DecisionTone; icon: string; label: string } => {
-  if (decision === 'procedente') return { tone: 'positive', icon: '✅', label: 'Correção confirmada' };
-  if (decision === 'improcedente') return { tone: 'destructive', icon: '🚫', label: 'Correção rejeitada' };
-  return { tone: 'neutral', icon: '⏳', label: 'Aguardando análise' };
+): { tone: DecisionTone; icon: PanelIconName; label: string } => {
+  if (decision === 'procedente') return { tone: 'positive', icon: 'check-circle', label: 'Correção confirmada' };
+  if (decision === 'improcedente') return { tone: 'destructive', icon: 'ban', label: 'Correção rejeitada' };
+  return { tone: 'neutral', icon: 'clock', label: 'Aguardando análise' };
 };
 
 const getBannerTitle = (decision?: ResolutionReviewDecision | '') =>
@@ -936,10 +1404,13 @@ const formatLocation = (item: ResolvedIncidentPanelItem) => {
 };
 
 const hasCoords = (item: ResolvedIncidentPanelItem) =>
-  Boolean(Number(item.latitude) && Number(item.longitude));
+  hasPanelCoords(item.latitude, item.longitude);
 
-const formatCoords = (item: ResolvedIncidentPanelItem) =>
-  `${Number(item.latitude).toFixed(6)}, ${Number(item.longitude).toFixed(6)}`;
+const approveSummary = computed(() => {
+  const item = selectedResolutionItem.value;
+  if (!item) return '';
+  return `Ao confirmar a correção em ${formatLocation(item)}, a foto de “depois” ficará pública no mapa e avisos irreversíveis por e-mail serão enviados aos cidadãos inscritos em “Me avise quando resolver”.`;
+});
 
 const rejectSummary = computed(() => {
   const item = selectedResolutionItem.value;
@@ -962,49 +1433,32 @@ const goToNextPending = async () => {
   resetTransientDecisionState();
   resolutionActiveTab.value = 'pendentes';
   selectedResolutionItem.value = next;
-  resolutionNote.value = next.observacao_admin || '';
+  loadNoteForItem(next);
   await focusDetailHeading();
 };
 
-const copyCode = async (code: string | undefined, key: string) => {
-  const value = String(code || '').trim();
-  if (!value) return;
-  copyFallbackCode.value = '';
-  try {
-    if (!navigator?.clipboard?.writeText) throw new Error('clipboard indisponível');
-    await navigator.clipboard.writeText(value);
-    copiedKey.value = key;
-    announceSr('Código copiado.');
-    if (copiedResetTimer) clearTimeout(copiedResetTimer);
-    copiedResetTimer = setTimeout(() => {
-      copiedKey.value = '';
-      copiedResetTimer = null;
-    }, 2500);
-  } catch {
-    copyFallbackCode.value = value;
-  }
-};
-
-const requestReject = async () => {
+const requestConfirm = async (mode: 'approve' | 'reject') => {
   confirmReturnFocusEl = (document.activeElement as HTMLElement | null) || null;
   resolutionDecisionError.value = '';
-  isConfirmingReject.value = true;
+  pendingConfirmMode.value = mode;
   await nextTick();
   confirmCancelBtnRef.value?.focus();
 };
 
 const cancelConfirm = async () => {
-  isConfirmingReject.value = false;
+  pendingConfirmMode.value = null;
   await nextTick();
   const el = confirmReturnFocusEl;
   confirmReturnFocusEl = null;
   if (el && el.isConnected) el.focus();
 };
 
-const confirmReject = async () => {
-  const ok = await handleResolutionReviewDecision('improcedente');
+const executePendingConfirm = async () => {
+  const mode = pendingConfirmMode.value;
+  if (!mode) return;
+  const ok = await handleResolutionReviewDecision(mode === 'approve' ? 'procedente' : 'improcedente');
   if (ok) {
-    isConfirmingReject.value = false;
+    pendingConfirmMode.value = null;
     confirmReturnFocusEl = null;
   }
 };
@@ -1013,7 +1467,6 @@ const handleResolutionReviewDecision = async (decision: ResolutionReviewDecision
   if (!selectedResolutionItem.value || isSubmittingResolutionDecision.value) return false;
   isSubmittingResolutionDecision.value = true;
   resolutionDecisionError.value = '';
-  resolutionDecisionSuccess.value = '';
 
   try {
     const reviewerLabel = userProfile.value?.nomeCompleto
@@ -1027,7 +1480,7 @@ const handleResolutionReviewDecision = async (decision: ResolutionReviewDecision
       reviewerEmail: reviewerLabel
     });
 
-    // Marca antes de alterar a lista, para o item continuar selecionado
+    clearNoteDraft(updated.id);
     recentlyDecidedId.value = updated.id;
 
     const idx = allResolutions.value.findIndex((i) => i.id === updated.id);
@@ -1044,14 +1497,14 @@ const handleResolutionReviewDecision = async (decision: ResolutionReviewDecision
       decision === 'procedente'
         ? 'Correção confirmada. A ocorrência agora aparece como corrigida no mapa.'
         : 'Correção rejeitada. A ocorrência continua aparecendo como não corrigida.';
-
-    resolutionDecisionSuccess.value = msg;
     announceSr(msg);
 
-    // Sem avanço automático: o item analisado continua selecionado mostrando o resultado
     selectedResolutionItem.value = (idx !== -1 ? allResolutions.value[idx] : null) || updated;
-    resolutionNote.value = selectedResolutionItem.value?.observacao_admin || '';
-    isConfirmingReject.value = false;
+    loadNoteForItem(selectedResolutionItem.value);
+    pendingConfirmMode.value = null;
+    isRedeciding.value = false;
+    isSelectedItemStale.value = false;
+    staleNoticeMessage.value = '';
     await nextTick();
     resultBannerRef.value?.focus();
     return true;
@@ -1066,7 +1519,7 @@ const handleResolutionReviewDecision = async (decision: ResolutionReviewDecision
 };
 
 watch(
-  () => pendingResolutionItems.value.length,
+  totalUnfilteredPendingCount,
   (count) => emit('pending-count', count),
   { immediate: true }
 );
@@ -1081,31 +1534,56 @@ let liveResolutionsDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 const scheduleSilentRefresh = () => {
   if (!userProfile.value) return;
-  if (liveResolutionsDebounceTimer) {
-    clearTimeout(liveResolutionsDebounceTimer);
-  }
+  if (liveResolutionsDebounceTimer) clearTimeout(liveResolutionsDebounceTimer);
   liveResolutionsDebounceTimer = setTimeout(() => {
     liveResolutionsDebounceTimer = null;
     void loadResolutions({ silent: true });
   }, 350);
 };
 
+// Busca tanto em pendentes quanto em revisadas (necessário para F33)
 const focusIncident = async (ocorrenciaId?: string) => {
-  resolutionActiveTab.value = 'pendentes';
   resetTransientDecisionState();
   await loadResolutions({ silent: true });
   if (ocorrenciaId) {
-    const match = pendingResolutionItems.value.find(
+    const match = scopedResolutions.value.find(
       (i) => i.ocorrenciaId === ocorrenciaId || i.id === ocorrenciaId
     );
     if (match) {
+      resolutionActiveTab.value = match.revisada ? 'revisadas' : 'pendentes';
+      if (!filteredResolutionItems.value.some((i) => i.id === match.id)) {
+        clearResolutionFilters();
+      }
       selectResolutionIncident(match, { openDetail: true });
+      await focusDetailHeading();
       return;
     }
   }
+  resolutionActiveTab.value = 'pendentes';
   if (pendingResolutionItems.value[0]) {
     selectResolutionIncident(pendingResolutionItems.value[0], { openDetail: true });
   }
+};
+
+// Atalhos globais do painel (/, J, K, N)
+const focusSearch = () => {
+  searchInputRef.value?.focus();
+  searchInputRef.value?.select?.();
+};
+
+const selectAdjacent = (delta: 1 | -1) => {
+  const list = filteredResolutionItems.value;
+  if (list.length === 0) return;
+  const idx = selectedResolutionItem.value
+    ? list.findIndex((i) => i.id === selectedResolutionItem.value?.id)
+    : -1;
+  const nextIdx = idx < 0 ? 0 : Math.min(list.length - 1, Math.max(0, idx + delta));
+  const next = list[nextIdx];
+  if (next) selectResolutionIncident(next);
+};
+
+const selectNextPending = () => {
+  void goToNextPending();
 };
 
 const clearSelection = () => {
@@ -1117,15 +1595,18 @@ const clearSelection = () => {
 const resetState = () => {
   allResolutions.value = [];
   selectedResolutionItem.value = null;
+  noteDrafts.value = {};
+  resolutionNote.value = '';
+  resolutionsLoadError.value = '';
   mobileDetailOpen.value = false;
   lastUpdatedAt.value = null;
   resetTransientDecisionState();
 };
 
+const unregisterDirty = registerDirtyChecker?.('resolutions', () => hasAnyDirtyState.value);
+
 onMounted(() => {
-  nowTickTimer = setInterval(() => {
-    nowTick.value = Date.now();
-  }, 30000);
+  hydrateFromRouteQuery();
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     mobileMql = window.matchMedia(MOBILE_QUERY);
     handleMobileChange(mobileMql);
@@ -1134,17 +1615,10 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  unregisterDirty?.();
   if (liveResolutionsDebounceTimer) {
     clearTimeout(liveResolutionsDebounceTimer);
     liveResolutionsDebounceTimer = null;
-  }
-  if (nowTickTimer) {
-    clearInterval(nowTickTimer);
-    nowTickTimer = null;
-  }
-  if (copiedResetTimer) {
-    clearTimeout(copiedResetTimer);
-    copiedResetTimer = null;
   }
   mobileMql?.removeEventListener?.('change', handleMobileChange);
   mobileMql = null;
@@ -1155,40 +1629,40 @@ defineExpose({
   ensureLoaded,
   scheduleSilentRefresh,
   focusIncident,
+  focusSearch,
+  selectAdjacent,
+  selectNextPending,
   clearSelection,
   clearFilters: clearResolutionFilters,
   resetState
 });
 </script>
 
-<style scoped src="../../../assets/css/multei-panel.css"></style>
-
 <style scoped>
-/* Cabeçalho */
 .header-refresh-group {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 0.3rem;
+  gap: 0.25rem;
 }
 
 .last-updated-label {
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: 0.78rem;
+  font-weight: 500;
   color: var(--pp-text-secondary);
 }
 
 .detail-header-main {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.5rem;
   min-width: 0;
 }
 
 .detail-title {
   margin: 0;
-  font-size: 1.15rem;
-  font-weight: 900;
+  font-size: 1.125rem;
+  font-weight: 700;
   color: var(--pp-text-primary);
   overflow-wrap: anywhere;
 }
@@ -1198,54 +1672,13 @@ defineExpose({
   outline: none;
 }
 
-.detail-title:focus-visible,
-.empty-title:focus-visible {
-  outline: 3px solid var(--pp-accent);
-  outline-offset: 3px;
-  border-radius: 6px;
-}
-
-.copy-code-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.35rem;
-  max-width: 100%;
-}
-
-.btn-copy-code {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.4rem 0.85rem;
-  border-radius: 9999px;
-  border: 1.5px solid var(--pp-border-strong);
-  background: var(--pp-surface-alt);
-  color: var(--pp-text-primary);
-  font-size: 0.82rem;
-  font-weight: 800;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.copy-fallback {
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--pp-text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.copy-fallback code {
-  user-select: all;
+.is-rotated {
+  transform: rotate(180deg);
 }
 
 /* Antes e depois */
 .panel-before-after-wrapper {
-  margin-bottom: 1.5rem;
-}
-
-.panel-ba-card {
-  border: 1.5px solid var(--pp-border);
+  margin-bottom: 1.35rem;
 }
 
 .panel-ba-after {
@@ -1254,16 +1687,22 @@ defineExpose({
 
 .panel-ba-header {
   margin-bottom: 0;
-  font-size: 0.85rem;
-  font-weight: 900;
+  font-size: 0.84rem;
+  font-weight: 700;
   color: var(--pp-text-primary);
 }
 
+.ba-label-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 .panel-ba-photo-wrap {
-  border-radius: 14px;
+  border-radius: 12px;
   overflow: hidden;
-  border: 1.5px solid var(--pp-border);
-  background: #000;
+  border: 1px solid var(--pp-border);
+  background: #0f172a;
 }
 
 .panel-ba-photo-wrap .photo-missing {
@@ -1278,7 +1717,6 @@ defineExpose({
   max-height: 320px;
   object-fit: contain;
   display: block;
-  cursor: zoom-in;
 }
 
 .panel-ba-date-box {
@@ -1288,84 +1726,60 @@ defineExpose({
 }
 
 .panel-ba-date-label {
-  font-size: 0.76rem;
-  font-weight: 800;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 600;
   color: var(--pp-text-secondary);
 }
 
 .panel-ba-date-val {
-  font-size: 0.92rem;
+  font-size: 0.88rem;
+  font-weight: 600;
   color: var(--pp-text-primary);
 }
 
 .panel-ba-desc {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
   color: var(--pp-text-primary);
   overflow-wrap: anywhere;
-}
-
-/* Botões de decisão com o EFEITO da ação (substituem btn-improcedente/btn-procedente invertidos) */
-.btn-positive {
-  background: var(--pp-green-bg);
-  border: 2px solid var(--pp-green-border);
-  color: var(--pp-green-text);
-}
-
-.btn-destructive {
-  background: var(--pp-red-bg);
-  border: 2px solid var(--pp-red-border);
-  color: var(--pp-red-text);
-}
-
-.btn-neutral {
-  background: var(--pp-amber-bg);
-  border: 2px solid var(--pp-amber-border);
-  color: var(--pp-amber-text);
-}
-
-.btn-decision {
-  font-family: inherit;
-}
-
-.btn-decision:focus-visible,
-.btn-copy-code:focus-visible,
-.btn-next-pending:focus-visible,
-.btn-back-to-list:focus-visible,
-.btn-confirm-cancel:focus-visible,
-.btn-confirm-destructive:focus-visible,
-.btn-expand-photo:focus-visible,
-.coords-details summary:focus-visible,
-.filter-tab-btn:focus-visible,
-.report-item-btn:focus-visible,
-.subtab-panel:focus-visible {
-  outline: 3px solid var(--pp-accent);
-  outline-offset: 2px;
 }
 
 /* Confirmação inline */
 .confirm-inline {
   padding: 1rem 1.1rem;
-  border-radius: 16px;
-  border: 2px solid var(--pp-red-border);
-  background: var(--pp-red-bg);
-  color: var(--pp-red-text);
+  border-radius: 14px;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.55rem;
+}
+
+.confirm-inline.is-approve {
+  border: 1.5px solid var(--pp-amber-border);
+  background: var(--pp-amber-bg);
+  color: var(--pp-amber-text);
+}
+
+.confirm-inline.is-reject {
+  border: 1.5px solid var(--pp-red-border);
+  background: var(--pp-red-bg);
+  color: var(--pp-red-text);
 }
 
 .confirm-inline-title {
   margin: 0;
-  font-size: 1rem;
-  font-weight: 900;
+  font-size: 0.96rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .confirm-inline-summary {
   margin: 0;
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: 0.88rem;
+  font-weight: 400;
+  line-height: 1.45;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -1373,7 +1787,7 @@ defineExpose({
 .confirm-inline-hint {
   margin: 0;
   font-size: 0.8rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .confirm-inline-actions {
@@ -1385,41 +1799,53 @@ defineExpose({
 }
 
 .btn-confirm-cancel,
+.btn-confirm-positive,
 .btn-confirm-destructive {
-  padding: 0.6rem 1.15rem;
-  border-radius: 9999px;
-  font-size: 0.9rem;
-  font-weight: 800;
-  font-family: inherit;
+  min-height: 40px;
+  padding: 0.55rem 1.05rem;
+  border-radius: var(--pp-btn-radius);
+  font-size: 0.88rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .btn-confirm-cancel {
-  border: 2px solid var(--pp-border-strong);
+  border: 1.5px solid var(--pp-border-strong);
   background: var(--pp-surface);
   color: var(--pp-text-primary);
 }
 
+.btn-confirm-positive {
+  border: 1.5px solid var(--pp-accent);
+  background: var(--pp-accent);
+  color: var(--pp-accent-text);
+}
+
+.btn-confirm-positive:hover:not(:disabled) {
+  background: var(--pp-accent-hover);
+  border-color: var(--pp-accent-hover);
+}
+
 .btn-confirm-destructive {
-  border: 2px solid var(--pp-danger-solid, #b91c1c);
-  background: var(--pp-danger-solid, #b91c1c);
-  color: var(--pp-danger-solid-text, #ffffff);
+  border: 1.5px solid var(--pp-danger-solid);
+  background: var(--pp-danger-solid);
+  color: var(--pp-danger-solid-text);
+}
+
+.btn-confirm-destructive:hover:not(:disabled) {
+  background: var(--pp-danger-solid-hover);
+  border-color: var(--pp-danger-solid-hover);
 }
 
 .btn-confirm-cancel:disabled,
+.btn-confirm-positive:disabled,
 .btn-confirm-destructive:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
-/* Banners e selos de resultado (tom pelo efeito) */
 .reviewed-status-banner:focus {
   outline: none;
-}
-
-.reviewed-status-banner:focus-visible {
-  outline: 3px solid var(--pp-accent);
-  outline-offset: 2px;
 }
 
 .banner-positive {
@@ -1445,6 +1871,12 @@ defineExpose({
   overflow-wrap: anywhere;
 }
 
+.verdict-mini-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+
 .verdict-positive {
   background: var(--pp-green-bg);
   color: var(--pp-green-text);
@@ -1463,7 +1895,6 @@ defineExpose({
   border: 1px solid var(--pp-amber-border);
 }
 
-/* Próximo pendente (sem avanço automático) */
 .next-pending-row {
   display: flex;
   align-items: center;
@@ -1475,29 +1906,29 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.6rem 1.15rem;
-  border-radius: 9999px;
-  border: none;
+  min-height: 40px;
+  padding: 0.55rem 1.05rem;
+  border-radius: var(--pp-btn-radius);
+  border: 1px solid var(--pp-accent);
   background: var(--pp-accent);
   color: var(--pp-accent-text);
-  font-size: 0.9rem;
-  font-weight: 800;
-  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .btn-next-pending:hover {
   background: var(--pp-accent-hover);
+  border-color: var(--pp-accent-hover);
 }
 
 .next-pending-count {
   margin: 0;
-  font-size: 0.85rem;
-  font-weight: 700;
+  font-size: 0.84rem;
+  font-weight: 500;
   color: var(--pp-text-secondary);
 }
 
-/* Observação (textarea) */
 .note-textarea {
   resize: vertical;
   min-height: 84px;
@@ -1508,14 +1939,16 @@ defineExpose({
   display: flex;
   justify-content: flex-end;
   font-size: 0.78rem;
-  font-weight: 600;
   color: var(--pp-text-secondary);
 }
 
-/* Coordenadas sob demanda */
+.detail-metadata-spacer {
+  margin-top: 1.35rem;
+}
+
 .coords-details {
-  font-size: 0.86rem;
-  font-weight: 700;
+  font-size: 0.84rem;
+  font-weight: 600;
 }
 
 .coords-details summary {
@@ -1526,26 +1959,9 @@ defineExpose({
 
 .coords-value {
   display: inline-block;
-  margin-top: 0.35rem;
-  font-family: monospace;
+  margin-top: 0.3rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--pp-text-secondary);
-}
-
-/* Botão "← Voltar à lista" (só no celular) */
-.btn-back-to-list {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-bottom: 1rem;
-  padding: 0.55rem 1rem;
-  border-radius: 9999px;
-  border: 2px solid var(--pp-border-strong);
-  background: var(--pp-surface-alt);
-  color: var(--pp-text-primary);
-  font-size: 0.9rem;
-  font-weight: 800;
-  font-family: inherit;
-  cursor: pointer;
 }
 
 @media (max-width: 960px) {
@@ -1553,34 +1969,8 @@ defineExpose({
     align-items: flex-start;
   }
 
-  /* Lista ocupa a tela; o detalhe vira uma tela própria */
-  .master-detail-grid > .master-column {
-    max-height: none;
-  }
-
-  .master-detail-grid .report-list {
-    max-height: 70vh;
-  }
-
-  .master-detail-grid:not(.is-mobile-detail-open) > .detail-column {
-    display: none;
-  }
-
-  .master-detail-grid.is-mobile-detail-open > .master-column {
-    display: none;
-  }
-
   .moderation-tab-root.is-mobile-detail-open .occurrences-filter-bar {
     display: none;
-  }
-
-  .detail-column {
-    min-height: 0;
-    padding: 1rem;
-  }
-
-  .copy-code-wrap {
-    align-items: flex-start;
   }
 }
 </style>

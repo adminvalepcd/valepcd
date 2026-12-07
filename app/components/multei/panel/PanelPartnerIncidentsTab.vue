@@ -1,17 +1,17 @@
 <template>
-  <div v-if="active" class="partner-denuncias-section" :class="{ 'is-mobile': isMobile }">
+  <section
+    v-show="active"
+    class="partner-denuncias-section"
+    :class="{ 'is-mobile': isMobile, 'is-mobile-detail-open': isMobile && mobileDetailOpen }"
+    aria-labelledby="incidents-heading"
+  >
     <!-- ABA: OCORRÊNCIAS DA CIDADE (Parcerias: cidade cadastrada + Ao meu redor 5 km; Admin: todas) -->
     <header class="panel-header partner-panel-header">
       <div class="partner-header-text">
-        <span class="panel-kicker">
-          <template v-if="isAdminRole">Visão administrativa • Todas as cidades</template>
-          <template v-else-if="userProfile?.cidade">Parceria municipal • {{ partnerCityLabel }}</template>
-          <template v-else>Acompanhamento municipal de acessibilidade</template>
-        </span>
-        <h2 id="admin-heading" class="panel-main-title">
+        <h2 id="incidents-heading" class="panel-main-title">
           <template v-if="isAdminRole">Ocorrências</template>
           <template v-else>Ocorrências da cidade</template>
-          <template v-if="!isAdminRole && userProfile?.cidade"> • {{ userProfile.cidade }}</template>
+          <template v-if="!isAdminRole && userProfile?.cidade"> · {{ userProfile.cidade }}</template>
         </h2>
         <p class="panel-main-subtitle">
           <template v-if="partnerNearMeCenter">
@@ -22,7 +22,7 @@
             Ocorrências registradas pela população em <strong>{{ partnerCityLabel }}</strong>. Use os pontos críticos para orientar a fiscalização e informe à população as correções de mobilidade urbana.
           </template>
           <template v-else>
-            Filtre as ocorrências por estado, cidade, bairro, tipo e período, ou use "Ao meu redor" para ver as ocorrências num raio de 5 km.
+            Filtre por busca, estado, cidade, bairro, tipo e período, ou use “Ao meu redor” para ver ocorrências num raio de 5 km.
           </template>
         </p>
       </div>
@@ -37,7 +37,7 @@
             :disabled="isLocatingPartnerGps || isLoadingPartnerIncidents"
             @click="clearPartnerAroundMe"
           >
-            <span aria-hidden="true">🏙️</span>
+            <PanelIcon name="building" :size="15" />
             <span v-if="isAdminRole">Todas</span>
             <span v-else>Cidade</span>
           </button>
@@ -49,7 +49,7 @@
             :disabled="isLocatingPartnerGps || isLoadingPartnerIncidents"
             @click="handlePartnerAroundMe"
           >
-            <span aria-hidden="true">📍</span>
+            <PanelIcon name="locate" :size="15" />
             <span v-if="isLocatingPartnerGps">Obtendo localização...</span>
             <span v-else>Ao meu redor (5 km)</span>
           </button>
@@ -62,11 +62,11 @@
             :disabled="isLoadingPartnerIncidents"
             @click="loadPartnerDenuncias"
           >
-            <span aria-hidden="true">🔄</span>
+            <PanelIcon name="refresh" :size="15" />
             <span v-if="isLoadingPartnerIncidents">Atualizando...</span>
             <span v-else>Atualizar</span>
           </button>
-          <span v-if="lastUpdatedLabel" class="last-updated">{{ lastUpdatedLabel }}</span>
+          <span v-if="lastUpdatedLabel" class="last-updated tabular-nums">{{ lastUpdatedLabel }}</span>
         </div>
       </div>
     </header>
@@ -74,220 +74,281 @@
     <p v-if="partnerGpsError" class="login-error-alert partner-gps-alert" role="alert">
       {{ partnerGpsError }}
     </p>
-    <p v-if="partnerLoadError" class="login-error-alert partner-gps-alert" role="alert">
-      {{ partnerLoadError }}
-    </p>
 
-    <!-- P10: Resumo da cidade -->
-    <PartnerCitySummary
-      :incidents="summaryIncidents"
-      :title="summaryTitle"
-      :period-label="denunciaFilterPeriodo ? periodLabel : ''"
-    />
-
-    <!-- Filtros -->
-    <section class="occurrences-filter-bar" aria-labelledby="partner-filters-heading">
-      <h3 id="partner-filters-heading" class="sr-only">Filtros das ocorrências</h3>
-      <div class="partner-filter-grid">
-        <!-- Estado (UF) - Exclusivo Admin -->
-        <div v-if="isAdminRole" class="form-field filter-field">
-          <label for="filter-denuncia-estado" class="field-label">Estado (UF)</label>
-          <select
-            id="filter-denuncia-estado"
-            v-model="denunciaFilterEstado"
-            class="field-input filter-select"
-            @change="handleDenunciaEstadoFilterChange"
-          >
-            <option value="">Todos os estados</option>
-            <option v-for="uf in BRAZIL_STATES" :key="uf" :value="uf">
-              {{ uf }}
-            </option>
-          </select>
-        </div>
-
-        <!-- Cidade (busca IBGE) - Exclusivo Admin -->
-        <div v-if="isAdminRole" class="form-field filter-field">
-          <label for="filter-denuncia-cidade" class="field-label">
-            Cidade <template v-if="denunciaFilterEstado">({{ denunciaFilterEstado }})</template>
-          </label>
-          <MulteiCitySearchField
-            v-model="denunciaFilterCidade"
-            :uf="denunciaFilterEstado"
-            input-id="filter-denuncia-cidade"
-            :allow-clear="true"
-          />
-        </div>
-
-        <!-- Bairro (sem diferenciar acentos e maiúsculas) -->
-        <div class="form-field filter-field">
-          <label for="filter-denuncia-bairro" class="field-label">Bairro</label>
-          <div class="bairro-search-wrap">
-            <input
-              id="filter-denuncia-bairro"
-              v-model="denunciaFilterBairro"
-              type="text"
-              list="denuncia-bairros-datalist"
-              placeholder="Todos os bairros"
-              autocomplete="off"
-              class="field-input filter-input-with-clear"
-            />
-            <button
-              v-if="denunciaFilterBairro"
-              type="button"
-              class="btn-inline-clear"
-              aria-label="Limpar filtro de bairro"
-              @click="denunciaFilterBairro = ''"
-            >
-              <span aria-hidden="true">✕</span>
-            </button>
-            <datalist id="denuncia-bairros-datalist">
-              <option v-for="b in availableDenunciaBairros" :key="b" :value="b" />
-            </datalist>
-          </div>
-        </div>
-
-        <!-- Tipo de ocorrência -->
-        <div class="form-field filter-field">
-          <label for="filter-denuncia-natureza" class="field-label">Tipo de ocorrência</label>
-          <select
-            id="filter-denuncia-natureza"
-            v-model="denunciaFilterNatureza"
-            class="field-input filter-select"
-          >
-            <option value="">Todos os tipos</option>
-            <option value="transito">Infração de trânsito</option>
-            <option value="urbana">Mobilidade urbana</option>
-          </select>
-        </div>
-
-        <!-- Período -->
-        <div class="form-field filter-field">
-          <label for="filter-denuncia-periodo" class="field-label">Período</label>
-          <select
-            id="filter-denuncia-periodo"
-            v-model="denunciaFilterPeriodo"
-            class="field-input filter-select"
-          >
-            <option v-for="opt in PERIOD_OPTIONS" :key="opt.value" :value="opt.value">
-              {{ opt.label }}
-            </option>
-          </select>
-        </div>
-
-        <!-- Ordenação -->
-        <div class="form-field filter-field">
-          <label for="filter-denuncia-ordem" class="field-label">Ordenar por</label>
-          <select
-            id="filter-denuncia-ordem"
-            v-model="denunciaSortBy"
-            class="field-input filter-select"
-          >
-            <option value="recentes">Mais recentes</option>
-            <option value="antigas">Mais antigas</option>
-            <option v-if="partnerNearMeCenter" value="proximas">Mais próximas</option>
-            <option v-if="hasReportCounts" value="reportadas">Mais reportadas</option>
-          </select>
+    <div v-if="partnerLoadError" class="panel-load-error-banner" role="alert">
+      <div class="panel-load-error-copy">
+        <PanelIcon name="alert-triangle" :size="20" />
+        <div>
+          <strong>Erro ao carregar ocorrências</strong>
+          <p>{{ partnerLoadError }}</p>
         </div>
       </div>
-
-      <div class="filter-bar-footer">
-        <span id="partner-filter-summary" class="filter-active-summary">
-          Exibindo <strong>{{ baseFilteredPartnerIncidents.length }}</strong> de
-          <strong>{{ partnerScopedIncidents.length }}</strong>
-          {{ partnerScopedIncidents.length === 1 ? 'ocorrência' : 'ocorrências' }}
-        </span>
-
-        <span v-if="criticalPointFilter" class="cp-filter-chip">
-          <span>
-            <template v-if="criticalPointFilter.groupBy === 'rua'">Rua:</template>
-            <template v-else>Bairro:</template>
-            <strong>{{ criticalPointFilter.label }}</strong>
-          </span>
-          <button
-            type="button"
-            class="cp-filter-chip-remove"
-            :aria-label="`Remover filtro do ponto crítico ${criticalPointFilter.label}`"
-            @click="clearCriticalPointFilter"
-          >
-            <span aria-hidden="true">✕</span>
-          </button>
-        </span>
-
-        <div class="filter-footer-actions">
-          <button
-            type="button"
-            class="btn-clear-all-filters"
-            :disabled="baseFilteredPartnerIncidents.length === 0"
-            aria-describedby="partner-filter-summary"
-            @click="exportOccurrencesCsv"
-          >
-            <span aria-hidden="true">⬇️</span> Exportar CSV
-          </button>
-          <button
-            v-if="hasActiveDenunciaFilters"
-            type="button"
-            class="btn-clear-all-filters"
-            @click="clearDenunciaFilters"
-          >
-            <span aria-hidden="true">✕</span> Limpar filtros
-          </button>
-        </div>
-        <span class="sr-only" role="status">{{ exportFeedback }}</span>
-      </div>
-    </section>
-
-    <!-- Modo de visualização: Lista | Mapa | Pontos críticos -->
-    <div class="view-toggle" role="group" aria-label="Modo de visualização">
-      <button
-        type="button"
-        class="scope-btn"
-        :class="{ 'is-active': viewMode === 'lista' }"
-        :aria-pressed="viewMode === 'lista'"
-        @click="setViewMode('lista')"
-      >
-        <span aria-hidden="true">📋</span> Lista
-      </button>
-      <button
-        type="button"
-        class="scope-btn"
-        :class="{ 'is-active': viewMode === 'mapa' }"
-        :aria-pressed="viewMode === 'mapa'"
-        @click="setViewMode('mapa')"
-      >
-        <span aria-hidden="true">🗺️</span> Mapa
-      </button>
-      <button
-        type="button"
-        class="scope-btn"
-        :class="{ 'is-active': viewMode === 'pontos' }"
-        :aria-pressed="viewMode === 'pontos'"
-        @click="setViewMode('pontos')"
-      >
-        <span aria-hidden="true">📊</span> Pontos críticos
+      <button type="button" class="btn-retry-load" :disabled="isLoadingPartnerIncidents" @click="loadPartnerDenuncias">
+        <PanelIcon name="refresh" :size="15" />
+        <span>Tentar novamente</span>
       </button>
     </div>
 
-    <!-- P2: Pontos críticos -->
+    <!-- F18: resumo, filtros e seletor de visão são ocultados no mobile quando o detalhe está aberto -->
+    <div class="partner-mobile-chrome">
+      <!-- Resumo da cidade (F45: subtítulo de escopo + quebra mobilidade/trânsito) -->
+      <PartnerCitySummary
+        :incidents="summaryIncidents"
+        :title="summaryTitle"
+        :period-label="denunciaFilterPeriodo ? periodLabel : ''"
+        scope-note="não muda ao filtrar busca, bairro ou tipo"
+      />
+
+      <!-- Filtros -->
+      <section class="occurrences-filter-bar" aria-labelledby="partner-filters-heading">
+        <h3 id="partner-filters-heading" class="sr-only">Filtros das ocorrências</h3>
+        <div class="partner-filter-grid">
+          <!-- Busca por código, rua ou descrição (F13) -->
+          <div class="form-field filter-field">
+            <label for="filter-denuncia-search" class="field-label">Buscar por código, rua ou descrição</label>
+            <div class="bairro-search-wrap">
+              <input
+                id="filter-denuncia-search"
+                ref="searchInputRef"
+                v-model="denunciaSearchQuery"
+                type="search"
+                placeholder="Código, rua, bairro ou descrição"
+                class="field-input filter-input-with-clear"
+              />
+              <button
+                v-if="denunciaSearchQuery"
+                type="button"
+                class="btn-inline-clear"
+                aria-label="Limpar busca"
+                @click="denunciaSearchQuery = ''"
+              >
+                <PanelIcon name="close" :size="15" />
+              </button>
+            </div>
+          </div>
+
+          <!-- Estado (UF) - Exclusivo Admin -->
+          <div v-if="isAdminRole" class="form-field filter-field">
+            <label for="filter-denuncia-estado" class="field-label">Estado (UF)</label>
+            <select
+              id="filter-denuncia-estado"
+              v-model="denunciaFilterEstado"
+              class="field-input filter-select"
+              @change="handleDenunciaEstadoFilterChange"
+            >
+              <option value="">Todos os estados</option>
+              <option v-for="uf in BRAZIL_STATES" :key="uf" :value="uf">
+                {{ uf }}
+              </option>
+            </select>
+          </div>
+
+          <!-- Cidade (busca IBGE, limpa ao trocar UF — F15) - Exclusivo Admin -->
+          <div v-if="isAdminRole" class="form-field filter-field">
+            <label for="filter-denuncia-cidade" class="field-label">
+              Cidade <template v-if="denunciaFilterEstado">({{ denunciaFilterEstado }})</template>
+            </label>
+            <MulteiCitySearchField
+              v-model="denunciaFilterCidade"
+              :uf="denunciaFilterEstado"
+              input-id="filter-denuncia-cidade"
+              :allow-clear="true"
+            />
+          </div>
+
+          <!-- Bairro -->
+          <div class="form-field filter-field">
+            <label for="filter-denuncia-bairro" class="field-label">Bairro</label>
+            <div class="bairro-search-wrap">
+              <input
+                id="filter-denuncia-bairro"
+                v-model="denunciaFilterBairro"
+                type="text"
+                list="denuncia-bairros-datalist"
+                placeholder="Todos os bairros"
+                autocomplete="off"
+                class="field-input filter-input-with-clear"
+              />
+              <button
+                v-if="denunciaFilterBairro"
+                type="button"
+                class="btn-inline-clear"
+                aria-label="Limpar filtro de bairro"
+                @click="denunciaFilterBairro = ''"
+              >
+                <PanelIcon name="close" :size="15" />
+              </button>
+              <datalist id="denuncia-bairros-datalist">
+                <option v-for="b in availableDenunciaBairros" :key="b" :value="b" />
+              </datalist>
+            </div>
+          </div>
+
+          <!-- Tipo de ocorrência (única fonte de verdade, também usada em Pontos críticos — F16) -->
+          <div class="form-field filter-field">
+            <label for="filter-denuncia-natureza" class="field-label">Tipo de ocorrência</label>
+            <select
+              id="filter-denuncia-natureza"
+              v-model="denunciaFilterNatureza"
+              class="field-input filter-select"
+            >
+              <option value="">Todos os tipos</option>
+              <option value="transito">Infração de trânsito</option>
+              <option value="urbana">Mobilidade urbana</option>
+            </select>
+          </div>
+
+          <!-- Período -->
+          <div class="form-field filter-field">
+            <label for="filter-denuncia-periodo" class="field-label">Período</label>
+            <select
+              id="filter-denuncia-periodo"
+              v-model="denunciaFilterPeriodo"
+              class="field-input filter-select"
+            >
+              <option v-for="opt in PERIOD_OPTIONS" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </option>
+            </select>
+          </div>
+
+          <!-- Ordenação (oculta na visão Pontos críticos — F16) -->
+          <div v-if="viewMode !== 'pontos'" class="form-field filter-field">
+            <label for="filter-denuncia-ordem" class="field-label">Ordenar por</label>
+            <select
+              id="filter-denuncia-ordem"
+              v-model="denunciaSortBy"
+              class="field-input filter-select"
+            >
+              <option value="recentes">Mais recentes</option>
+              <option value="antigas">Mais antigas</option>
+              <option v-if="partnerNearMeCenter" value="proximas">Mais próximas</option>
+              <option v-if="hasReportCounts" value="reportadas">Mais reportadas</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filter-bar-footer">
+          <span id="partner-filter-summary" class="filter-active-summary">
+            Exibindo <strong>{{ baseFilteredPartnerIncidents.length }}</strong> de
+            <strong>{{ partnerScopedIncidents.length }}</strong>
+            {{ partnerScopedIncidents.length === 1 ? 'ocorrência' : 'ocorrências' }}
+          </span>
+
+          <span v-if="criticalPointFilter" class="cp-filter-chip">
+            <span>
+              <template v-if="criticalPointFilter.groupBy === 'rua'">Rua:</template>
+              <template v-else>Bairro:</template>
+              <strong>{{ criticalPointFilter.label }}</strong>
+            </span>
+            <button
+              type="button"
+              class="cp-filter-chip-remove"
+              :aria-label="`Remover filtro do ponto crítico ${criticalPointFilter.label}`"
+              @click="clearCriticalPointFilter"
+            >
+              <PanelIcon name="close" :size="14" />
+            </button>
+          </span>
+
+          <div class="filter-footer-actions">
+            <button
+              type="button"
+              class="btn-clear-all-filters"
+              :disabled="baseFilteredPartnerIncidents.length === 0"
+              aria-describedby="partner-filter-summary"
+              @click="exportOccurrencesCsv"
+            >
+              <PanelIcon name="download" :size="14" />
+              <span>Exportar CSV</span>
+            </button>
+            <button
+              v-if="hasActiveDenunciaFilters"
+              type="button"
+              class="btn-clear-all-filters"
+              @click="clearDenunciaFilters"
+            >
+              <PanelIcon name="close" :size="14" />
+              <span>Limpar filtros</span>
+            </button>
+          </div>
+          <span class="sr-only" role="status">{{ exportFeedback }}</span>
+        </div>
+      </section>
+
+      <!-- Modo de visualização: Lista | Mapa | Pontos críticos -->
+      <div class="view-toggle" role="group" aria-label="Modo de visualização">
+        <button
+          type="button"
+          class="scope-btn"
+          :class="{ 'is-active': viewMode === 'lista' }"
+          :aria-pressed="viewMode === 'lista'"
+          @click="setViewMode('lista')"
+        >
+          <PanelIcon name="list" :size="15" />
+          <span>Lista</span>
+        </button>
+        <button
+          type="button"
+          class="scope-btn"
+          :class="{ 'is-active': viewMode === 'mapa' }"
+          :aria-pressed="viewMode === 'mapa'"
+          @click="setViewMode('mapa')"
+        >
+          <PanelIcon name="map" :size="15" />
+          <span>Mapa</span>
+        </button>
+        <button
+          type="button"
+          class="scope-btn"
+          :class="{ 'is-active': viewMode === 'pontos' }"
+          :aria-pressed="viewMode === 'pontos'"
+          @click="setViewMode('pontos')"
+        >
+          <PanelIcon name="bar-chart" :size="15" />
+          <span>Pontos críticos</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Skeleton no carregamento inicial (F63) -->
+    <div
+      v-if="isLoadingPartnerIncidents && partnerIncidents.length === 0"
+      class="panel-skeleton-layout"
+      role="status"
+      aria-label="Carregando ocorrências"
+    >
+      <div class="panel-skeleton-card">
+        <div class="panel-skeleton-line is-tabs"></div>
+        <div class="panel-skeleton-line is-item"></div>
+        <div class="panel-skeleton-line is-item"></div>
+        <div class="panel-skeleton-line is-item"></div>
+      </div>
+      <div class="panel-skeleton-card">
+        <div class="panel-skeleton-line is-title"></div>
+        <div class="panel-skeleton-line is-media"></div>
+        <div class="panel-skeleton-line"></div>
+        <div class="panel-skeleton-line"></div>
+      </div>
+    </div>
+
+    <!-- Pontos críticos -->
     <PartnerCriticalPoints
-      v-if="viewMode === 'pontos'"
+      v-else-if="viewMode === 'pontos'"
       :incidents="locationFilteredIncidents"
-      :initial-natureza="denunciaFilterNatureza"
+      :natureza="denunciaFilterNatureza"
       :file-label="csvCitySlug"
       @select-point="handleCriticalPointSelect"
       @exported="announceSr(`Arquivo CSV do ranking com ${$event} pontos gerado.`)"
     />
 
     <div
-      v-else
+      v-else-if="!partnerLoadError || partnerIncidents.length > 0"
       class="master-detail-grid"
-      :class="{ 'is-map-mode': viewMode === 'mapa', 'is-mobile-detail': isMobile && mobileDetailOpen }"
+      :class="{ 'is-map-mode': viewMode === 'mapa', 'is-mobile-detail-open': isMobile && mobileDetailOpen }"
     >
       <!-- COLUNA ESQUERDA: Lista / Mapa -->
-      <section
-        v-show="!isMobile || !mobileDetailOpen"
-        class="master-column"
-        aria-labelledby="partner-list-heading"
-      >
+      <section class="master-column" aria-labelledby="partner-list-heading">
         <h3 id="partner-list-heading" ref="listHeadingRef" class="sr-only" tabindex="-1">
           <template v-if="viewMode === 'mapa'">Mapa das ocorrências</template>
           <template v-else>Lista de ocorrências</template>
@@ -335,14 +396,12 @@
           :aria-labelledby="partnerFilterTab === 'pendentes' ? 'partner-tab-pendentes' : 'partner-tab-resolvidas'"
           class="partner-tabpanel"
         >
-          <div v-if="isLoadingPartnerIncidents" class="list-empty-state" role="status">
-            <div class="spinner-circle" aria-hidden="true"></div>
-            <p>Carregando ocorrências de {{ userProfile?.cidade || 'sua região' }}...</p>
-          </div>
-
-          <div v-else-if="filteredPartnerIncidents.length === 0" class="list-empty-state">
+          <div v-if="filteredPartnerIncidents.length === 0" class="list-empty-state">
             <span class="empty-icon" aria-hidden="true">
-              {{ hasActiveDenunciaFilters ? '🔎' : partnerFilterTab === 'pendentes' ? '✨' : '✅' }}
+              <PanelIcon
+                :name="hasActiveDenunciaFilters ? 'search' : partnerFilterTab === 'pendentes' ? 'inbox' : 'check-circle'"
+                :size="22"
+              />
             </span>
             <p class="empty-title">
               <template v-if="hasActiveDenunciaFilters">Nenhuma ocorrência encontrada para os filtros escolhidos</template>
@@ -351,16 +410,16 @@
               <template v-else>Nenhuma ocorrência corrigida ainda</template>
             </p>
             <p class="empty-desc">
-              <template v-if="hasActiveDenunciaFilters">Altere ou limpe os filtros acima para ver outras ocorrências.</template>
+              <template v-if="hasActiveDenunciaFilters">Altere ou limpe a busca e os filtros acima para ver outras ocorrências.</template>
               <template v-else-if="partnerNearMeCenter">Não há ocorrências nesta situação a até 5 km da sua localização atual.</template>
               <template v-else>As ocorrências registradas aparecerão aqui.</template>
             </p>
           </div>
 
-          <!-- P10: Mapa com as ocorrências filtradas -->
+          <!-- Mapa com as ocorrências filtradas + seletor de grupo (F59) -->
           <div v-else-if="viewMode === 'mapa'" class="partner-map-wrap">
             <p class="partner-map-hint">
-              O pino da ocorrência selecionada fica destacado. Toque em um pino para ver os detalhes. Para navegar pelo teclado, use o modo Lista.
+              O pino da ocorrência selecionada fica destacado. Toque em um pino para abrir os detalhes. Para navegar pelo teclado, use o modo Lista.
             </p>
             <MulteiMapDisplay
               :incidents="filteredPartnerIncidents"
@@ -368,9 +427,45 @@
               :initial-zoom="13"
               :show-user-location-dot="false"
               :highlight-incident-id="selectedPartnerIncident?.id || ''"
-              height="520px"
+              height="min(520px, 58dvh)"
               @marker-click="handleMapMarkerClick"
             />
+            <div
+              v-if="mapClusterChoices.length > 1"
+              class="map-cluster-picker"
+              role="region"
+              aria-label="Ocorrências agrupadas neste pino"
+            >
+              <div class="map-cluster-header">
+                <strong class="tabular-nums">{{ mapClusterChoices.length }} ocorrências neste local — escolha qual visualizar:</strong>
+                <button
+                  type="button"
+                  class="btn-inline-clear-static"
+                  aria-label="Fechar lista do local agrupado"
+                  @click="mapClusterChoices = []"
+                >
+                  <PanelIcon name="close" :size="15" />
+                </button>
+              </div>
+              <ul class="map-cluster-list">
+                <li v-for="groupInc in mapClusterChoices" :key="groupInc.id">
+                  <button
+                    type="button"
+                    class="map-cluster-item-btn"
+                    :class="{ 'is-selected': selectedPartnerIncident?.id === groupInc.id }"
+                    :aria-current="selectedPartnerIncident?.id === groupInc.id ? 'true' : undefined"
+                    @click="selectClusterIncident(groupInc)"
+                  >
+                    <span class="natureza-pill" :class="getPanelCategoryMeta(groupInc.natureza).pillClass">
+                      <PanelIcon :name="getPanelCategoryMeta(groupInc.natureza).icon" :size="12" />
+                      {{ getPanelCategoryMeta(groupInc.natureza).shortLabel }}
+                    </span>
+                    <span class="map-cluster-date tabular-nums">{{ formatIncidentDateTime(groupInc.timestamp) }}</span>
+                    <span class="map-cluster-desc">{{ groupInc.descricao || groupInc.description || formatIncidentLocation(groupInc) }}</span>
+                  </button>
+                </li>
+              </ul>
+            </div>
           </div>
 
           <template v-else>
@@ -389,24 +484,27 @@
                   @click="handleListItemClick(inc)"
                 >
                   <span class="report-item-top">
-                    <span class="natureza-pill" :class="categoryPillClass(inc)">
-                      <span aria-hidden="true">{{ categoryIcon(inc) }}</span>
-                      {{ categoryLabel(inc) }}
+                    <span class="natureza-pill" :class="getPanelCategoryMeta(inc.natureza).pillClass">
+                      <PanelIcon :name="getPanelCategoryMeta(inc.natureza).icon" :size="13" />
+                      {{ getPanelCategoryMeta(inc.natureza).label }}
                     </span>
 
                     <span v-if="inc.em_revisao_denuncia" class="status-badge status-review">
-                      <span aria-hidden="true">🚩</span> Em revisão de denúncia
+                      <PanelIcon name="flag" :size="12" />
+                      Em revisão
                     </span>
 
-                    <span v-if="partnerNearMeCenter" class="distance-badge">
-                      <span aria-hidden="true">📍</span> {{ formatDistanceFromPartner(inc) }}
+                    <span v-if="partnerNearMeCenter" class="distance-badge tabular-nums">
+                      <PanelIcon name="map-pin" :size="12" />
+                      {{ formatDistanceFromPartner(inc) }}
                     </span>
 
                     <span
                       v-if="isAdminRole && inc.possivel_duplicidade"
                       class="duplicity-panel-badge"
                     >
-                      <span aria-hidden="true">⚠️</span> Possível duplicidade
+                      <PanelIcon name="alert-triangle" :size="12" />
+                      Possível duplicidade
                     </span>
                   </span>
 
@@ -423,11 +521,11 @@
                       {{ formatIncidentDateTime(inc.timestamp) }}
                     </span>
 
-                    <span v-if="isResolved(inc)" class="verdict-mini-badge verdict-improcedente">
+                    <span v-if="isResolved(inc)" class="verdict-mini-badge verdict-improcedente tabular-nums">
                       <template v-if="inc.data_resolucao">Corrigida em {{ formatDateOnly(inc.data_resolucao) }}</template>
                       <template v-else>Corrigida</template>
                     </span>
-                    <span v-else class="verdict-mini-badge verdict-pendente">
+                    <span v-else class="verdict-mini-badge verdict-pendente tabular-nums">
                       {{ openForLabel(inc) }}
                     </span>
                   </span>
@@ -436,7 +534,7 @@
             </ul>
 
             <div v-if="remainingCount > 0" class="load-more-wrap">
-              <button type="button" class="btn-refresh-list btn-load-more" @click="loadMore">
+              <button type="button" class="btn-refresh-list btn-load-more tabular-nums" @click="loadMore">
                 Carregar mais ({{ remainingCount }} restantes)
               </button>
             </div>
@@ -446,13 +544,20 @@
       </section>
 
       <!-- COLUNA DIREITA: Detalhes da ocorrência -->
-      <section
-        v-show="!isMobile || mobileDetailOpen"
-        class="detail-column"
-        aria-labelledby="partner-detail-heading"
-      >
+      <section class="detail-column" aria-labelledby="partner-detail-heading">
+        <button
+          type="button"
+          class="btn-mobile-back-list"
+          @click="backToList"
+        >
+          <PanelIcon name="arrow-left" :size="16" />
+          <span>Voltar à lista</span>
+        </button>
+
         <div v-if="!selectedPartnerIncident" class="detail-empty-state">
-          <span class="empty-icon" aria-hidden="true">👈</span>
+          <span class="empty-icon" aria-hidden="true">
+            <PanelIcon name="file-text" :size="22" />
+          </span>
           <h3 id="partner-detail-heading" class="empty-title">Selecione uma ocorrência</h3>
           <p class="empty-desc">
             Escolha uma ocorrência da lista para ver a localização e as fotos e, nos casos de mobilidade urbana, informar a correção à população.
@@ -460,14 +565,14 @@
         </div>
 
         <div v-else class="detail-card">
-          <button
-            v-if="isMobile"
-            type="button"
-            class="btn-back-list"
-            @click="backToList"
-          >
-            <span aria-hidden="true">←</span> Voltar à lista
-          </button>
+          <!-- Aviso de atualização concorrente durante preenchimento de correção (F21) -->
+          <div v-if="isSelectedIncidentStale" class="concurrent-update-banner" role="status">
+            <span>{{ staleNoticeMessage }}</span>
+            <button type="button" class="btn-cancel-edit" @click="dismissStaleAndSync">
+              <PanelIcon name="refresh" :size="14" />
+              <span>Atualizar visualização</span>
+            </button>
+          </div>
 
           <h3 id="partner-detail-heading" ref="detailHeadingRef" class="detail-title" tabindex="-1">
             {{ formatIncidentLocation(selectedPartnerIncident) }}
@@ -475,42 +580,56 @@
 
           <div class="detail-header">
             <div class="detail-header-badges">
-              <span class="natureza-pill" :class="categoryPillClass(selectedPartnerIncident)">
-                <span aria-hidden="true">{{ categoryIcon(selectedPartnerIncident) }}</span>
-                {{ categoryLabel(selectedPartnerIncident) }}
+              <span class="natureza-pill" :class="getPanelCategoryMeta(selectedPartnerIncident.natureza).pillClass">
+                <PanelIcon :name="getPanelCategoryMeta(selectedPartnerIncident.natureza).icon" :size="13" />
+                {{ getPanelCategoryMeta(selectedPartnerIncident.natureza).label }}
               </span>
 
-              <span v-if="isResolved(selectedPartnerIncident)" class="verdict-mini-badge verdict-improcedente">
+              <span v-if="isResolved(selectedPartnerIncident)" class="verdict-mini-badge verdict-improcedente tabular-nums">
                 <template v-if="selectedPartnerIncident.data_resolucao">Corrigida em {{ formatDateOnly(selectedPartnerIncident.data_resolucao) }}</template>
                 <template v-else>Corrigida</template>
               </span>
-              <span v-else class="verdict-mini-badge verdict-pendente">
+              <span v-else class="verdict-mini-badge verdict-pendente tabular-nums">
                 {{ openForLabel(selectedPartnerIncident) }}
               </span>
 
               <span v-if="selectedPartnerIncident.em_revisao_denuncia" class="status-badge status-review">
-                <span aria-hidden="true">🚩</span> Em revisão de denúncia
+                <PanelIcon name="flag" :size="12" />
+                Em revisão de reporte
               </span>
 
-              <span v-if="partnerNearMeCenter" class="distance-badge">
-                <span aria-hidden="true">📍</span> {{ formatDistanceFromPartner(selectedPartnerIncident) }} de você
+              <span v-if="partnerNearMeCenter" class="distance-badge tabular-nums">
+                <PanelIcon name="map-pin" :size="12" />
+                {{ formatDistanceFromPartner(selectedPartnerIncident) }} de você
               </span>
 
               <span
                 v-if="isAdminRole && selectedPartnerIncident.possivel_duplicidade"
                 class="duplicity-panel-badge repeat-badge-lg"
               >
-                <span aria-hidden="true">⚠️</span>
+                <PanelIcon name="alert-triangle" :size="13" />
                 <template v-if="selectedPartnerIncident.duplicidade_de_id">Possível duplicidade de outra ocorrência próxima</template>
                 <template v-else>Possível duplicidade</template>
               </span>
             </div>
 
             <div class="detail-id-actions">
-              <button type="button" class="btn-cancel-edit" @click="copyIncidentCode(selectedPartnerIncident)">
-                <span aria-hidden="true">📋</span> Copiar código da ocorrência
+              <!-- F33: atalho direto para revisar ou alterar a correção na aba de resoluções -->
+              <button
+                v-if="isResolved(selectedPartnerIncident) && openResolutionForOccurrence && selectedPartnerIncident.id"
+                type="button"
+                class="btn-cancel-edit"
+                @click="openResolutionForOccurrence(String(selectedPartnerIncident.id))"
+              >
+                <PanelIcon name="edit" :size="14" />
+                <span>Revisar ou alterar correção</span>
               </button>
-              <span class="copy-feedback" role="status">{{ copyFeedback }}</span>
+              <!-- F52: CopyCodeButton unificado com fallback visível -->
+              <CopyCodeButton
+                :code="String(selectedPartnerIncident.id || '')"
+                label="Copiar código"
+                subject="da ocorrência"
+              />
             </div>
           </div>
 
@@ -523,23 +642,34 @@
             <div class="panel-ba-grid">
               <section class="panel-ba-card partner-ba-card partner-ba-before" aria-labelledby="partner-ba-before-title">
                 <h4 id="partner-ba-before-title" class="partner-ba-title">
-                  <span aria-hidden="true">🚧</span> Antes • problema registrado
+                  <PanelIcon name="accessibility" :size="15" />
+                  <span>Antes · problema registrado</span>
                 </h4>
                 <div v-if="beforePhotoUrl" class="photo-wrapper">
-                  <img
-                    :src="beforePhotoUrl"
-                    alt="Foto de antes: problema registrado pela população"
-                    class="detail-photo-img"
-                    @click="openPanelLightbox(beforePhotoUrl)"
-                  />
-                  <button type="button" class="btn-expand-photo" @click="openPanelLightbox(beforePhotoUrl)">
-                    <span aria-hidden="true">🔍</span> Ampliar foto de antes
+                  <button
+                    type="button"
+                    class="photo-img-button"
+                    :aria-label="`Ampliar foto de antes em ${formatIncidentLocation(selectedPartnerIncident)}`"
+                    @click="openResolvedGallery('before')"
+                  >
+                    <img
+                      :src="beforePhotoUrl"
+                      :alt="`Antes: problema registrado em ${formatIncidentLocation(selectedPartnerIncident)}`"
+                      class="detail-photo-img"
+                    />
+                  </button>
+                  <button type="button" class="btn-expand-photo" @click="openResolvedGallery('before')">
+                    <PanelIcon name="zoom-in" :size="15" />
+                    <span>Ampliar foto de antes</span>
                   </button>
                 </div>
-                <p v-else class="photo-missing">Sem foto disponível</p>
+                <p v-else class="photo-missing">
+                  <PanelIcon name="image" :size="18" />
+                  <span>Sem foto disponível</span>
+                </p>
                 <p class="partner-ba-date">
                   <span class="meta-label">Data do registro</span>
-                  <strong>{{ formatIncidentDateTime(selectedPartnerIncident.timestamp) }}</strong>
+                  <strong class="tabular-nums">{{ formatIncidentDateTime(selectedPartnerIncident.timestamp) }}</strong>
                 </p>
                 <p v-if="selectedPartnerIncident.descricao" class="partner-ba-desc">
                   <strong>Descrição do registro:</strong> {{ selectedPartnerIncident.descricao }}
@@ -548,27 +678,38 @@
 
               <section class="panel-ba-card partner-ba-card partner-ba-after" aria-labelledby="partner-ba-after-title">
                 <h4 id="partner-ba-after-title" class="partner-ba-title">
-                  <span aria-hidden="true">✅</span> Depois • correção informada
+                  <PanelIcon name="check-circle" :size="15" />
+                  <span>Depois · correção informada</span>
                 </h4>
                 <div v-if="selectedPartnerIncident.foto_resolucao" class="photo-wrapper">
-                  <img
-                    :src="selectedPartnerIncident.foto_resolucao"
-                    alt="Foto de depois: local corrigido"
-                    class="detail-photo-img"
-                    @click="openPanelLightbox(selectedPartnerIncident.foto_resolucao)"
-                  />
+                  <button
+                    type="button"
+                    class="photo-img-button"
+                    :aria-label="`Ampliar foto de depois em ${formatIncidentLocation(selectedPartnerIncident)}`"
+                    @click="openResolvedGallery('after')"
+                  >
+                    <img
+                      :src="selectedPartnerIncident.foto_resolucao"
+                      :alt="`Depois: local corrigido em ${formatIncidentLocation(selectedPartnerIncident)}`"
+                      class="detail-photo-img"
+                    />
+                  </button>
                   <button
                     type="button"
                     class="btn-expand-photo"
-                    @click="openPanelLightbox(selectedPartnerIncident.foto_resolucao)"
+                    @click="openResolvedGallery('after')"
                   >
-                    <span aria-hidden="true">🔍</span> Ampliar foto de depois
+                    <PanelIcon name="zoom-in" :size="15" />
+                    <span>Ampliar foto de depois</span>
                   </button>
                 </div>
-                <p v-else class="photo-missing">Sem foto disponível</p>
+                <p v-else class="photo-missing">
+                  <PanelIcon name="image" :size="18" />
+                  <span>Sem foto disponível</span>
+                </p>
                 <p class="partner-ba-date">
                   <span class="meta-label">Data da correção</span>
-                  <strong>{{ formatDateTime(selectedPartnerIncident.data_resolucao) }}</strong>
+                  <strong class="tabular-nums">{{ formatDateTime(selectedPartnerIncident.data_resolucao) }}</strong>
                 </p>
                 <p v-if="selectedPartnerIncident.descricao_resolucao" class="partner-ba-desc">
                   <strong>O que foi feito:</strong> {{ selectedPartnerIncident.descricao_resolucao }}
@@ -577,51 +718,92 @@
             </div>
           </div>
 
-          <!-- EM ABERTO: Foto + ação -->
+          <!-- EM ABERTO: Foto + Resumo rápido (F31) + Ação -->
           <div v-else class="detail-content-split">
             <div class="detail-photo-box">
               <div v-if="currentPartnerSelectedPhotoUrl" class="photo-wrapper">
-                <img
-                  :src="currentPartnerSelectedPhotoUrl"
-                  :alt="`Foto ${partnerSelectedPhotoIndex + 1} da ocorrência`"
-                  class="detail-photo-img"
-                  @click="openPanelLightbox(currentPartnerSelectedPhotoUrl)"
-                />
+                <button
+                  type="button"
+                  class="photo-img-button"
+                  :aria-label="`Ampliar foto ${partnerSelectedPhotoIndex + 1} de ${Math.max(1, selectedPartnerIncidentPhotosList.length)} em ${formatIncidentLocation(selectedPartnerIncident)}`"
+                  @click="openOpenIncidentGallery"
+                >
+                  <img
+                    :src="currentPartnerSelectedPhotoUrl"
+                    :alt="`Foto ${partnerSelectedPhotoIndex + 1} da ocorrência em ${formatIncidentLocation(selectedPartnerIncident)}`"
+                    class="detail-photo-img"
+                  />
+                </button>
                 <button
                   v-if="selectedPartnerIncidentPhotosList.length > 1"
                   type="button"
-                  class="btn-switch-photo-corner"
-                  @click.stop="togglePartnerSelectedPhoto"
+                  class="btn-switch-photo-corner tabular-nums"
+                  :aria-label="`Próxima foto (mostrando ${partnerSelectedPhotoIndex + 1} de ${selectedPartnerIncidentPhotosList.length})`"
+                  @click="togglePartnerSelectedPhoto"
                 >
-                  <span aria-hidden="true">📷</span>
-                  <span>Próxima foto ({{ partnerSelectedPhotoIndex + 1 }} de {{ selectedPartnerIncidentPhotosList.length }})</span>
+                  <PanelIcon name="camera" :size="13" />
+                  <span>Foto {{ partnerSelectedPhotoIndex + 1 }}/{{ selectedPartnerIncidentPhotosList.length }}</span>
+                  <PanelIcon name="arrows-swap" :size="12" />
                 </button>
                 <button
                   type="button"
                   class="btn-expand-photo"
-                  @click="openPanelLightbox(currentPartnerSelectedPhotoUrl)"
+                  @click="openOpenIncidentGallery"
                 >
-                  <span aria-hidden="true">🔍</span> Ampliar foto
+                  <PanelIcon name="zoom-in" :size="15" />
+                  <span>Ampliar foto</span>
                 </button>
               </div>
-              <p v-else class="photo-missing">Sem foto disponível</p>
+              <p v-else class="photo-missing">
+                <PanelIcon name="image" :size="18" />
+                <span>Sem foto disponível</span>
+              </p>
               <p v-if="selectedPartnerIncident.em_revisao_denuncia && currentPartnerSelectedPhotoUrl" class="staff-photo-note">
                 Foto visível apenas para a equipe do painel enquanto a ocorrência está em revisão.
               </p>
             </div>
 
+            <!-- F31: Resumo compacto antes do formulário de correção -->
+            <dl class="detail-quick-summary" aria-label="Resumo rápido da ocorrência">
+              <div class="detail-quick-summary-item">
+                <dt>Registrada em</dt>
+                <dd class="tabular-nums">{{ formatIncidentDateTime(selectedPartnerIncident.timestamp) }}</dd>
+              </div>
+              <div class="detail-quick-summary-item">
+                <dt>Endereço</dt>
+                <dd>{{ formatIncidentLocation(selectedPartnerIncident) }}</dd>
+              </div>
+              <div
+                v-if="selectedPartnerIncident.natureza === 'urbana' || selectedPartnerIncident.descricao"
+                class="detail-quick-summary-item is-full"
+              >
+                <dt>Descrição do registro</dt>
+                <dd>{{ selectedPartnerIncident.descricao || 'Não informada' }}</dd>
+              </div>
+              <div v-if="hasPanelCoords(selectedPartnerIncident.latitude, selectedPartnerIncident.longitude)" class="detail-quick-summary-actions">
+                <button
+                  type="button"
+                  class="btn-open-multei-map"
+                  @click="openMulteiLocationModalFor(selectedPartnerIncident)"
+                >
+                  <PanelIcon name="map" :size="15" />
+                  <span>Abrir local no mapa</span>
+                </button>
+              </div>
+            </dl>
+
             <div class="detail-moderation-box">
-              <!-- P5: em revisão de denúncia → sem formulário -->
               <section
                 v-if="selectedPartnerIncident.em_revisao_denuncia"
                 class="partner-info-box partner-review-box"
                 aria-labelledby="partner-review-title"
               >
-                <h4 id="partner-review-title" class="box-section-title">
-                  <span aria-hidden="true">🚩</span> Em revisão de denúncia
+                <h4 id="partner-review-title" class="box-section-title info-box-heading">
+                  <PanelIcon name="flag" :size="16" />
+                  <span>Em revisão de reporte</span>
                 </h4>
                 <p class="partner-info-text">
-                  Aguardando moderação da Vale PCD; não é possível informar correção enquanto a ocorrência está em revisão.
+                  Aguardando moderação da Vale PcD; não é possível informar correção enquanto a ocorrência está em revisão.
                 </p>
               </section>
 
@@ -629,13 +811,16 @@
                 v-else-if="selectedPartnerIncident.natureza === 'urbana'"
                 :key="selectedPartnerIncident.id"
                 :incident="selectedPartnerIncident"
+                :initial-draft="resolveDrafts[String(selectedPartnerIncident.id || '')]"
+                @draft-change="handleResolveDraftChange(String(selectedPartnerIncident.id || ''), $event)"
                 @resolved="handlePartnerResolved"
                 @under-review="handlePartnerUnderReview"
               />
 
               <section v-else class="partner-info-box" aria-labelledby="partner-transito-title">
-                <h4 id="partner-transito-title" class="box-section-title">
-                  <span aria-hidden="true">♿</span> Infração de trânsito
+                <h4 id="partner-transito-title" class="box-section-title info-box-heading">
+                  <PanelIcon name="car" :size="16" />
+                  <span>Infração de trânsito</span>
                 </h4>
                 <p class="partner-info-text">
                   Veículo parado de forma irregular (vaga para pessoa com deficiência, área zebrada, faixa de pedestres ou calçada). Use estas ocorrências e a visão <strong>Pontos críticos</strong> para orientar a fiscalização. A comprovação de correção com foto de antes e depois é usada apenas em ocorrências de <strong>Mobilidade urbana</strong>.
@@ -666,21 +851,23 @@
               </div>
               <div class="meta-item">
                 <span class="meta-label">Localização</span>
-                <span class="meta-value meta-coords-row">
+                <div v-if="hasPanelCoords(selectedPartnerIncident.latitude, selectedPartnerIncident.longitude)" class="meta-value meta-coords-row">
                   <button
                     type="button"
                     class="btn-open-multei-map"
                     @click="openMulteiLocationModalFor(selectedPartnerIncident)"
                   >
-                    <span aria-hidden="true">🗺️</span> Abrir local no mapa
+                    <PanelIcon name="map" :size="15" />
+                    <span>Abrir local no mapa</span>
                   </button>
-                </span>
-                <details class="coords-details">
-                  <summary>Ver coordenadas</summary>
-                  <p class="coords-text">
-                    Latitude {{ formatCoord(selectedPartnerIncident.latitude) }}, longitude {{ formatCoord(selectedPartnerIncident.longitude) }}
-                  </p>
-                </details>
+                  <details class="coords-details">
+                    <summary>Ver coordenadas</summary>
+                    <p class="coords-text">
+                      {{ formatPanelCoords(selectedPartnerIncident.latitude, selectedPartnerIncident.longitude) }}
+                    </p>
+                  </details>
+                </div>
+                <span v-else class="meta-value">Coordenadas não informadas</span>
               </div>
               <div
                 v-if="selectedPartnerIncident.natureza === 'urbana' || selectedPartnerIncident.descricao"
@@ -696,18 +883,14 @@
         </div>
       </section>
     </div>
-  </div>
+  </section>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import type { ReportedIncident } from '~/types';
 import { requestUserLocation, normalizeState } from '~/services/geoService';
-import {
-  BRAZIL_STATES,
-  getCapitalByState,
-  normalizeSearchText
-} from '~/services/ibgeService';
+import { BRAZIL_STATES, normalizeSearchText } from '~/services/ibgeService';
 import {
   fetchPartnerIncidentsFromFirebase,
   fetchMulteiStatsOnce,
@@ -719,7 +902,13 @@ import {
   useMulteiPanelShared,
   getPanelDistanceMeters as getDistanceMeters,
   formatPanelDateTime as formatDateTime,
-  formatPanelIncidentLocation as formatIncidentLocation
+  formatPanelIncidentLocation as formatIncidentLocation,
+  formatPanelCoords,
+  formatPanelUpdatedAt,
+  getPanelCategoryMeta,
+  hasPanelCoords,
+  normalizePanelSearch,
+  type PanelLightboxPhoto
 } from '~/composables/useMulteiPanelShared';
 import {
   extractStreetName,
@@ -731,20 +920,29 @@ import {
 import { buildCsv, downloadCsv, type CsvColumn } from '~/utils/multeiCsv';
 import PartnerCitySummary from '~/components/multei/panel/partner/PartnerCitySummary.vue';
 import PartnerCriticalPoints from '~/components/multei/panel/partner/PartnerCriticalPoints.vue';
-import PartnerResolveForm from '~/components/multei/panel/partner/PartnerResolveForm.vue';
+import PartnerResolveForm, { type PartnerResolveDraft } from '~/components/multei/panel/partner/PartnerResolveForm.vue';
+import PanelIcon from './PanelIcon.vue';
+import CopyCodeButton from './CopyCodeButton.vue';
 
-// Aba "Ocorrências da cidade" (Admin e Parcerias). Montada enquanto houver sessão;
-// `active` só controla a exibição, para preservar estado/filtros ao trocar de aba.
 const props = defineProps<{ active: boolean }>();
 
 const emit = defineEmits<{
-  /** Quantidade de ocorrências EM ABERTO no escopo da aba (null = ainda desconhecida). */
   (e: 'badge-count', count: number | null): void;
   (e: 'resolution-submitted', incident?: ReportedIncident): void;
 }>();
 
-const { userProfile, isAdminRole, announceSr, openPanelLightbox, openMulteiLocationModalFor } =
-  useMulteiPanelShared();
+const route = useRoute();
+const router = useRouter();
+
+const {
+  userProfile,
+  isAdminRole,
+  announceSr,
+  openPanelLightbox,
+  openMulteiLocationModalFor,
+  registerDirtyChecker,
+  openResolutionForOccurrence
+} = useMulteiPanelShared();
 
 const PAGE_SIZE = 50;
 const MOBILE_QUERY = '(max-width: 960px)';
@@ -774,27 +972,62 @@ const partnerGpsError = ref('');
 const partnerLoadError = ref('');
 const partnerFilterTab = ref<'pendentes' | 'resolvidas'>('pendentes');
 const selectedPartnerIncident = ref<ReportedIncident | null>(null);
+const pendingDeepLinkItemId = ref('');
 const partnerResolveSuccess = ref('');
 const viewMode = ref<ViewMode>('lista');
 const visibleCount = ref(PAGE_SIZE);
 const lastUpdatedAt = ref<number | null>(null);
 const nowTick = ref(Date.now());
-const copyFeedback = ref('');
 const exportFeedback = ref('');
+let exportFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
 
-// Mobile (P13)
+// F59: seletor inline quando um pino no mapa agrupa múltiplas ocorrências
+const mapClusterChoices = ref<ReportedIncident[]>([]);
+
+// F21: rascunhos de comprovação por ocorrência + aviso de atualização concorrente
+const resolveDrafts = ref<Record<string, PartnerResolveDraft>>({});
+const isSelectedIncidentStale = ref(false);
+const staleNoticeMessage = ref('');
+
+const handleResolveDraftChange = (incidentId: string, draft: PartnerResolveDraft) => {
+  if (!incidentId) return;
+  const hasContent = Boolean(draft.photoWebp || draft.description.trim());
+  if (!hasContent) {
+    if (Object.prototype.hasOwnProperty.call(resolveDrafts.value, incidentId)) {
+      const next = { ...resolveDrafts.value };
+      delete next[incidentId];
+      resolveDrafts.value = next;
+    }
+  } else {
+    resolveDrafts.value = { ...resolveDrafts.value, [incidentId]: draft };
+  }
+};
+
+const clearResolveDraft = (incidentId?: string) => {
+  if (!incidentId || !Object.prototype.hasOwnProperty.call(resolveDrafts.value, incidentId)) return;
+  const next = { ...resolveDrafts.value };
+  delete next[incidentId];
+  resolveDrafts.value = next;
+};
+
+const hasDraftFor = (inc?: ReportedIncident | null): boolean =>
+  Boolean(inc?.id && Object.prototype.hasOwnProperty.call(resolveDrafts.value, String(inc.id)));
+
+// Mobile
 const isMobile = ref(false);
 const mobileDetailOpen = ref(false);
 let lastListFocusId = '';
 
 // Refs de DOM
+const searchInputRef = ref<HTMLInputElement | null>(null);
 const listRef = ref<HTMLElement | null>(null);
 const listHeadingRef = ref<HTMLElement | null>(null);
 const detailHeadingRef = ref<HTMLElement | null>(null);
 const tabPendentesRef = ref<HTMLButtonElement | null>(null);
 const tabResolvidasRef = ref<HTMLButtonElement | null>(null);
 
-// Filtros (Bairro, Tipo, Período e Ordenação para todos; Estado e Cidade adicionais para Admin)
+// Filtros
+const denunciaSearchQuery = ref('');
 const denunciaFilterEstado = ref('');
 const denunciaFilterCidade = ref('');
 const denunciaFilterBairro = ref('');
@@ -821,16 +1054,14 @@ const summaryTitle = computed(() => {
   return partnerCityLabel.value ? `Resumo de ${partnerCityLabel.value}` : 'Resumo da cidade';
 });
 
+// F15: ao trocar UF, limpa a cidade em vez de forçar a capital
 const handleDenunciaEstadoFilterChange = () => {
-  if (denunciaFilterEstado.value) {
-    denunciaFilterCidade.value = getCapitalByState(denunciaFilterEstado.value);
-  } else {
-    denunciaFilterCidade.value = '';
-  }
+  denunciaFilterCidade.value = '';
   denunciaFilterBairro.value = '';
 };
 
 const clearDenunciaFilters = () => {
+  denunciaSearchQuery.value = '';
   denunciaFilterEstado.value = '';
   denunciaFilterCidade.value = '';
   denunciaFilterBairro.value = '';
@@ -847,7 +1078,8 @@ const clearCriticalPointFilter = () => {
 
 const hasActiveDenunciaFilters = computed(() =>
   Boolean(
-    (isAdminRole.value && (denunciaFilterEstado.value || denunciaFilterCidade.value.trim())) ||
+    denunciaSearchQuery.value.trim() ||
+      (isAdminRole.value && (denunciaFilterEstado.value || denunciaFilterCidade.value.trim())) ||
       denunciaFilterBairro.value.trim() ||
       denunciaFilterNatureza.value ||
       denunciaFilterPeriodo.value ||
@@ -855,12 +1087,9 @@ const hasActiveDenunciaFilters = computed(() =>
   )
 );
 
-// Helpers de exibição
 const isResolved = (inc: ReportedIncident) => !isIncidentOpen(inc);
 const isUrbana = (inc: ReportedIncident) => inc?.natureza === 'urbana';
-const categoryLabel = (inc: ReportedIncident) => (isUrbana(inc) ? 'Mobilidade urbana' : 'Infração de trânsito');
-const categoryIcon = (inc: ReportedIncident) => (isUrbana(inc) ? '🚧' : '♿');
-const categoryPillClass = (inc: ReportedIncident) => (isUrbana(inc) ? 'pill-urbana' : 'pill-transito');
+const categoryLabel = (inc: ReportedIncident) => getPanelCategoryMeta(inc.natureza).label;
 
 const toIso = (raw: unknown): string => {
   const t = parseIncidentTime(raw);
@@ -875,11 +1104,6 @@ const formatDateOnly = (raw: unknown) => {
   return new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 };
 
-const formatCoord = (value: unknown) => {
-  const n = Number(value);
-  return Number.isFinite(n) ? n.toFixed(6).replace('.', ',') : '—';
-};
-
 const openForLabel = (inc: ReportedIncident) => {
   const t = parseIncidentTime(inc.timestamp);
   if (!Number.isFinite(t)) return 'Aberta';
@@ -889,14 +1113,7 @@ const openForLabel = (inc: ReportedIncident) => {
   return `Aberta há ${days} dias`;
 };
 
-const lastUpdatedLabel = computed(() => {
-  if (!lastUpdatedAt.value) return '';
-  const minutes = Math.floor((nowTick.value - lastUpdatedAt.value) / 60000);
-  if (minutes < 1) return 'Atualizado agora';
-  if (minutes < 60) return `Atualizado há ${minutes} min`;
-  const d = new Date(lastUpdatedAt.value);
-  return `Atualizado às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
-});
+const lastUpdatedLabel = computed(() => formatPanelUpdatedAt(lastUpdatedAt.value));
 
 const normalizeGroupText = (raw: unknown) =>
   String(raw ?? '')
@@ -909,20 +1126,15 @@ const normalizeGroupText = (raw: unknown) =>
 const incidentUf = (inc: ReportedIncident) =>
   (normalizeState(inc.estado || '') || inc.estado || '').trim().toUpperCase();
 
-// Escopo: parceria só vê a própria cidade/UF
 const partnerScopedIncidents = computed(() => {
-  if (isAdminRole.value) {
-    return partnerIncidents.value;
-  }
+  if (isAdminRole.value) return partnerIncidents.value;
   const partnerCity = normalizeSearchText(userProfile.value?.cidade || '');
   const partnerUf = (normalizeState(userProfile.value?.estado || '') || userProfile.value?.estado || '')
     .trim()
     .toUpperCase();
 
   return partnerIncidents.value.filter((inc) => {
-    if (partnerCity && normalizeSearchText(inc.cidade) !== partnerCity) {
-      return false;
-    }
+    if (partnerCity && normalizeSearchText(inc.cidade) !== partnerCity) return false;
     if (partnerUf) {
       const incUf = incidentUf(inc);
       if (incUf && incUf !== partnerUf) return false;
@@ -965,7 +1177,6 @@ const matchesPeriod = (inc: ReportedIncident) => {
   return Number.isFinite(t) && t >= cutoff;
 };
 
-/** Escopo + Estado/Cidade (admin) + Período — base do resumo da cidade. */
 const summaryIncidents = computed(() => {
   const targetUf = isAdminRole.value ? denunciaFilterEstado.value.trim().toUpperCase() : '';
   const targetCity = isAdminRole.value ? normalizeSearchText(denunciaFilterCidade.value) : '';
@@ -974,11 +1185,19 @@ const summaryIncidents = computed(() => {
   );
 });
 
-/** Resumo + Bairro — base dos pontos críticos (o tipo é escolhido dentro da própria visão). */
 const locationFilteredIncidents = computed(() => {
+  const query = normalizePanelSearch(denunciaSearchQuery.value);
   const targetBairro = normalizeGroupText(denunciaFilterBairro.value);
-  if (!targetBairro) return summaryIncidents.value;
-  return summaryIncidents.value.filter((inc) => normalizeGroupText(inc.bairro).includes(targetBairro));
+  return summaryIncidents.value.filter((inc) => {
+    if (targetBairro && !normalizeGroupText(inc.bairro).includes(targetBairro)) return false;
+    if (query) {
+      const haystack = normalizePanelSearch(
+        [inc.id, inc.rua, inc.bairro, inc.cidade, inc.descricao, inc.description].filter(Boolean).join(' ')
+      );
+      if (!haystack.includes(query)) return false;
+    }
+    return true;
+  });
 });
 
 const matchesCriticalPoint = (inc: ReportedIncident) => {
@@ -1046,7 +1265,6 @@ const filteredPartnerIncidents = computed(() =>
     : resolvedPartnerIncidents.value
 );
 
-// P4: paginação no cliente
 const pagedPartnerIncidents = computed(() => filteredPartnerIncidents.value.slice(0, visibleCount.value));
 const remainingCount = computed(() => Math.max(0, filteredPartnerIncidents.value.length - visibleCount.value));
 const paginationStatus = ref('');
@@ -1065,6 +1283,7 @@ watch(
   [
     partnerFilterTab,
     denunciaSortBy,
+    denunciaSearchQuery,
     denunciaFilterEstado,
     denunciaFilterCidade,
     denunciaFilterBairro,
@@ -1076,6 +1295,7 @@ watch(
   () => {
     visibleCount.value = PAGE_SIZE;
     paginationStatus.value = '';
+    mapClusterChoices.value = [];
   }
 );
 
@@ -1087,13 +1307,12 @@ watch(hasReportCounts, (has) => {
   if (!has && denunciaSortBy.value === 'reportadas') denunciaSortBy.value = 'recentes';
 });
 
-// Mapa
 const mapInitialCenter = computed(() => {
   if (partnerNearMeCenter.value) {
     return { ...partnerNearMeCenter.value, isSearchResult: true };
   }
-  const first = filteredPartnerIncidents.value.find(
-    (inc) => Number.isFinite(Number(inc.latitude)) && Number.isFinite(Number(inc.longitude))
+  const first = filteredPartnerIncidents.value.find((inc) =>
+    hasPanelCoords(inc.latitude, inc.longitude)
   );
   if (first) {
     return { latitude: Number(first.latitude), longitude: Number(first.longitude), isSearchResult: true };
@@ -1101,7 +1320,7 @@ const mapInitialCenter = computed(() => {
   return { latitude: -23.55052, longitude: -46.633308, isSearchResult: true };
 });
 
-// Badge da aba: só ocorrências EM ABERTO
+// F19: badge da aba sempre reflete total em aberto do escopo sem filtros ativos
 const partnerTabBadgeCount = computed<number | null>(() => {
   if (hasLoadedPartnerIncidents.value || partnerIncidents.value.length > 0) {
     return partnerScopedIncidents.value.filter((inc) => !isResolved(inc)).length;
@@ -1119,28 +1338,25 @@ const partnerTabBadgeCount = computed<number | null>(() => {
 const loadAdminStatsSummary = async () => {
   try {
     const stats = await fetchMulteiStatsOnce((cached) => {
-      if (typeof cached?.totalGeral === 'number') {
-        panelStatsTotalGeral.value = cached.totalGeral;
-      }
-      if (typeof cached?.resolvidos === 'number') {
-        panelStatsResolvidos.value = cached.resolvidos;
-      }
+      if (typeof cached?.totalGeral === 'number') panelStatsTotalGeral.value = cached.totalGeral;
+      if (typeof cached?.resolvidos === 'number') panelStatsResolvidos.value = cached.resolvidos;
     });
-    if (typeof stats?.totalGeral === 'number') {
-      panelStatsTotalGeral.value = stats.totalGeral;
-    }
-    if (typeof stats?.resolvidos === 'number') {
-      panelStatsResolvidos.value = stats.resolvidos;
-    }
+    if (typeof stats?.totalGeral === 'number') panelStatsTotalGeral.value = stats.totalGeral;
+    if (typeof stats?.resolvidos === 'number') panelStatsResolvidos.value = stats.resolvidos;
   } catch {}
 };
 
 // Fotos da ocorrência selecionada
 const partnerSelectedPhotoIndex = ref(0);
 
-watch(selectedPartnerIncident, () => {
-  partnerSelectedPhotoIndex.value = 0;
-});
+watch(
+  () => selectedPartnerIncident.value?.id,
+  () => {
+    partnerSelectedPhotoIndex.value = 0;
+    isSelectedIncidentStale.value = false;
+    staleNoticeMessage.value = '';
+  }
+);
 
 const selectedPartnerIncidentPhotosList = computed(() => {
   const inc = selectedPartnerIncident.value;
@@ -1171,19 +1387,83 @@ const togglePartnerSelectedPhoto = () => {
   partnerSelectedPhotoIndex.value = (partnerSelectedPhotoIndex.value + 1) % list.length;
 };
 
+// F41/F42: galerias com alt contextual
+const openResolvedGallery = (target: 'before' | 'after') => {
+  const inc = selectedPartnerIncident.value;
+  if (!inc) return;
+  const where = formatIncidentLocation(inc);
+  const gallery: PanelLightboxPhoto[] = [];
+  let startIndex = 0;
+  if (beforePhotoUrl.value) {
+    gallery.push({
+      url: beforePhotoUrl.value,
+      alt: `Antes: problema registrado em ${where}`,
+      caption: `Antes · ${where}`
+    });
+  }
+  if (inc.foto_resolucao) {
+    if (target === 'after') startIndex = gallery.length;
+    gallery.push({
+      url: inc.foto_resolucao,
+      alt: `Depois: local corrigido em ${where}`,
+      caption: `Depois · ${where}`
+    });
+  }
+  if (gallery.length > 0) openPanelLightbox(gallery, startIndex);
+};
+
+const openOpenIncidentGallery = () => {
+  const inc = selectedPartnerIncident.value;
+  if (!inc) return;
+  const where = formatIncidentLocation(inc);
+  const list = selectedPartnerIncidentPhotosList.value;
+  if (list.length === 0) return;
+  const gallery: PanelLightboxPhoto[] = list.map((url, idx) => ({
+    url,
+    alt: `${categoryLabel(inc)} — foto ${idx + 1} de ${list.length} em ${where}`,
+    caption: where
+  }));
+  openPanelLightbox(gallery, Math.min(partnerSelectedPhotoIndex.value, gallery.length - 1));
+};
+
 const formatDistanceFromPartner = (inc: ReportedIncident): string => {
   if (!partnerNearMeCenter.value) return '';
   const meters = distanceFromCenter(inc);
   if (!Number.isFinite(meters)) return '';
-  if (meters < 1000) {
-    return `a ${Math.round(meters)} m`;
-  }
+  if (meters < 1000) return `a ${Math.round(meters)} m`;
   return `a ${(meters / 1000).toFixed(1).replace('.', ',')} km`;
 };
 
+const dismissStaleAndSync = () => {
+  isSelectedIncidentStale.value = false;
+  staleNoticeMessage.value = '';
+  const current = selectedPartnerIncident.value;
+  if (current?.id) {
+    clearResolveDraft(String(current.id));
+    const fresh = filteredPartnerIncidents.value.find((i) => i.id === current.id);
+    if (fresh) {
+      selectedPartnerIncident.value = fresh;
+      return;
+    }
+  }
+  selectedPartnerIncident.value = filteredPartnerIncidents.value[0] || null;
+};
+
 watch(filteredPartnerIncidents, (list) => {
+  if (pendingDeepLinkItemId.value && partnerScopedIncidents.value.length > 0) {
+    const match = partnerScopedIncidents.value.find((i) => i.id === pendingDeepLinkItemId.value);
+    pendingDeepLinkItemId.value = '';
+    if (match) {
+      partnerFilterTab.value = isResolved(match) ? 'resolvidas' : 'pendentes';
+      selectedPartnerIncident.value = match;
+      return;
+    }
+  }
   if (!selectedPartnerIncident.value) {
     selectedPartnerIncident.value = list[0] || null;
+    return;
+  }
+  if (isSelectedIncidentStale.value || hasDraftFor(selectedPartnerIncident.value)) {
     return;
   }
   const stillExists = list.some((i) => i.id === selectedPartnerIncident.value?.id);
@@ -1191,6 +1471,58 @@ watch(filteredPartnerIncidents, (list) => {
     selectedPartnerIncident.value = list[0] || null;
     if (!selectedPartnerIncident.value) mobileDetailOpen.value = false;
   }
+});
+
+// Sincronização leve com URL (F35)
+const syncQueryWithSelection = () => {
+  if (!props.active) return;
+  const targetView = viewMode.value;
+  const targetStatus = partnerFilterTab.value;
+  const targetItem = viewMode.value === 'pontos' ? '' : String(selectedPartnerIncident.value?.id || '');
+  if (
+    String(route.query.view || '') === targetView &&
+    String(route.query.status || '') === targetStatus &&
+    String(route.query.item || '') === targetItem
+  ) {
+    return;
+  }
+  const nextQuery: Record<string, any> = { ...route.query, view: targetView, status: targetStatus };
+  if (targetItem) nextQuery.item = targetItem;
+  else delete nextQuery.item;
+  void router.replace({ query: nextQuery });
+};
+
+const hydrateFromRouteQuery = () => {
+  if (!props.active) return;
+  const qView = String(route.query.view || '');
+  if (qView === 'lista' || qView === 'mapa' || qView === 'pontos') {
+    viewMode.value = qView;
+  }
+  const qStatus = String(route.query.status || '');
+  if (qStatus === 'pendentes' || qStatus === 'resolvidas') {
+    partnerFilterTab.value = qStatus;
+  }
+  const qItem = String(route.query.item || '').trim();
+  if (qItem && selectedPartnerIncident.value?.id !== qItem) {
+    const found = partnerScopedIncidents.value.find((i) => i.id === qItem);
+    if (found) {
+      partnerFilterTab.value = isResolved(found) ? 'resolvidas' : 'pendentes';
+      selectedPartnerIncident.value = found;
+    } else {
+      pendingDeepLinkItemId.value = qItem;
+    }
+  }
+};
+
+watch(() => props.active, (isActive) => {
+  if (isActive) {
+    hydrateFromRouteQuery();
+    syncQueryWithSelection();
+  }
+});
+
+watch([viewMode, partnerFilterTab, () => selectedPartnerIncident.value?.id], () => {
+  syncQueryWithSelection();
 });
 
 const loadPartnerDenuncias = async (options?: { silent?: boolean } | Event) => {
@@ -1201,6 +1533,7 @@ const loadPartnerDenuncias = async (options?: { silent?: boolean } | Event) => {
   if (!isSilent) {
     isLoadingPartnerIncidents.value = true;
     partnerGpsError.value = '';
+    partnerLoadError.value = '';
   }
   try {
     const items = await fetchPartnerIncidentsFromFirebase({
@@ -1219,20 +1552,37 @@ const loadPartnerDenuncias = async (options?: { silent?: boolean } | Event) => {
       panelStatsTotalGeral.value = items.length;
     }
 
-    const currentList = filteredPartnerIncidents.value;
+    if (pendingDeepLinkItemId.value) {
+      const match = partnerScopedIncidents.value.find((i) => i.id === pendingDeepLinkItemId.value);
+      pendingDeepLinkItemId.value = '';
+      if (match) {
+        partnerFilterTab.value = isResolved(match) ? 'resolvidas' : 'pendentes';
+        selectedPartnerIncident.value = match;
+        return;
+      }
+    }
 
+    const currentList = filteredPartnerIncidents.value;
     if (selectedPartnerIncident.value) {
       const updated = currentList.find((i) => i.id === selectedPartnerIncident.value?.id);
       if (updated) {
         selectedPartnerIncident.value = updated;
         return;
       }
+      if (isSilent && hasDraftFor(selectedPartnerIncident.value)) {
+        const stillAny = items.find((i) => i.id === selectedPartnerIncident.value?.id);
+        isSelectedIncidentStale.value = true;
+        staleNoticeMessage.value = stillAny
+          ? 'O status desta ocorrência foi atualizado em outra sessão enquanto você preenchia a correção. Seu rascunho foi mantido.'
+          : 'Esta ocorrência foi removida da lista em outra sessão enquanto você preenchia a correção. Seu rascunho foi mantido.';
+        return;
+      }
     }
     selectedPartnerIncident.value = currentList[0] || null;
   } catch (err) {
     console.warn('[painel] Erro ao carregar ocorrências da cidade:', err);
-    if (!isSilent) {
-      partnerLoadError.value = 'Não foi possível carregar as ocorrências agora. Tente atualizar em instantes.';
+    if (!isSilent || partnerIncidents.value.length === 0) {
+      partnerLoadError.value = 'Não foi possível carregar as ocorrências agora. Verifique sua conexão e tente novamente.';
     }
   } finally {
     if (!isSilent) {
@@ -1255,7 +1605,7 @@ const handlePartnerAroundMe = async () => {
     await loadPartnerDenuncias();
   } catch {
     partnerGpsError.value =
-      'Não foi possível acessar a sua localização. Permita o acesso à localização no navegador para usar "Ao meu redor (5 km)".';
+      'Não foi possível acessar a sua localização. Permita o acesso à localização no navegador para usar “Ao meu redor (5 km)”.';
   } finally {
     isLocatingPartnerGps.value = false;
   }
@@ -1270,18 +1620,17 @@ const clearPartnerAroundMe = async () => {
 
 const resetSelectionFeedback = () => {
   partnerResolveSuccess.value = '';
-  copyFeedback.value = '';
 };
 
 const selectPartnerTab = (tab: 'pendentes' | 'resolvidas') => {
   if (partnerFilterTab.value === tab) return;
   partnerFilterTab.value = tab;
+  mapClusterChoices.value = [];
   const list = tab === 'pendentes' ? pendingPartnerIncidents.value : resolvedPartnerIncidents.value;
   selectedPartnerIncident.value = list[0] || null;
   resetSelectionFeedback();
 };
 
-// Padrão ARIA de abas: setas, Home e End (ativação automática)
 const handleTabKeydown = async (e: KeyboardEvent) => {
   let next: 'pendentes' | 'resolvidas' | null = null;
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -1305,6 +1654,7 @@ const selectPartnerIncident = (inc: ReportedIncident) => {
 
 const focusDetailHeading = async () => {
   await nextTick();
+  detailHeadingRef.value?.scrollIntoView({ block: 'start' });
   detailHeadingRef.value?.focus();
 };
 
@@ -1316,9 +1666,7 @@ const openMobileDetail = async () => {
 const handleListItemClick = (inc: ReportedIncident) => {
   selectPartnerIncident(inc);
   lastListFocusId = String(inc.id || '');
-  if (isMobile.value) {
-    void openMobileDetail();
-  }
+  if (isMobile.value) void openMobileDetail();
 };
 
 const focusListItemById = (id: string) => {
@@ -1340,25 +1688,17 @@ const backToList = async () => {
   mobileDetailOpen.value = false;
   await nextTick();
   await nextTick();
-  const focused = viewMode.value === 'lista' && focusListItemById(lastListFocusId || String(selectedPartnerIncident.value?.id || ''));
+  const focused =
+    viewMode.value === 'lista' &&
+    focusListItemById(lastListFocusId || String(selectedPartnerIncident.value?.id || ''));
   if (!focused) listHeadingRef.value?.focus();
 };
 
-const handleMapMarkerClick = (payload: any) => {
-  const raw: ReportedIncident | undefined =
-    Array.isArray(payload?.groupItems) && payload.groupItems.length > 0 ? payload.groupItems[0] : payload;
-  const id = raw?.id;
-  if (!id) return;
-  const match = filteredPartnerIncidents.value.find((i) => i.id === id) || partnerIncidents.value.find((i) => i.id === id);
-  if (!match) return;
-  selectPartnerIncident(match);
-  lastListFocusId = String(id);
-  announceSr(`Ocorrência selecionada: ${formatIncidentLocation(match)}.`);
+const scrollToMapDetail = () => {
   if (isMobile.value) {
     void openMobileDetail();
     return;
   }
-  // Na visão por mapa o detalhe fica abaixo do mapa: rola até ele sem roubar o foco do mapa
   nextTick(() => {
     const reduceMotion =
       typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -1366,8 +1706,43 @@ const handleMapMarkerClick = (payload: any) => {
   });
 };
 
+// F59: preserva todas as ocorrências agrupadas em um mesmo pino do mapa
+const handleMapMarkerClick = (payload: any) => {
+  const group: ReportedIncident[] =
+    Array.isArray(payload?.groupItems) && payload.groupItems.length > 0 ? payload.groupItems : payload ? [payload] : [];
+  const resolved = group
+    .map((raw) => {
+      const id = raw?.id;
+      if (!id) return null;
+      return filteredPartnerIncidents.value.find((i) => i.id === id) || partnerIncidents.value.find((i) => i.id === id) || null;
+    })
+    .filter(Boolean) as ReportedIncident[];
+  if (resolved.length === 0) return;
+
+  mapClusterChoices.value = resolved.length > 1 ? resolved : [];
+  const first = resolved[0]!;
+  selectPartnerIncident(first);
+  lastListFocusId = String(first.id || '');
+  announceSr(
+    resolved.length > 1
+      ? `${resolved.length} ocorrências agrupadas neste local. Exibindo a primeira: ${formatIncidentLocation(first)}.`
+      : `Ocorrência selecionada: ${formatIncidentLocation(first)}.`
+  );
+  if (resolved.length === 1) {
+    scrollToMapDetail();
+  }
+};
+
+const selectClusterIncident = (inc: ReportedIncident) => {
+  selectPartnerIncident(inc);
+  lastListFocusId = String(inc.id || '');
+  announceSr(`Ocorrência selecionada: ${formatIncidentLocation(inc)}.`);
+  scrollToMapDetail();
+};
+
 const setViewMode = (mode: ViewMode) => {
   viewMode.value = mode;
+  mapClusterChoices.value = [];
   if (mode === 'pontos') mobileDetailOpen.value = false;
 };
 
@@ -1392,48 +1767,7 @@ const handleCriticalPointSelect = async (sel: {
   listHeadingRef.value?.focus();
 };
 
-// P6: copiar código da ocorrência
-let copyFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
-
-const copyIncidentCode = async (inc: ReportedIncident | null) => {
-  const code = String(inc?.id || '');
-  if (!code) return;
-  let ok = false;
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(code);
-      ok = true;
-    }
-  } catch {
-    ok = false;
-  }
-  if (!ok && typeof document !== 'undefined') {
-    const textarea = document.createElement('textarea');
-    textarea.value = code;
-    textarea.setAttribute('readonly', '');
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.select();
-    try {
-      ok = document.execCommand('copy');
-    } catch {
-      ok = false;
-    }
-    textarea.remove();
-    detailHeadingRef.value?.focus();
-  }
-  copyFeedback.value = ok
-    ? 'Código copiado.'
-    : 'Não foi possível copiar automaticamente. Tente novamente.';
-  if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer);
-  copyFeedbackTimer = setTimeout(() => {
-    copyFeedback.value = '';
-    copyFeedbackTimer = null;
-  }, 4000);
-};
-
-// P2: exportação CSV das ocorrências filtradas
+// Exportação CSV
 const csvCitySlug = computed(() => {
   const raw = isAdminRole.value ? denunciaFilterCidade.value : userProfile.value?.cidade || '';
   const slug = normalizeCityKey(raw).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -1454,10 +1788,8 @@ const incidentStatusLabel = (inc: ReportedIncident) => {
 };
 
 const buildMapLink = (inc: ReportedIncident) => {
-  const lat = Number(inc.latitude);
-  const lng = Number(inc.longitude);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || typeof window === 'undefined') return '';
-  return `${window.location.origin}/multei?lat=${lat.toFixed(6)}&lng=${lng.toFixed(6)}`;
+  if (!hasPanelCoords(inc.latitude, inc.longitude) || typeof window === 'undefined') return '';
+  return `${window.location.origin}/multei?lat=${Number(inc.latitude).toFixed(6)}&lng=${Number(inc.longitude).toFixed(6)}`;
 };
 
 const exportOccurrencesCsv = () => {
@@ -1481,20 +1813,21 @@ const exportOccurrencesCsv = () => {
   const csv = buildCsv(rows, columns);
   downloadCsv(`multei-ocorrencias-${csvCitySlug.value}-${todayStamp()}.csv`, csv);
   exportFeedback.value = `Arquivo CSV com ${rows.length} ${rows.length === 1 ? 'ocorrência' : 'ocorrências'} gerado.`;
-  setTimeout(() => {
+  if (exportFeedbackTimer) clearTimeout(exportFeedbackTimer);
+  exportFeedbackTimer = setTimeout(() => {
     exportFeedback.value = '';
+    exportFeedbackTimer = null;
   }, 4000);
 };
 
-// Resultado do formulário de correção
 const handlePartnerResolved = async (updatedIncident: ReportedIncident) => {
+  clearResolveDraft(String(updatedIncident.id || ''));
+  isSelectedIncidentStale.value = false;
+  staleNoticeMessage.value = '';
   const idx = partnerIncidents.value.findIndex((i) => i.id === updatedIncident.id);
-  if (idx !== -1) {
-    partnerIncidents.value[idx] = updatedIncident;
-  }
+  if (idx !== -1) partnerIncidents.value[idx] = updatedIncident;
   partnerFilterTab.value = 'resolvidas';
   selectedPartnerIncident.value = updatedIncident;
-  copyFeedback.value = '';
   partnerResolveSuccess.value =
     'Correção publicada. A ocorrência agora aparece no mapa como corrigida, com as fotos de antes e depois.';
   announceSr(partnerResolveSuccess.value);
@@ -1523,17 +1856,11 @@ let livePartnerDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 const scheduleSilentRefresh = () => {
   if (!userProfile.value) return;
-  if (
-    isAdminRole.value &&
-    !hasLoadedPartnerIncidents.value &&
-    !props.active
-  ) {
+  if (isAdminRole.value && !hasLoadedPartnerIncidents.value && !props.active) {
     void loadAdminStatsSummary();
     return;
   }
-  if (livePartnerDebounceTimer) {
-    clearTimeout(livePartnerDebounceTimer);
-  }
+  if (livePartnerDebounceTimer) clearTimeout(livePartnerDebounceTimer);
   livePartnerDebounceTimer = setTimeout(() => {
     livePartnerDebounceTimer = null;
     void loadPartnerDenuncias({ silent: true });
@@ -1555,7 +1882,6 @@ const applyResolutionReview = ({
   decision: ResolutionReviewDecision;
   reviewerLabel: string;
 }) => {
-  // Sincroniza a lista de ocorrências caso já tenha sido carregada nesta sessão
   if (updated.ocorrenciaId && partnerIncidents.value.length > 0) {
     const pIdx = partnerIncidents.value.findIndex((inc) => inc.id === updated.ocorrenciaId);
     if (pIdx !== -1) {
@@ -1592,7 +1918,6 @@ const focusIncident = async (ocorrenciaId?: string) => {
   if (ocorrenciaId) {
     let match = pendingPartnerIncidents.value.find((i) => i.id === ocorrenciaId);
     if (!match && partnerScopedIncidents.value.some((i) => i.id === ocorrenciaId)) {
-      // A ocorrência existe, mas está escondida pelos filtros: limpa os filtros para mostrá-la
       clearDenunciaFilters();
       await nextTick();
       match = pendingPartnerIncidents.value.find((i) => i.id === ocorrenciaId);
@@ -1608,7 +1933,7 @@ const focusIncident = async (ocorrenciaId?: string) => {
     if (match) {
       selectPartnerIncident(match);
       lastListFocusId = String(match.id || '');
-      if (isMobile.value) mobileDetailOpen.value = true;
+      if (isMobile.value) void openMobileDetail();
       return;
     }
   }
@@ -1617,9 +1942,38 @@ const focusIncident = async (ocorrenciaId?: string) => {
   }
 };
 
+// Atalhos globais do painel (/, J, K, N)
+const focusSearch = () => {
+  searchInputRef.value?.focus();
+  searchInputRef.value?.select?.();
+};
+
+const selectAdjacent = (delta: 1 | -1) => {
+  if (viewMode.value === 'pontos') return;
+  const list = filteredPartnerIncidents.value;
+  if (list.length === 0) return;
+  const idx = selectedPartnerIncident.value
+    ? list.findIndex((i) => i.id === selectedPartnerIncident.value?.id)
+    : -1;
+  const nextIdx = idx < 0 ? 0 : Math.min(list.length - 1, Math.max(0, idx + delta));
+  if (nextIdx >= visibleCount.value) {
+    visibleCount.value = Math.ceil((nextIdx + 1) / PAGE_SIZE) * PAGE_SIZE;
+  }
+  const next = list[nextIdx];
+  if (next) selectPartnerIncident(next);
+};
+
+const selectNextPending = () => {
+  if (viewMode.value === 'pontos') viewMode.value = 'lista';
+  partnerFilterTab.value = 'pendentes';
+  const next = pendingPartnerIncidents.value.find((i) => i.id !== selectedPartnerIncident.value?.id);
+  if (next) selectPartnerIncident(next);
+};
+
 const clearSelection = () => {
   selectedPartnerIncident.value = null;
   mobileDetailOpen.value = false;
+  mapClusterChoices.value = [];
 };
 
 const setStatsTotalGeral = (total: number | null) => {
@@ -1632,6 +1986,10 @@ const resetState = () => {
   panelStatsTotalGeral.value = null;
   panelStatsResolvidos.value = null;
   selectedPartnerIncident.value = null;
+  resolveDrafts.value = {};
+  isSelectedIncidentStale.value = false;
+  staleNoticeMessage.value = '';
+  mapClusterChoices.value = [];
   partnerNearMeCenter.value = null;
   partnerLoadError.value = '';
   partnerResolveSuccess.value = '';
@@ -1641,7 +1999,6 @@ const resetState = () => {
   visibleCount.value = PAGE_SIZE;
 };
 
-// Ciclo de vida: media query (P13) e relógio de "Atualizado há X min"
 let mediaQueryList: MediaQueryList | null = null;
 let tickTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -1650,42 +2007,36 @@ const handleMediaChange = (e: MediaQueryListEvent | MediaQueryList) => {
   if (!e.matches) mobileDetailOpen.value = false;
 };
 
+const unregisterDirty = registerDirtyChecker?.('partner', () => Object.keys(resolveDrafts.value).length > 0);
+
 onMounted(() => {
+  hydrateFromRouteQuery();
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     mediaQueryList = window.matchMedia(MOBILE_QUERY);
     handleMediaChange(mediaQueryList);
-    if (typeof mediaQueryList.addEventListener === 'function') {
-      mediaQueryList.addEventListener('change', handleMediaChange);
-    } else if (typeof (mediaQueryList as any).addListener === 'function') {
-      (mediaQueryList as any).addListener(handleMediaChange);
-    }
+    mediaQueryList.addEventListener?.('change', handleMediaChange);
   }
   tickTimer = setInterval(() => {
     nowTick.value = Date.now();
-  }, 30000);
+  }, 60000);
 });
 
 onBeforeUnmount(() => {
+  unregisterDirty?.();
   if (livePartnerDebounceTimer) {
     clearTimeout(livePartnerDebounceTimer);
     livePartnerDebounceTimer = null;
   }
-  if (copyFeedbackTimer) {
-    clearTimeout(copyFeedbackTimer);
-    copyFeedbackTimer = null;
+  if (exportFeedbackTimer) {
+    clearTimeout(exportFeedbackTimer);
+    exportFeedbackTimer = null;
   }
   if (tickTimer) {
     clearInterval(tickTimer);
     tickTimer = null;
   }
-  if (mediaQueryList) {
-    if (typeof mediaQueryList.removeEventListener === 'function') {
-      mediaQueryList.removeEventListener('change', handleMediaChange);
-    } else if (typeof (mediaQueryList as any).removeListener === 'function') {
-      (mediaQueryList as any).removeListener(handleMediaChange);
-    }
-    mediaQueryList = null;
-  }
+  mediaQueryList?.removeEventListener?.('change', handleMediaChange);
+  mediaQueryList = null;
 });
 
 defineExpose({
@@ -1696,41 +2047,40 @@ defineExpose({
   applyLiveStatsDelta,
   applyResolutionReview,
   focusIncident,
+  focusSearch,
+  selectAdjacent,
+  selectNextPending,
   clearSelection,
   clearFilters: clearDenunciaFilters,
   setStatsTotalGeral,
   resetState,
-  /** Novo: informa a quantidade de corrigidas das estatísticas (para o badge de abertas antes do 1º carregamento). */
   setStatsResolvidos: (total: number | null) => {
     panelStatsResolvidos.value = total;
   },
-  /** Novo: momento (ms) da última carga bem-sucedida. */
   getLastUpdatedAt: () => lastUpdatedAt.value
 });
 </script>
 
-<style scoped src="../../../assets/css/multei-panel.css"></style>
-
 <style scoped>
-/* Cabeçalho: área (Cidade | Ao meu redor) e atualização */
-/* Texto mais estreito para os botões (Todas / Ao meu redor / Atualizar) ficarem na mesma linha */
 .partner-panel-header {
   flex-wrap: nowrap;
+  align-items: flex-end;
 }
 
 .partner-header-text {
   flex: 1 1 auto;
   min-width: 0;
-  max-width: 560px;
+  max-width: 580px;
 }
 
 .partner-header-actions {
-  align-items: flex-end;
+  align-items: center;
   flex: 0 0 auto;
   flex-wrap: nowrap;
 }
 
-@media (max-width: 960px) {
+/* F59: evita compressão horizontal em notebooks médios */
+@media (max-width: 1180px) {
   .partner-panel-header {
     flex-wrap: wrap;
   }
@@ -1748,8 +2098,8 @@ defineExpose({
 .view-toggle {
   display: inline-flex;
   flex-wrap: wrap;
-  border: 2px solid var(--pp-border-strong);
-  border-radius: 9999px;
+  border: 1px solid var(--pp-border-strong);
+  border-radius: var(--pp-btn-radius);
   overflow: hidden;
   background: var(--pp-surface);
 }
@@ -1762,18 +2112,18 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.6rem 1.05rem;
+  min-height: 40px;
+  padding: 0.48rem 0.95rem;
   border: none;
   background: transparent;
   color: var(--pp-text-primary);
-  font-weight: 800;
-  font-size: 0.9rem;
-  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.86rem;
   cursor: pointer;
 }
 
 .scope-btn + .scope-btn {
-  border-left: 1.5px solid var(--pp-border);
+  border-left: 1px solid var(--pp-border);
 }
 
 .scope-btn.is-active {
@@ -1783,26 +2133,27 @@ defineExpose({
 
 .scope-btn:disabled {
   cursor: not-allowed;
-  opacity: 0.7;
+  opacity: 0.6;
 }
 
-.scope-btn:focus-visible,
-.btn-back-list:focus-visible,
-.cp-filter-chip-remove:focus-visible {
-  outline: 3px solid var(--pp-accent);
-  outline-offset: 2px;
+/* F27: outline interno para não ser cortado por overflow: hidden */
+.scope-btn:focus-visible {
+  outline: 2.5px solid var(--pp-accent);
+  outline-offset: -3px;
+  position: relative;
+  z-index: 1;
 }
 
 .refresh-group {
   display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
 }
 
 .last-updated {
-  font-size: 0.82rem;
-  font-weight: 700;
+  font-size: 0.78rem;
+  font-weight: 500;
   color: var(--pp-text-secondary);
 }
 
@@ -1810,11 +2161,10 @@ defineExpose({
   margin-bottom: 1rem;
 }
 
-/* Filtros */
 .partner-filter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 0.9rem;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 0.8rem;
   align-items: end;
 }
 
@@ -1825,30 +2175,40 @@ defineExpose({
   margin-left: auto;
 }
 
+.btn-clear-all-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 .btn-clear-all-filters:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
 .cp-filter-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.25rem 0.35rem 0.25rem 0.75rem;
+  gap: 0.35rem;
+  padding: 0.15rem 0.25rem 0.15rem 0.75rem;
   border-radius: 9999px;
   background: var(--pp-selected-bg);
-  border: 1.5px solid var(--pp-selected-border);
+  border: 1px solid var(--pp-selected-border);
   color: var(--pp-text-primary);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
 }
 
+/* F58: alvo de toque confortável */
 .cp-filter-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
   border: none;
   background: transparent;
   color: var(--pp-text-primary);
-  font-weight: 900;
   cursor: pointer;
-  padding: 0.2rem 0.45rem;
   border-radius: 9999px;
 }
 
@@ -1856,7 +2216,6 @@ defineExpose({
   background: var(--pp-border);
 }
 
-/* Lista */
 .report-item-btn > span {
   display: block;
 }
@@ -1868,11 +2227,6 @@ defineExpose({
 
 .report-item-btn > .report-item-reason {
   display: -webkit-box;
-}
-
-.report-item-btn:focus-visible {
-  outline: 3px solid var(--pp-accent);
-  outline-offset: 2px;
 }
 
 .partner-tabpanel {
@@ -1897,38 +2251,38 @@ defineExpose({
   justify-content: center;
 }
 
+/* F73: piso mínimo 0.75rem (12px) */
 .status-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
   padding: 0.18rem 0.6rem;
   border-radius: 9999px;
-  font-size: 0.74rem;
-  font-weight: 900;
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .status-review {
   background: var(--pp-amber-bg);
   color: var(--pp-amber-text);
-  border: 1.5px solid var(--pp-amber-border);
+  border: 1px solid var(--pp-amber-border);
 }
 
 .distance-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.2rem;
+  gap: 0.22rem;
   padding: 0.18rem 0.55rem;
   border-radius: 9999px;
-  font-size: 0.74rem;
-  font-weight: 900;
+  font-size: 0.75rem;
+  font-weight: 600;
   background: var(--pp-surface);
   color: var(--pp-text-primary);
-  border: 1.5px solid var(--pp-border-strong);
+  border: 1px solid var(--pp-border-strong);
 }
 
-/* Mapa (P10) */
+/* Mapa + seletor de pino agrupado (F59) */
 .master-detail-grid.is-map-mode {
-  /* Mapa em largura total; o detalhe da ocorrência selecionada aparece logo abaixo */
   grid-template-columns: 1fr;
 }
 
@@ -1936,7 +2290,7 @@ defineExpose({
   padding: 0.75rem;
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.65rem;
 }
 
 .partner-map-hint {
@@ -1945,56 +2299,108 @@ defineExpose({
   color: var(--pp-text-secondary);
 }
 
+.map-cluster-picker {
+  border: 1.5px solid var(--pp-selected-border);
+  background: var(--pp-surface-alt);
+  border-radius: 12px;
+  padding: 0.8rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.map-cluster-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+  color: var(--pp-text-primary);
+}
+
+.btn-inline-clear-static {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  color: var(--pp-text-secondary);
+  cursor: pointer;
+}
+
+.map-cluster-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.map-cluster-item-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.7rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+  color: var(--pp-text-primary);
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-cluster-item-btn.is-selected {
+  background: var(--pp-selected-bg);
+  border-color: var(--pp-selected-border);
+  font-weight: 600;
+}
+
+.map-cluster-date {
+  font-size: 0.78rem;
+  color: var(--pp-text-secondary);
+}
+
+.map-cluster-desc {
+  flex: 1 1 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .master-detail-grid.is-map-mode .master-column {
   max-height: none;
 }
 
-/* Detalhe */
 .detail-title {
-  margin: 0 0 0.85rem;
-  font-size: 1.2rem;
-  font-weight: 900;
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+  font-weight: 700;
   color: var(--pp-text-primary);
   overflow-wrap: anywhere;
 }
 
 .detail-title:focus {
-  outline: 3px solid var(--pp-accent);
-  outline-offset: 3px;
-  border-radius: 6px;
+  outline: none;
 }
 
 .detail-id-actions {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.55rem;
   flex-wrap: wrap;
-}
-
-.copy-feedback {
-  font-size: 0.82rem;
-  font-weight: 800;
-  color: var(--pp-green-text);
 }
 
 .detail-success {
   margin-bottom: 1rem;
-}
-
-.btn-back-list {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-bottom: 0.85rem;
-  padding: 0.55rem 1rem;
-  border-radius: 9999px;
-  border: 2px solid var(--pp-border-strong);
-  background: var(--pp-surface-alt);
-  color: var(--pp-text-primary);
-  font-weight: 800;
-  font-size: 0.9rem;
-  font-family: inherit;
-  cursor: pointer;
 }
 
 .photo-missing {
@@ -2003,19 +2409,25 @@ defineExpose({
 
 .staff-photo-note {
   margin: 0.5rem 0 0;
-  font-size: 0.82rem;
-  font-weight: 700;
+  font-size: 0.8rem;
+  font-weight: 600;
   color: var(--pp-amber-text);
+}
+
+.info-box-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
 }
 
 .partner-info-box {
   background: var(--pp-surface-alt);
-  border: 2px solid var(--pp-border);
-  border-radius: 16px;
-  padding: 1.1rem;
+  border: 1px solid var(--pp-border);
+  border-radius: 14px;
+  padding: 1.05rem 1.15rem;
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.55rem;
 }
 
 .partner-review-box {
@@ -2030,18 +2442,13 @@ defineExpose({
 
 .partner-info-text {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   line-height: 1.5;
   color: var(--pp-text-secondary);
 }
 
-/* Antes e depois */
 .partner-ba-wrapper {
-  margin-bottom: 1.5rem;
-}
-
-.partner-ba-card {
-  border: 2px solid var(--pp-border);
+  margin-bottom: 1.35rem;
 }
 
 .partner-ba-before {
@@ -2054,57 +2461,62 @@ defineExpose({
 
 .partner-ba-title {
   margin: 0;
-  font-size: 0.95rem;
-  font-weight: 900;
+  font-size: 0.88rem;
+  font-weight: 700;
   color: var(--pp-text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
 }
 
 .partner-ba-date {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 0.12rem;
   color: var(--pp-text-primary);
 }
 
 .partner-ba-desc {
   margin: 0;
   font-size: 0.88rem;
+  line-height: 1.45;
   color: var(--pp-text-secondary);
   overflow-wrap: anywhere;
 }
 
-/* Coordenadas (P6) */
 .coords-details {
-  margin-top: 0.45rem;
-  font-size: 0.86rem;
+  font-size: 0.84rem;
 }
 
 .coords-details summary {
   cursor: pointer;
-  font-weight: 800;
+  font-weight: 600;
   color: var(--pp-text-primary);
 }
 
 .coords-text {
-  margin: 0.35rem 0 0;
-  font-family: monospace;
+  margin: 0.3rem 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--pp-text-secondary);
 }
 
-/* Mobile (P13): lista e detalhe como telas separadas */
+@media (max-width: 960px), (pointer: coarse) {
+  .cp-filter-chip-remove,
+  .btn-inline-clear-static {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* F18: oculta resumo, filtros e seletor de visão quando detalhe está aberto no celular */
 @media (max-width: 960px) {
-  .partner-denuncias-section.is-mobile .master-column {
-    max-height: none;
+  .partner-denuncias-section.is-mobile-detail-open .partner-mobile-chrome {
+    display: none;
   }
 
-  .partner-denuncias-section.is-mobile .report-list {
-    max-height: none;
-    overflow-y: visible;
-  }
-
-  .master-detail-grid.is-map-mode {
-    grid-template-columns: 1fr;
+  .refresh-group {
+    align-items: flex-start;
   }
 
   .partner-header-actions {
