@@ -10,26 +10,32 @@
 
     <!-- Barra de Navegação Superior -->
     <div class="top-nav-bar">
-      <div class="top-nav-left">
-        <NuxtLink to="/multei" class="btn-back-multei" title="Voltar para o mapa interativo do Multei">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-            stroke-linecap="round" stroke-linejoin="round" class="back-icon" aria-hidden="true">
-            <line x1="19" y1="12" x2="5" y2="12"></line>
-            <polyline points="12 19 5 12 12 5"></polyline>
-          </svg>
-          <span>Mapa do Multei</span>
-        </NuxtLink>
+      <div class="top-nav-brand-group">
+        <div v-if="userProfile" class="panel-brand-mark">
+          <span class="panel-brand-icon" aria-hidden="true">
+            <PanelIcon name="map-pin" :size="16" :stroke-width="2.2" />
+          </span>
+          <h1 id="painel-heading" class="panel-brand-title">Multei · Painel</h1>
+        </div>
 
-        <NuxtLink to="/multei/sobre" target="_blank" rel="noopener" class="btn-secondary-nav">
-          <span aria-hidden="true">📊</span>
-          <span>Estatísticas ao vivo</span><NewWindowIcon />
-        </NuxtLink>
+        <nav class="top-nav-left" aria-label="Links do Multei">
+          <NuxtLink to="/multei" class="btn-back-multei" title="Voltar para o mapa interativo do Multei">
+            <PanelIcon name="arrow-left" :size="15" />
+            <span>Mapa do Multei</span>
+          </NuxtLink>
 
-        <span v-if="isDevMockMode" class="dev-mock-pill">
-          <span aria-hidden="true">🧪</span>
-          <span>Mock BH (localhost)</span>
-          <span class="sr-only">: ambiente local com dados simulados de Belo Horizonte, sem chamadas reais ao Firebase</span>
-        </span>
+          <NuxtLink to="/multei/sobre" target="_blank" rel="noopener" class="btn-secondary-nav">
+            <PanelIcon name="bar-chart" :size="15" />
+            <span>Estatísticas</span>
+            <NewWindowIcon />
+          </NuxtLink>
+
+          <span v-if="isDevMockMode" class="dev-mock-pill">
+            <PanelIcon name="flask" :size="13" />
+            <span>Mock BH</span>
+            <span class="sr-only">: ambiente local com dados simulados de Belo Horizonte, sem chamadas reais ao Firebase</span>
+          </span>
+        </nav>
       </div>
 
       <div v-if="userProfile" class="user-session-bar">
@@ -40,35 +46,114 @@
           title="Restaurar os arquivos de resposta mockados de Belo Horizonte ao estado inicial"
           @click="handleResetBhMocks"
         >
-          <span aria-hidden="true">🔄</span>
-          <span>Resetar Mocks BH</span>
+          <PanelIcon name="refresh" :size="14" />
+          <span>Resetar Mocks</span>
         </button>
-        <span class="live-monitor-badge">
+        <span
+          class="live-monitor-badge"
+          :class="`is-${liveConnectionStatus}`"
+          role="status"
+        >
           <span class="live-monitor-dot" aria-hidden="true"></span>
-          <span>Ao vivo</span>
+          <span>{{ liveStatusLabel }}</span>
           <span class="sr-only">{{ liveMonitorDescription }}</span>
         </span>
         <span class="role-badge" :class="isAdminRole ? 'role-admin' : 'role-parceiro'">
-          <span aria-hidden="true">{{ isAdminRole ? '🛡️' : '🤝' }}</span>
+          <PanelIcon :name="isAdminRole ? 'shield' : 'building'" :size="13" />
           <span>{{ isAdminRole ? 'Administração' : 'Parceria' }}</span>
-          <span v-if="!isAdminRole && userProfile.cidade"> • {{ userProfile.cidade }}</span>
+          <span v-if="!isAdminRole && userProfile.cidade"> · {{ userProfile.cidade }}</span>
         </span>
         <span class="user-name-text">
           {{ userProfile.nomeCompleto || [userProfile.nome, userProfile.sobrenome].filter(Boolean).join(' ') || userProfile.email }}
         </span>
-        <button type="button" class="btn-logout" @click="handleLogout">
-          Sair
+        <button
+          type="button"
+          class="btn-session-help"
+          aria-haspopup="dialog"
+          :aria-expanded="isHelpDrawerOpen ? 'true' : 'false'"
+          @click="openHelpDrawer"
+        >
+          <PanelIcon name="help" :size="15" />
+          <span>Ajuda</span>
+        </button>
+        <button type="button" class="btn-logout" :disabled="isLoggingOut" @click="requestLogout">
+          <PanelIcon name="logout" :size="14" />
+          <span>{{ isLoggingOut ? 'Saindo...' : 'Sair' }}</span>
         </button>
       </div>
     </div>
 
-    <!-- Estado de Carregamento Inicial da Autenticação -->
-    <div v-if="isCheckingAuth" class="state-card">
-      <div class="spinner-circle" aria-hidden="true"></div>
-      <p class="state-text">Verificando sessão de acesso...</p>
+    <!-- Aviso de expiração próxima da sessão de 24h (F36) -->
+    <div
+      v-if="userProfile && showSessionExpiryWarning"
+      class="session-inline-banner is-warning"
+      role="status"
+    >
+      <div class="session-inline-banner-copy">
+        <PanelIcon name="clock" :size="16" />
+        <span>Sua sessão de 24 horas expira em poucos minutos. Salve alterações pendentes ou continue conectado.</span>
+      </div>
+      <div class="session-inline-banner-actions">
+        <button type="button" class="btn-session-inline-secondary" @click="extendSessionWindow">
+          Continuar conectado
+        </button>
+      </div>
     </div>
 
-    <!-- TELA DE LOGIN (Desautenticado) -->
+    <!-- Confirmação inline de saída quando há rascunho ou operação ativa (F37) -->
+    <div
+      v-if="userProfile && isConfirmingLogout"
+      class="session-inline-banner is-warning"
+      role="group"
+      aria-label="Confirmar saída do painel"
+      @keydown.esc.prevent="cancelLogoutConfirm"
+    >
+      <div class="session-inline-banner-copy">
+        <PanelIcon name="alert-triangle" :size="16" />
+        <span>Há alterações ou rascunhos em andamento. Deseja sair mesmo assim?</span>
+      </div>
+      <div class="session-inline-banner-actions">
+        <button
+          ref="logoutCancelBtnRef"
+          type="button"
+          class="btn-session-inline-secondary"
+          @click="cancelLogoutConfirm"
+        >
+          Cancelar
+        </button>
+        <button type="button" class="btn-session-inline-danger" :disabled="isLoggingOut" @click="handleLogout">
+          {{ isLoggingOut ? 'Saindo...' : 'Sair sem salvar' }}
+        </button>
+      </div>
+    </div>
+
+    <div v-if="logoutError" class="session-inline-banner is-error" role="alert">
+      <div class="session-inline-banner-copy">
+        <PanelIcon name="alert-circle" :size="16" />
+        <span>{{ logoutError }}</span>
+      </div>
+      <button type="button" class="btn-session-inline-secondary" @click="logoutError = ''">
+        Fechar
+      </button>
+    </div>
+
+    <!-- Estado de Carregamento Inicial da Autenticação (F63) -->
+    <div v-if="isCheckingAuth" class="panel-skeleton-layout" role="status" aria-label="Verificando sessão de acesso">
+      <div class="panel-skeleton-card">
+        <div class="panel-skeleton-line is-tabs"></div>
+        <div class="panel-skeleton-line is-item"></div>
+        <div class="panel-skeleton-line is-item"></div>
+        <div class="panel-skeleton-line is-item"></div>
+      </div>
+      <div class="panel-skeleton-card">
+        <div class="panel-skeleton-line is-title"></div>
+        <div class="panel-skeleton-line is-media"></div>
+        <div class="panel-skeleton-line"></div>
+      </div>
+      <span class="sr-only">Verificando sessão de acesso...</span>
+    </div>
+
+    <!-- TELA DE LOGIN (Desautenticado — F62: alterna Login e Redefinir senha) -->
     <section
       v-else-if="!userProfile"
       id="painel-main"
@@ -78,12 +163,18 @@
     >
       <div class="login-card">
         <div class="login-header">
+          <span class="login-brand-icon" aria-hidden="true">
+            <PanelIcon name="map-pin" :size="20" :stroke-width="2.1" />
+          </span>
           <h1 id="login-heading" class="login-title">Painel do Multei</h1>
+          <p class="login-subtitle">
+            Acesso restrito à administração da Vale PcD e órgãos parceiros.
+          </p>
         </div>
 
-        <form class="login-form" novalidate @submit.prevent="handleLogin">
+        <form v-if="!showForgotPassword" class="login-form" novalidate @submit.prevent="handleLogin">
           <div class="form-field">
-            <label for="painel-email" class="field-label">E-mail</label>
+            <label for="painel-email" class="field-label">E-mail de acesso</label>
             <input
               id="painel-email"
               ref="emailInputRef"
@@ -94,14 +185,24 @@
               placeholder="seu.email@orgao.gov.br"
               class="field-input"
               :aria-invalid="loginErrorField === 'email' || loginErrorField === 'both' ? 'true' : undefined"
-              :aria-describedby="loginError ? 'login-error-alert' : undefined"
+              :aria-describedby="loginError && (loginErrorField === 'email' || loginErrorField === 'both' || !loginErrorField) ? 'login-error-alert' : undefined"
               :disabled="isLoggingIn"
               @input="clearLoginError"
             />
           </div>
 
           <div class="form-field">
-            <label for="painel-password" class="field-label">Senha</label>
+            <div class="login-password-label-row">
+              <label for="painel-password" class="field-label">Senha</label>
+              <button
+                ref="forgotToggleRef"
+                type="button"
+                class="btn-link-forgot"
+                @click="openForgotPassword"
+              >
+                Esqueci minha senha
+              </button>
+            </div>
             <div class="password-input-wrap">
               <input
                 id="painel-password"
@@ -110,10 +211,10 @@
                 :type="showPassword ? 'text' : 'password'"
                 required
                 autocomplete="current-password"
-                placeholder="••••••••"
+                placeholder="Digite sua senha"
                 class="field-input password-input"
                 :aria-invalid="loginErrorField === 'password' || loginErrorField === 'both' ? 'true' : undefined"
-                :aria-describedby="loginError ? 'login-error-alert' : undefined"
+                :aria-describedby="loginError && (loginErrorField === 'password' || loginErrorField === 'both' || !loginErrorField) ? 'login-error-alert' : undefined"
                 :disabled="isLoggingIn"
                 @input="clearLoginError"
               />
@@ -121,9 +222,10 @@
                 type="button"
                 class="btn-toggle-pass"
                 :aria-label="showPassword ? 'Ocultar senha' : 'Mostrar senha'"
+                :aria-pressed="showPassword ? 'true' : 'false'"
                 @click="showPassword = !showPassword"
               >
-                <span aria-hidden="true">{{ showPassword ? '🙈' : '👁️' }}</span>
+                <PanelIcon :name="showPassword ? 'eye-off' : 'eye'" :size="17" />
               </button>
             </div>
           </div>
@@ -133,79 +235,81 @@
           </p>
 
           <button type="submit" class="btn-login-submit" :disabled="isLoggingIn">
-            <span>{{ isLoggingIn ? 'Autenticando...' : 'Entrar' }}</span>
+            <span>{{ isLoggingIn ? 'Autenticando...' : 'Entrar no painel' }}</span>
           </button>
         </form>
 
-        <!-- Esqueci minha senha (resposta neutra: nunca revela se o e-mail está cadastrado) -->
-        <div class="forgot-password-area">
-          <button
-            ref="forgotToggleRef"
-            type="button"
-            class="btn-link-forgot"
-            :aria-expanded="showForgotPassword ? 'true' : 'false'"
-            aria-controls="painel-forgot-panel"
-            @click="toggleForgotPassword"
-          >
-            Esqueci minha senha
-          </button>
-
-          <div v-show="showForgotPassword" id="painel-forgot-panel" class="forgot-password-panel">
-            <form class="forgot-password-form" novalidate aria-labelledby="painel-forgot-heading" @submit.prevent="handleForgotPassword">
-              <h2 id="painel-forgot-heading" class="forgot-title">Redefinir senha</h2>
-              <p class="forgot-help">
-                Informe o e-mail de acesso. Enviaremos um link para você criar uma nova senha.
-              </p>
-              <div class="form-field">
-                <label for="painel-forgot-email" class="field-label">E-mail de acesso</label>
-                <input
-                  id="painel-forgot-email"
-                  ref="forgotEmailInputRef"
-                  v-model="forgotEmail"
-                  type="email"
-                  autocomplete="username"
-                  placeholder="seu.email@orgao.gov.br"
-                  class="field-input"
-                  :aria-invalid="forgotStatus === 'invalid' ? 'true' : undefined"
-                  aria-describedby="painel-forgot-feedback"
-                  :disabled="isSendingForgot"
-                  @input="clearForgotFeedback"
-                />
-              </div>
-
-              <p
-                id="painel-forgot-feedback"
-                class="forgot-feedback"
-                :class="{
-                  'is-error': forgotStatus === 'invalid' || forgotStatus === 'error',
-                  'is-ok': forgotStatus === 'sent',
-                  'is-wait': forgotStatus === 'throttled'
-                }"
-                role="status"
-                aria-live="polite"
-              >{{ forgotMessage }}</p>
-
-              <div class="forgot-actions">
-                <button type="submit" class="btn-login-submit btn-forgot-submit" :disabled="isSendingForgot">
-                  <span>{{ isSendingForgot ? 'Enviando...' : 'Enviar link de redefinição' }}</span>
-                </button>
-                <button type="button" class="btn-forgot-cancel" @click="closeForgotPassword">
-                  Voltar ao login
-                </button>
-              </div>
-            </form>
+        <!-- Redefinir senha (substitui o formulário de login em vez de empilhar — F62) -->
+        <form
+          v-else
+          id="painel-forgot-panel"
+          class="forgot-password-form"
+          novalidate
+          aria-labelledby="painel-forgot-heading"
+          @submit.prevent="handleForgotPassword"
+        >
+          <h2 id="painel-forgot-heading" class="forgot-title">Redefinir senha</h2>
+          <p v-if="loginError" class="login-error-alert" role="alert">
+            {{ loginError }}
+          </p>
+          <p class="forgot-help">
+            Informe o e-mail de acesso. Se houver uma conta ativa, enviaremos um link para criar uma nova senha.
+          </p>
+          <div class="form-field">
+            <label for="painel-forgot-email" class="field-label">E-mail de acesso</label>
+            <input
+              id="painel-forgot-email"
+              ref="forgotEmailInputRef"
+              v-model="forgotEmail"
+              type="email"
+              autocomplete="username"
+              placeholder="seu.email@orgao.gov.br"
+              class="field-input"
+              :aria-invalid="forgotStatus === 'invalid' ? 'true' : undefined"
+              :aria-describedby="forgotMessage ? 'painel-forgot-feedback' : undefined"
+              :disabled="isSendingForgot"
+              @input="clearForgotFeedback"
+            />
           </div>
-        </div>
 
-        <p class="login-subtitle login-access-help">
-          Não tem acesso?
-          <NuxtLink to="/contato" class="login-contact-link">Fale com a Vale PCD</NuxtLink>
-        </p>
+          <p
+            v-if="forgotMessage"
+            id="painel-forgot-feedback"
+            class="forgot-feedback"
+            :class="{
+              'is-error': forgotStatus === 'invalid' || forgotStatus === 'error',
+              'is-ok': forgotStatus === 'sent',
+              'is-wait': forgotStatus === 'throttled'
+            }"
+            :role="forgotStatus === 'invalid' || forgotStatus === 'error' ? 'alert' : 'status'"
+            :aria-live="forgotStatus === 'invalid' || forgotStatus === 'error' ? 'assertive' : 'polite'"
+          >{{ forgotMessage }}</p>
+
+          <div class="forgot-actions">
+            <button type="button" class="btn-forgot-cancel" @click="closeForgotPassword">
+              Voltar ao login
+            </button>
+            <button type="submit" class="btn-login-submit btn-forgot-submit" :disabled="isSendingForgot">
+              <span>{{ isSendingForgot ? 'Enviando...' : 'Enviar link' }}</span>
+            </button>
+          </div>
+        </form>
+
+        <div class="login-footer-links">
+          <p class="login-access-help">
+            Não tem acesso?
+            <NuxtLink to="/contato" class="login-contact-link">Fale com a Vale PcD</NuxtLink>
+          </p>
+          <p class="login-access-help">
+            Quer registrar uma ocorrência?
+            <NuxtLink to="/multei" class="login-contact-link">Abrir mapa público</NuxtLink>
+          </p>
+        </div>
 
         <div v-if="isDevMockMode" class="dev-mock-login-box">
           <p class="dev-mock-login-title">
-            <span aria-hidden="true">🧪</span>
-            Acesso rápido local (Mocks Belo Horizonte)
+            <PanelIcon name="flask" :size="14" />
+            <span>Acesso rápido local (Mocks Belo Horizonte)</span>
           </p>
           <div class="dev-mock-login-actions">
             <button
@@ -214,8 +318,8 @@
               :disabled="isLoggingIn"
               @click="handleDevQuickLogin('admin@valepcd.com.br')"
             >
-              <span aria-hidden="true">🛡️</span>
-              Entrar como Admin (BH)
+              <PanelIcon name="shield" :size="14" />
+              <span>Entrar como Admin (BH)</span>
             </button>
             <button
               type="button"
@@ -223,8 +327,8 @@
               :disabled="isLoggingIn"
               @click="handleDevQuickLogin('parceria@pbh.gov.br')"
             >
-              <span aria-hidden="true">🤝</span>
-              Entrar como Parceria PBH
+              <PanelIcon name="building" :size="14" />
+              <span>Entrar como Parceria PBH</span>
             </button>
           </div>
         </div>
@@ -233,9 +337,23 @@
 
     <!-- PAINEL AUTENTICADO (Parceria acessa as abas Ocorrências da cidade e Resoluções; Admin tem acesso a todas) -->
     <section v-else class="admin-panel-section" aria-labelledby="painel-heading">
-      <h1 id="painel-heading" class="sr-only">Painel do Multei</h1>
+      <!-- Feedback global do envio de avisos por e-mail aos cidadãos (F3/F4) -->
+      <div
+        v-if="alertDispatchFeedback"
+        class="session-inline-banner"
+        :class="alertDispatchFeedback.tone === 'warning' ? 'is-warning' : 'is-success'"
+        :role="alertDispatchFeedback.tone === 'warning' ? 'alert' : 'status'"
+      >
+        <div class="session-inline-banner-copy">
+          <PanelIcon :name="alertDispatchFeedback.tone === 'warning' ? 'alert-triangle' : 'mail'" :size="16" />
+          <span>{{ alertDispatchFeedback.message }}</span>
+        </div>
+        <button type="button" class="btn-session-inline-secondary" @click="alertDispatchFeedback = null">
+          Fechar
+        </button>
+      </div>
 
-      <!-- Fila de notificações em tempo real (agrupadas por tipo e cidade; pausam com mouse/foco) -->
+      <!-- Fila fixa de notificações em tempo real (F20: não desloca o layout) -->
       <div
         ref="liveToastRegionRef"
         class="live-toast-region"
@@ -251,7 +369,9 @@
         <TransitionGroup name="live-toast-fade" tag="ul" class="live-toast-list">
           <li v-for="toast in liveToasts" :key="toast.key" class="live-panel-toast">
             <div class="live-panel-toast-body">
-              <span class="live-panel-toast-icon" aria-hidden="true">🔔</span>
+              <span class="live-panel-toast-icon" aria-hidden="true">
+                <PanelIcon name="bell" :size="17" />
+              </span>
               <div class="live-panel-toast-texts">
                 <strong class="live-panel-toast-title">{{ getLiveToastTitle(toast) }}</strong>
                 <span v-if="toast.latestSubtitle" class="live-panel-toast-subtitle">
@@ -273,7 +393,7 @@
                 :aria-label="`Fechar notificação: ${getLiveToastTitle(toast)}`"
                 @click="dismissLiveToast(toast.key, true)"
               >
-                <span aria-hidden="true">✕</span>
+                <PanelIcon name="close" :size="15" />
               </button>
             </div>
           </li>
@@ -297,9 +417,9 @@
           @click="switchAdminMainSection(tab.id)"
           @keydown="handleModuleTabKeydown($event, idx)"
         >
-          <span aria-hidden="true">{{ tab.icon }}</span>
+          <PanelIcon :name="tab.icon" :size="15" />
           <span>{{ tab.label }}</span>
-          <span v-if="tab.badge !== null" class="module-tab-badge">
+          <span v-if="tab.badge !== null" class="module-tab-badge tabular-nums">
             <span class="sr-only">(</span>{{ tab.badge }}<span class="sr-only"> {{ tab.badgeSuffix }})</span>
           </span>
         </button>
@@ -376,7 +496,7 @@
           />
         </div>
 
-        <!-- ABA (EXCLUSIVA ADMIN): PUBLICAÇÕES NO INSTAGRAM (FASE 1 POR CIDADE & FASE 2 RELATÓRIO) -->
+        <!-- ABA (EXCLUSIVA ADMIN): PUBLICAÇÕES NO INSTAGRAM OFICIAL (mantido montado após 1ª visita — F11) -->
         <div
           v-if="isAdminRole"
           v-show="adminMainSection === 'instagram'"
@@ -386,14 +506,95 @@
           tabindex="0"
           class="painel-tabpanel"
         >
-          <div v-if="adminMainSection === 'instagram'" class="instagram-management-section">
-            <InstagramPublisherTab :admin-email="userProfile?.email || ''" />
+          <div v-if="hasVisitedInstagram" class="instagram-management-section">
+            <InstagramPublisherTab
+              :admin-email="userProfile?.email || ''"
+              :active="adminMainSection === 'instagram'"
+            />
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Modal do Mapa do Multei no próprio Painel -->
+    <!-- Drawer de Ajuda Contextual pós-login (F28) -->
+    <div
+      v-if="isHelpDrawerOpen"
+      ref="helpDrawerRef"
+      class="help-drawer-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="painel-help-title"
+      @click.self="closeHelpDrawer"
+    >
+      <div class="help-drawer-panel">
+        <header class="help-drawer-header">
+          <h2 id="painel-help-title" class="help-drawer-title">Ajuda do painel</h2>
+          <button
+            type="button"
+            class="btn-close-help-drawer"
+            aria-label="Fechar painel de ajuda"
+            @click="closeHelpDrawer"
+          >
+            <PanelIcon name="close" :size="18" />
+          </button>
+        </header>
+        <div class="help-drawer-body">
+          <section class="help-section">
+            <h3 class="help-section-title">Critérios rápidos por área</h3>
+            <ul class="help-list">
+              <li v-if="isAdminRole">
+                <strong>Reportes para moderar:</strong> enquanto pendente, a foto fica oculta no mapa. Remova apenas em caso de credencial visível, conteúdo impróprio ou duplicidade clara. Ao remover uma ocorrência de mobilidade urbana, inscrições de alerta por e-mail são excluídas definitivamente por LGPD.
+              </li>
+              <li>
+                <strong>Ocorrências:</strong> apenas ocorrências de mobilidade urbana podem ser marcadas como corrigidas. Por LGPD, o envio da foto fica bloqueado caso a verificação automática de placas e rostos falhe.
+              </li>
+              <li>
+                <strong>Resoluções de cidadãos:</strong> compare as fotos Antes e Depois. Confirmar a correção torna a foto pública e envia e-mail irreversível aos cidadãos inscritos.
+              </li>
+              <li v-if="isAdminRole">
+                <strong>Usuários:</strong> contas novas recebem convite por e-mail para definir a própria senha. A rotina de manutenção técnica fica recolhida ao final da aba.
+              </li>
+              <li v-if="isAdminRole">
+                <strong>Instagram:</strong> todas as publicações vão diretamente para a conta oficial fixa da Vale PcD (<strong>@pcdvale</strong>), com opção de publicar Stories, Feed ou ambos.
+              </li>
+            </ul>
+          </section>
+
+          <section class="help-section">
+            <h3 class="help-section-title">Classificação de origem da foto</h3>
+            <ul class="help-list">
+              <li><strong>Classe A:</strong> tirada pela câmera no app ou da galeria com EXIF de até 1h e raio de 300 m.</li>
+              <li><strong>Classe B:</strong> atende apenas a um dos critérios de EXIF ou teve número ajustado manualmente.</li>
+              <li><strong>Classe C:</strong> foto da galeria sem EXIF recente e próximo.</li>
+            </ul>
+          </section>
+
+          <section class="help-section">
+            <h3 class="help-section-title">Atalhos de teclado</h3>
+            <dl class="help-shortcuts-list">
+              <div><dt>Próximo item na lista</dt><dd><kbd>J</kbd></dd></div>
+              <div><dt>Item anterior na lista</dt><dd><kbd>K</kbd></dd></div>
+              <div><dt>Próximo pendente</dt><dd><kbd>N</kbd></dd></div>
+              <div><dt>Focar campo de busca</dt><dd><kbd>/</kbd></dd></div>
+              <div><dt>Fechar modal ou confirmação</dt><dd><kbd>Esc</kbd></dd></div>
+              <div><dt>Navegar fotos no lightbox</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd></div>
+            </dl>
+          </section>
+
+          <section class="help-section help-support-box">
+            <h3 class="help-section-title">Suporte técnico</h3>
+            <p class="help-support-text">
+              Precisa relatar uma falha, ajustar permissões ou renovar o acesso do Instagram oficial?
+            </p>
+            <NuxtLink to="/contato" class="login-contact-link" @click="closeHelpDrawer">
+              Falar com a equipe da Vale PcD
+            </NuxtLink>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal do Mapa do Multei no próprio Painel (F8 erro explícito + F39 max-height responsivo) -->
     <div
       v-if="isMulteiMapModalOpen && mapModalTarget"
       ref="multeiMapModalRef"
@@ -406,21 +607,33 @@
       <div class="multei-map-modal-card">
         <header class="multei-map-modal-header">
           <div class="multei-map-modal-headings">
-            <span class="panel-kicker">Local da ocorrência</span>
             <h2 id="multei-map-modal-title" class="multei-map-modal-title">
-              Local no mapa • {{ formatIncidentLocation(mapModalTarget) }}
+              Local no mapa · {{ formatIncidentLocation(mapModalTarget) }}
             </h2>
-            <p class="multei-map-modal-subtitle">
+            <p v-if="mapIncidentsError" class="multei-map-error" role="alert">
+              <PanelIcon name="alert-circle" :size="15" />
+              <span>{{ mapIncidentsError }}</span>
+              <button
+                type="button"
+                class="btn-retry-map-inline"
+                @click="openMulteiLocationModalFor(mapModalTarget)"
+              >
+                Tentar novamente
+              </button>
+            </p>
+            <p v-else class="multei-map-modal-subtitle">
               <template v-if="isLoadingMapIncidents">
                 Carregando ocorrências próximas neste endereço...
               </template>
               <template v-else-if="sameSpotOtherIncidentsCount > 0">
-                <span aria-hidden="true">⚠️</span> Há <strong>{{ sameSpotOtherIncidentsCount }}</strong>
+                <PanelIcon name="alert-triangle" :size="15" />
+                Há <strong>{{ sameSpotOtherIncidentsCount }}</strong>
                 {{ sameSpotOtherIncidentsCount === 1 ? 'outra ocorrência ativa' : 'outras ocorrências ativas' }}
-                num raio de 60m deste local. Clique nos pinos do mapa para comparar fotos e datas.
+                num raio de 60 m deste local. Clique nos pinos do mapa para comparar fotos e datas.
               </template>
               <template v-else>
-                <span aria-hidden="true">✅</span> Clique no pino do mapa para visualizar o card da ocorrência como no Multei.
+                <PanelIcon name="check-circle" :size="15" />
+                Nenhuma outra ocorrência ativa encontrada num raio de 60 m. Clique no pino para ver o card como no Multei.
               </template>
             </p>
             <p class="multei-map-legend">
@@ -436,7 +649,8 @@
               rel="noopener"
               class="btn-open-multei-tab"
             >
-              Ver no mapa completo<NewWindowIcon />
+              <span>Ver no mapa completo</span>
+              <NewWindowIcon />
             </NuxtLink>
             <button
               type="button"
@@ -444,7 +658,8 @@
               aria-label="Fechar mapa do local"
               @click="closeMulteiLocationModal"
             >
-              <span aria-hidden="true">✕</span> Fechar
+              <PanelIcon name="close" :size="15" />
+              <span>Fechar</span>
             </button>
           </div>
         </header>
@@ -461,7 +676,7 @@
             :initial-zoom="18"
             :show-user-location-dot="false"
             :highlight-incident-id="mapModalTarget.ocorrenciaId || mapModalTarget.id"
-            height="520px"
+            height="min(520px, 58dvh)"
             @marker-click="handlePanelMapMarkerClick"
           />
         </div>
@@ -475,7 +690,7 @@
       @close="inspectedMapIncident = null"
     />
 
-    <!-- Modal Lightbox para Inspecionar Foto em Tamanho Grande (diálogo com foco retido, Esc e retorno do foco) -->
+    <!-- Modal Lightbox (F40 botão fixo 44px, F41 alt contextual, F42 navegação Anterior/Próxima e zoom 1×/2×) -->
     <div
       v-if="isLightboxOpen && lightboxPhotoUrl"
       ref="lightboxModalRef"
@@ -485,21 +700,65 @@
       aria-labelledby="painel-lightbox-title"
       @click.self="closePanelLightbox"
     >
+      <button
+        type="button"
+        class="btn-close-lightbox"
+        aria-label="Fechar foto ampliada"
+        @click="closePanelLightbox"
+      >
+        <PanelIcon name="close" :size="18" />
+        <span>Fechar</span>
+      </button>
+
       <div class="lightbox-content">
-        <h2 id="painel-lightbox-title" class="sr-only">Foto ampliada da ocorrência</h2>
-        <button
-          type="button"
-          class="btn-close-lightbox"
-          aria-label="Fechar foto ampliada"
-          @click="closePanelLightbox"
-        >
-          <span aria-hidden="true">✕</span> Fechar
-        </button>
-        <img
-          :src="lightboxPhotoUrl"
-          :alt="lightboxPhotoAlt || 'Foto ampliada da ocorrência'"
-          class="lightbox-img"
-        />
+        <div class="lightbox-toolbar">
+          <h2 id="painel-lightbox-title" class="lightbox-title">
+            {{ lightboxPhotoAlt || 'Foto ampliada da ocorrência' }}
+            <span v-if="lightboxPhotos.length > 1" class="lightbox-counter tabular-nums">
+              ({{ lightboxIndex + 1 }}/{{ lightboxPhotos.length }})
+            </span>
+          </h2>
+          <div class="lightbox-toolbar-actions">
+            <button
+              v-if="lightboxPhotos.length > 1"
+              type="button"
+              class="btn-lightbox-tool"
+              aria-label="Foto anterior"
+              @click="stepLightbox(-1)"
+            >
+              <PanelIcon name="chevron-left" :size="16" />
+              <span>Anterior</span>
+            </button>
+            <button
+              type="button"
+              class="btn-lightbox-tool"
+              :aria-pressed="isLightboxZoomed ? 'true' : 'false'"
+              @click="isLightboxZoomed = !isLightboxZoomed"
+            >
+              <PanelIcon :name="isLightboxZoomed ? 'zoom-out' : 'zoom-in'" :size="16" />
+              <span>{{ isLightboxZoomed ? 'Zoom 1×' : 'Zoom 2×' }}</span>
+            </button>
+            <button
+              v-if="lightboxPhotos.length > 1"
+              type="button"
+              class="btn-lightbox-tool"
+              aria-label="Próxima foto"
+              @click="stepLightbox(1)"
+            >
+              <span>Próxima</span>
+              <PanelIcon name="chevron-right" :size="16" />
+            </button>
+          </div>
+        </div>
+        <div class="lightbox-stage" :class="{ 'is-zoomed': isLightboxZoomed }">
+          <img
+            :src="lightboxPhotoUrl"
+            :alt="lightboxPhotoAlt || 'Foto ampliada da ocorrência'"
+            class="lightbox-img"
+            :class="{ 'is-zoomed': isLightboxZoomed }"
+            @click="isLightboxZoomed = !isLightboxZoomed"
+          />
+        </div>
       </div>
     </div>
   </div>
@@ -512,11 +771,14 @@ import PanelReportsTab from '~/components/multei/panel/PanelReportsTab.vue';
 import PanelPartnerIncidentsTab from '~/components/multei/panel/PanelPartnerIncidentsTab.vue';
 import PanelResolutionsTab from '~/components/multei/panel/PanelResolutionsTab.vue';
 import PanelUsersTab from '~/components/multei/panel/PanelUsersTab.vue';
+import PanelIcon, { type PanelIconName } from '~/components/multei/panel/PanelIcon.vue';
 import { useModalAccessibility } from '~/composables/useModalAccessibility';
 import {
   provideMulteiPanelShared,
   getPanelDistanceMeters as getDistanceMeters,
-  formatPanelIncidentLocation as formatIncidentLocation
+  formatPanelIncidentLocation as formatIncidentLocation,
+  formatResolutionAlertFeedback,
+  type PanelLightboxPhoto
 } from '~/composables/useMulteiPanelShared';
 import { normalizeState } from '~/services/geoService';
 import { normalizeSearchText } from '~/services/ibgeService';
@@ -607,9 +869,8 @@ const resetForgotPasswordState = () => {
   isSendingForgot.value = false;
 };
 
-const toggleForgotPassword = async () => {
-  showForgotPassword.value = !showForgotPassword.value;
-  if (!showForgotPassword.value) return;
+const openForgotPassword = async () => {
+  showForgotPassword.value = true;
   if (!forgotEmail.value) {
     forgotEmail.value = loginEmail.value.trim();
   }
@@ -657,8 +918,96 @@ const handleForgotPassword = async () => {
 };
 
 type PanelSection = 'ocorrencias' | 'denuncias' | 'resolucoes' | 'usuarios' | 'instagram';
+const VALID_PANEL_SECTIONS: PanelSection[] = ['ocorrencias', 'denuncias', 'resolucoes', 'usuarios', 'instagram'];
+const SESSION_STARTED_KEY = 'multei_panel_session_started_at';
+const SESSION_RESUME_KEY = 'multei_panel_resume_section';
+const SESSION_DURATION_MS = 24 * 60 * 60 * 1000;
+const SESSION_WARN_BEFORE_MS = 5 * 60 * 1000;
+
+const route = useRoute();
+const router = useRouter();
 
 const adminMainSection = ref<PanelSection>('ocorrencias');
+const hasVisitedInstagram = ref(false);
+const isHelpDrawerOpen = ref(false);
+const helpDrawerRef = ref<HTMLElement | null>(null);
+const isConfirmingLogout = ref(false);
+const isLoggingOut = ref(false);
+const logoutError = ref('');
+const logoutCancelBtnRef = ref<HTMLButtonElement | null>(null);
+const showSessionExpiryWarning = ref(false);
+const alertDispatchFeedback = ref<{ tone: 'success' | 'warning'; message: string } | null>(null);
+let alertFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
+let sessionExpiryTimer: ReturnType<typeof setInterval> | null = null;
+
+type LiveConnectionStatus = 'live' | 'mock' | 'offline' | 'reconnecting';
+const isBrowserOnline = ref(true);
+const isRealtimeSubscribed = ref(false);
+const realtimeFailed = ref(false);
+
+const liveConnectionStatus = computed<LiveConnectionStatus>(() => {
+  if (!isBrowserOnline.value) return 'offline';
+  if (isDevMockMode.value) return 'mock';
+  if (realtimeFailed.value) return 'reconnecting';
+  return isRealtimeSubscribed.value ? 'live' : 'reconnecting';
+});
+
+const liveStatusLabel = computed(() => {
+  switch (liveConnectionStatus.value) {
+    case 'offline':
+      return 'Offline';
+    case 'mock':
+      return 'Simulado';
+    case 'reconnecting':
+      return 'Reconectando';
+    default:
+      return 'Ao vivo';
+  }
+});
+
+const dirtyCheckers = new Map<string, () => boolean>();
+const registerDirtyChecker = (key: string, checker: () => boolean) => {
+  dirtyCheckers.set(key, checker);
+  return () => {
+    dirtyCheckers.delete(key);
+  };
+};
+
+const hasAnyUnsavedWork = (): boolean => {
+  for (const checker of dirtyCheckers.values()) {
+    try {
+      if (checker()) return true;
+    } catch {}
+  }
+  return false;
+};
+
+const openHelpDrawer = () => {
+  isHelpDrawerOpen.value = true;
+};
+
+const closeHelpDrawer = () => {
+  isHelpDrawerOpen.value = false;
+};
+
+useModalAccessibility({
+  modalRef: helpDrawerRef,
+  isOpen: isHelpDrawerOpen,
+  onRequestClose: () => {
+    closeHelpDrawer();
+    return 'closed';
+  }
+});
+
+const showAlertDispatchFeedback = (feedback: { tone: 'success' | 'warning'; message: string }) => {
+  alertDispatchFeedback.value = feedback;
+  announceSr(feedback.message);
+  if (alertFeedbackTimer) clearTimeout(alertFeedbackTimer);
+  alertFeedbackTimer = setTimeout(() => {
+    alertDispatchFeedback.value = null;
+    alertFeedbackTimer = null;
+  }, feedback.tone === 'warning' ? 14000 : 8000);
+};
 
 // Abas (componentes em components/multei/panel). Cada aba guarda o próprio estado;
 // a casca só orquestra carregamentos, tempo real e contadores das abas.
@@ -676,7 +1025,7 @@ const panelUsersCount = ref(0);
 interface PanelModuleTab {
   id: PanelSection;
   label: string;
-  icon: string;
+  icon: PanelIconName;
   badge: number | null;
   badgeSuffix: string;
 }
@@ -687,7 +1036,7 @@ const moduleTabs = computed<PanelModuleTab[]>(() => {
     tabs.push({
       id: 'ocorrencias',
       label: 'Reportes para moderar',
-      icon: '🚨',
+      icon: 'flag',
       badge: reportsPendingCount.value,
       badgeSuffix: 'pendentes'
     });
@@ -695,14 +1044,14 @@ const moduleTabs = computed<PanelModuleTab[]>(() => {
   tabs.push({
     id: 'denuncias',
     label: isAdminRole.value ? 'Ocorrências' : 'Ocorrências da cidade',
-    icon: '📍',
+    icon: 'map-pin',
     badge: partnerTabBadgeCount.value,
     badgeSuffix: 'em aberto'
   });
   tabs.push({
     id: 'resolucoes',
     label: 'Resoluções de cidadãos',
-    icon: '✅',
+    icon: 'check-circle',
     badge: resolutionsPendingCount.value,
     badgeSuffix: 'pendentes'
   });
@@ -710,11 +1059,11 @@ const moduleTabs = computed<PanelModuleTab[]>(() => {
     tabs.push({
       id: 'usuarios',
       label: 'Usuários',
-      icon: '👥',
+      icon: 'users',
       badge: panelUsersCount.value > 0 ? panelUsersCount.value : null,
       badgeSuffix: 'cadastrados'
     });
-    tabs.push({ id: 'instagram', label: 'Instagram', icon: '📸', badge: null, badgeSuffix: '' });
+    tabs.push({ id: 'instagram', label: 'Instagram', icon: 'instagram', badge: null, badgeSuffix: '' });
   }
   return tabs;
 });
@@ -759,17 +1108,30 @@ const handleModuleTabKeydown = (event: KeyboardEvent, idx: number) => {
 
 const liveMonitorDescription = computed(() => {
   if (!userProfile.value) return '';
+  if (liveConnectionStatus.value === 'offline') {
+    return ': sem conexão com a internet; atualizações em tempo real pausadas';
+  }
+  if (liveConnectionStatus.value === 'mock') {
+    return ': ambiente local com dados simulados de Belo Horizonte';
+  }
+  if (liveConnectionStatus.value === 'reconnecting') {
+    return ': tentando restabelecer a atualização automática';
+  }
   return userProfile.value.role === 'admin'
     ? ': atualização automática de novos reportes, resoluções e ocorrências'
     : `: atualização automática de novas ocorrências em ${userProfile.value.cidade || 'sua cidade'}`;
 });
 
 const isLightboxOpen = ref(false);
-const lightboxPhotoUrl = ref('');
-const lightboxPhotoAlt = ref('');
+const lightboxPhotos = ref<PanelLightboxPhoto[]>([]);
+const lightboxIndex = ref(0);
+const isLightboxZoomed = ref(false);
+const lightboxPhotoUrl = computed(() => lightboxPhotos.value[lightboxIndex.value]?.url || '');
+const lightboxPhotoAlt = computed(() => lightboxPhotos.value[lightboxIndex.value]?.alt || '');
 const isMulteiMapModalOpen = ref(false);
 const mapModalTarget = ref<any | null>(null);
 const isLoadingMapIncidents = ref(false);
+const mapIncidentsError = ref('');
 const nearbyMapIncidents = ref<any[]>([]);
 const inspectedMapIncident = ref<any | null>(null);
 const srAnnouncement = ref('');
@@ -777,16 +1139,37 @@ const srAnnouncement = ref('');
 let unsubscribeAuth: (() => void) | null = null;
 let unsubscribeLiveEvents: (() => void) | null = null;
 
-const openPanelLightbox = (url?: string, alt?: string) => {
-  if (!url) return;
-  lightboxPhotoUrl.value = url;
-  lightboxPhotoAlt.value = String(alt || '').trim();
+const openPanelLightbox = (
+  urlOrPhotos?: string | PanelLightboxPhoto[],
+  altOrIndex?: string | number
+) => {
+  if (Array.isArray(urlOrPhotos)) {
+    const clean = urlOrPhotos.filter((p) => p && p.url);
+    if (clean.length === 0) return;
+    lightboxPhotos.value = clean;
+    const rawIdx = typeof altOrIndex === 'number' ? altOrIndex : 0;
+    lightboxIndex.value = Math.max(0, Math.min(clean.length - 1, rawIdx));
+  } else {
+    if (!urlOrPhotos) return;
+    lightboxPhotos.value = [{ url: urlOrPhotos, alt: String(altOrIndex || '').trim() }];
+    lightboxIndex.value = 0;
+  }
+  isLightboxZoomed.value = false;
   isLightboxOpen.value = true;
+};
+
+const stepLightbox = (delta: number) => {
+  const total = lightboxPhotos.value.length;
+  if (total <= 1) return;
+  lightboxIndex.value = (lightboxIndex.value + delta + total) % total;
+  isLightboxZoomed.value = false;
 };
 
 const closePanelLightbox = () => {
   isLightboxOpen.value = false;
-  lightboxPhotoAlt.value = '';
+  isLightboxZoomed.value = false;
+  lightboxPhotos.value = [];
+  lightboxIndex.value = 0;
 };
 
 const handleSkipToContent = (event: MouseEvent) => {
@@ -1098,6 +1481,7 @@ const openMulteiLocationModalFor = async (target: any) => {
   mapModalTarget.value = target;
   isMulteiMapModalOpen.value = true;
   isLoadingMapIncidents.value = true;
+  mapIncidentsError.value = '';
   nearbyMapIncidents.value = [];
   try {
     const list = await fetchIncidentsByVisibleArea({
@@ -1110,6 +1494,8 @@ const openMulteiLocationModalFor = async (target: any) => {
     });
     nearbyMapIncidents.value = Array.isArray(list) ? list : [];
   } catch (err) {
+    mapIncidentsError.value =
+      'Não foi possível verificar ocorrências próximas neste local. Tente novamente antes de descartar duplicidade.';
     console.warn('[painel] Erro ao carregar ocorrências próximas no mapa:', err);
   } finally {
     isLoadingMapIncidents.value = false;
@@ -1119,6 +1505,7 @@ const openMulteiLocationModalFor = async (target: any) => {
 const closeMulteiLocationModal = () => {
   isMulteiMapModalOpen.value = false;
   mapModalTarget.value = null;
+  mapIncidentsError.value = '';
   inspectedMapIncident.value = null;
 };
 
@@ -1148,19 +1535,62 @@ const announceSr = (msg: string) => {
   }, 50);
 };
 
-const switchAdminMainSection = async (section: PanelSection) => {
-  if (!isAdminRole.value && section !== 'denuncias' && section !== 'resolucoes') {
-    adminMainSection.value = 'denuncias';
-    return;
+const resolveInitialSection = (role: MulteiPanelUserProfile['role']): PanelSection => {
+  const fallback: PanelSection = role === 'admin' ? 'ocorrencias' : 'denuncias';
+  const queryTab = String(route.query.tab || '').trim() as PanelSection;
+  if (VALID_PANEL_SECTIONS.includes(queryTab)) {
+    if (role === 'admin' || queryTab === 'denuncias' || queryTab === 'resolucoes') {
+      return queryTab;
+    }
   }
-  adminMainSection.value = section;
-  if (section === 'usuarios') {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = window.sessionStorage.getItem(SESSION_RESUME_KEY) as PanelSection | null;
+      window.sessionStorage.removeItem(SESSION_RESUME_KEY);
+      if (saved && VALID_PANEL_SECTIONS.includes(saved)) {
+        if (role === 'admin' || saved === 'denuncias' || saved === 'resolucoes') {
+          return saved;
+        }
+      }
+    } catch {}
+  }
+  return fallback;
+};
+
+const syncSectionToUrl = (section: PanelSection, mode: 'push' | 'replace' = 'push') => {
+  if (typeof window === 'undefined') return;
+  if (String(route.query.tab || '') === section) return;
+  const nextQuery = { ...route.query, tab: section };
+  if (mode === 'push') {
+    void router.push({ query: nextQuery }).catch(() => {});
+  } else {
+    void router.replace({ query: nextQuery }).catch(() => {});
+  }
+};
+
+const switchAdminMainSection = async (section: PanelSection, options?: { syncUrl?: boolean }) => {
+  const resolved: PanelSection =
+    !isAdminRole.value && section !== 'denuncias' && section !== 'resolucoes' ? 'denuncias' : section;
+  adminMainSection.value = resolved;
+  if (resolved === 'instagram') {
+    hasVisitedInstagram.value = true;
+  }
+  if (options?.syncUrl !== false) {
+    syncSectionToUrl(resolved, 'push');
+  }
+  if (resolved === 'usuarios') {
     await usersTabRef.value?.ensureLoaded();
-  } else if (section === 'denuncias') {
+  } else if (resolved === 'denuncias') {
     await partnerTabRef.value?.ensureLoaded();
-  } else if (section === 'resolucoes') {
+  } else if (resolved === 'resolucoes') {
     await resolutionsTabRef.value?.ensureLoaded();
   }
+};
+
+const openResolutionForOccurrence = async (ocorrenciaId: string) => {
+  await switchAdminMainSection('resolucoes');
+  await nextTick();
+  await resolutionsTabRef.value?.focusIncident(ocorrenciaId);
 };
 
 provideMulteiPanelShared({
@@ -1168,7 +1598,9 @@ provideMulteiPanelShared({
   isAdminRole,
   announceSr,
   openPanelLightbox,
-  openMulteiLocationModalFor
+  openMulteiLocationModalFor,
+  registerDirtyChecker,
+  openResolutionForOccurrence
 });
 
 // Carga inicial após login/restauração de sessão (aguarda as abas montarem).
@@ -1519,12 +1951,14 @@ const stopPanelRealtime = () => {
   }
   unsubscribePanelChanges = null;
   panelRealtimeKey = '';
+  isRealtimeSubscribed.value = false;
 };
 
 const startPanelRealtime = (profile: MulteiPanelUserProfile | null) => {
   if (typeof window === 'undefined') return;
   if (!profile) {
     stopPanelRealtime();
+    realtimeFailed.value = false;
     return;
   }
   const role: 'admin' | 'parceria' = profile.role === 'admin' ? 'admin' : 'parceria';
@@ -1535,14 +1969,18 @@ const startPanelRealtime = (profile: MulteiPanelUserProfile | null) => {
   stopPanelRealtime();
   panelRealtimeSinceIso = new Date().toISOString();
   panelRealtimeKey = key;
+  realtimeFailed.value = false;
   try {
     unsubscribePanelChanges = subscribePanelChanges(
       { role, cidadeKey: cidadeKey || undefined, sinceIso: panelRealtimeSinceIso },
       handlePanelChange
     );
+    isRealtimeSubscribed.value = Boolean(unsubscribePanelChanges);
   } catch {
     unsubscribePanelChanges = null;
     panelRealtimeKey = '';
+    isRealtimeSubscribed.value = false;
+    realtimeFailed.value = true;
   }
 };
 
@@ -1555,7 +1993,7 @@ const resetPanelLiveState = () => {
 const handlePartnerResolutionSubmitted = (incident?: any) => {
   suppressResolutionToastUntil = Date.now() + 15000;
   void resolutionsTabRef.value?.refresh({ silent: true });
-  // "Me avise quando resolver": dispara em segundo plano (não bloqueia o painel)
+  // "Me avise quando resolver": dispara em segundo plano e informa o desfecho real ao operador (F4)
   if (incident?.id && incident.natureza === 'urbana') {
     void triggerResolutionAlerts(
       {
@@ -1572,7 +2010,9 @@ const handlePartnerResolutionSubmitted = (incident?: any) => {
         timestamp: incident.timestamp || incident.data
       },
       'declaracao'
-    );
+    ).then((result) => {
+      showAlertDispatchFeedback(formatResolutionAlertFeedback(result, 'Correção publicada no mapa'));
+    });
   }
 };
 
@@ -1583,7 +2023,7 @@ const handleResolutionReviewed = (payload: {
 }) => {
   // Sincroniza a lista de denúncias caso já tenha sido carregada nesta sessão
   partnerTabRef.value?.applyResolutionReview(payload);
-  // Correção de cidadão confirmada → avisa quem pediu para acompanhar
+  // Correção de cidadão confirmada → avisa quem pediu para acompanhar e reporta o desfecho (F3)
   const upd = payload.updated;
   if (payload.decision === 'procedente' && upd?.ocorrenciaId && (upd.natureza || 'urbana') === 'urbana') {
     void triggerResolutionAlerts(
@@ -1601,7 +2041,9 @@ const handleResolutionReviewed = (payload: {
         timestamp: upd.ocorrenciaData
       },
       'confirmacao'
-    );
+    ).then((result) => {
+      showAlertDispatchFeedback(formatResolutionAlertFeedback(result, 'Correção confirmada no mapa'));
+    });
   }
 };
 
@@ -1650,13 +2092,14 @@ const handleLogin = async () => {
     loginPassword.value = '';
     resetForgotPasswordState();
     announceSr('Login realizado com sucesso.');
-    if (profile.role === 'admin') {
-      adminMainSection.value = 'ocorrencias';
-    } else {
-      adminMainSection.value = 'denuncias';
-    }
+    const initialSection = resolveInitialSection(profile.role);
+    adminMainSection.value = initialSection;
+    if (initialSection === 'instagram') hasVisitedInstagram.value = true;
+    syncSectionToUrl(initialSection, 'replace');
+    markSessionStarted(true);
     startPanelRealtime(profile);
     await loadInitialPanelData(profile.role);
+    if (initialSection === 'usuarios') await usersTabRef.value?.ensureLoaded();
   } catch (err: any) {
     const rawError = `${err?.code || ''} ${err?.message || ''}`.toLowerCase();
     if (
@@ -1670,11 +2113,11 @@ const handleLogin = async () => {
     } else if (rawError.includes('password-does-not-meet-requirements')) {
       // Política de senha do Firebase com "forçar atualização no login": a senha atual é antiga/fraca
       loginError.value =
-        'Por segurança, sua senha precisa ser atualizada: use pelo menos 6 caracteres, com letra maiúscula, letra minúscula, número e caractere especial. Enviamos abaixo a opção de criar uma nova senha por e-mail.';
+        'Por segurança, sua senha precisa ser atualizada: use pelo menos 6 caracteres, com letra maiúscula, letra minúscula, número e caractere especial. Abrimos abaixo a opção de criar uma nova senha por e-mail.';
       loginErrorField.value = 'password';
       forgotEmail.value = loginEmail.value.trim();
       if (!showForgotPassword.value) {
-        await toggleForgotPassword();
+        await openForgotPassword();
       }
     } else if (rawError.includes('invalid-email')) {
       loginError.value = 'O formato do e-mail informado é inválido. Verifique e tente novamente.';
@@ -1707,13 +2150,138 @@ const handleLogin = async () => {
   }
 };
 
+const markSessionStarted = (force = false) => {
+  if (typeof window === 'undefined') return;
+  try {
+    if (force || !window.sessionStorage.getItem(SESSION_STARTED_KEY)) {
+      window.sessionStorage.setItem(SESSION_STARTED_KEY, String(Date.now()));
+    }
+  } catch {}
+  showSessionExpiryWarning.value = false;
+};
+
+const checkSessionExpiryWarning = () => {
+  if (!userProfile.value || typeof window === 'undefined') {
+    showSessionExpiryWarning.value = false;
+    return;
+  }
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_STARTED_KEY);
+    const startedAt = Number.parseInt(raw || '', 10);
+    if (!Number.isFinite(startedAt)) return;
+    const remaining = SESSION_DURATION_MS - (Date.now() - startedAt);
+    showSessionExpiryWarning.value = remaining > 0 && remaining <= SESSION_WARN_BEFORE_MS;
+  } catch {}
+};
+
+const extendSessionWindow = async () => {
+  markSessionStarted(true);
+  announceSr('Sessão renovada neste dispositivo.');
+};
+
+const requestLogout = async () => {
+  logoutError.value = '';
+  if (hasAnyUnsavedWork()) {
+    isConfirmingLogout.value = true;
+    await nextTick();
+    logoutCancelBtnRef.value?.focus();
+    return;
+  }
+  await handleLogout();
+};
+
+const cancelLogoutConfirm = () => {
+  isConfirmingLogout.value = false;
+};
+
 const handleLogout = async () => {
+  if (isLoggingOut.value) return;
+  isLoggingOut.value = true;
+  logoutError.value = '';
   try {
     resetPanelLiveState();
     await signOutMulteiPanel();
+    isConfirmingLogout.value = false;
+    showSessionExpiryWarning.value = false;
+    hasVisitedInstagram.value = false;
+    alertDispatchFeedback.value = null;
+    try {
+      window.sessionStorage.removeItem(SESSION_STARTED_KEY);
+      window.sessionStorage.removeItem(SESSION_RESUME_KEY);
+    } catch {}
     userProfile.value = null;
     resetAllTabsState();
-  } catch {}
+  } catch {
+    logoutError.value = 'Não foi possível encerrar a sessão agora. Verifique sua conexão e tente novamente.';
+  } finally {
+    isLoggingOut.value = false;
+  }
+};
+
+const handleOnlineStatusChange = () => {
+  if (typeof navigator === 'undefined') return;
+  isBrowserOnline.value = navigator.onLine !== false;
+  if (isBrowserOnline.value && userProfile.value && !isRealtimeSubscribed.value) {
+    startPanelRealtime(userProfile.value);
+  }
+};
+
+const handleGlobalPanelKeydown = (event: KeyboardEvent) => {
+  if (isLightboxOpen.value) {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      stepLightbox(-1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      stepLightbox(1);
+    }
+    return;
+  }
+
+  if (!userProfile.value || isMulteiMapModalOpen.value || isHelpDrawerOpen.value || inspectedMapIncident.value) {
+    return;
+  }
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+  const target = event.target as HTMLElement | null;
+  const tag = (target?.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+    return;
+  }
+
+  const activeRef: any =
+    adminMainSection.value === 'ocorrencias'
+      ? reportsTabRef.value
+      : adminMainSection.value === 'denuncias'
+        ? partnerTabRef.value
+        : adminMainSection.value === 'resolucoes'
+          ? resolutionsTabRef.value
+          : adminMainSection.value === 'usuarios'
+            ? usersTabRef.value
+            : null;
+  if (!activeRef) return;
+
+  if (event.key === '/') {
+    if (typeof activeRef.focusSearch === 'function') {
+      event.preventDefault();
+      activeRef.focusSearch();
+    }
+  } else if (event.key === 'j' || event.key === 'J') {
+    if (typeof activeRef.selectAdjacent === 'function') {
+      event.preventDefault();
+      activeRef.selectAdjacent(1);
+    }
+  } else if (event.key === 'k' || event.key === 'K') {
+    if (typeof activeRef.selectAdjacent === 'function') {
+      event.preventDefault();
+      activeRef.selectAdjacent(-1);
+    }
+  } else if (event.key === 'n' || event.key === 'N') {
+    if (typeof activeRef.selectNextPending === 'function') {
+      event.preventDefault();
+      activeRef.selectNextPending();
+    }
+  }
 };
 
 const handleDevQuickLogin = async (email: string) => {
@@ -1806,8 +2374,23 @@ watch(adminMainSection, () => {
   suppressPanelAds();
 });
 
+watch(
+  () => route.query.tab,
+  (rawTab) => {
+    if (!userProfile.value) return;
+    const candidate = String(rawTab || '').trim() as PanelSection;
+    if (!VALID_PANEL_SECTIONS.includes(candidate) || candidate === adminMainSection.value) return;
+    void switchAdminMainSection(candidate, { syncUrl: false });
+  }
+);
+
 onMounted(() => {
   isDevMockMode.value = isFirebaseMockEnabled();
+  isBrowserOnline.value = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  window.addEventListener('online', handleOnlineStatusChange);
+  window.addEventListener('offline', handleOnlineStatusChange);
+  window.addEventListener('keydown', handleGlobalPanelKeydown);
+  sessionExpiryTimer = setInterval(checkSessionExpiryWarning, 60 * 1000);
   suppressPanelAds();
 
   if (typeof MutationObserver !== 'undefined' && document.body) {
@@ -1837,21 +2420,30 @@ onMounted(() => {
       if (wasAlreadyLoggedIn) {
         return;
       }
-      if (profile?.role === 'admin') {
-        adminMainSection.value = 'ocorrencias';
-        await loadInitialPanelData('admin');
-      } else if (profile) {
-        adminMainSection.value = 'denuncias';
+      if (profile) {
+        const initialSection = resolveInitialSection(profile.role);
+        adminMainSection.value = initialSection;
+        if (initialSection === 'instagram') hasVisitedInstagram.value = true;
+        syncSectionToUrl(initialSection, 'replace');
+        markSessionStarted(false);
         await loadInitialPanelData(profile.role);
+        if (initialSection === 'usuarios') {
+          await usersTabRef.value?.ensureLoaded();
+        }
       } else {
         resetPanelLiveState();
         resetAllTabsState();
       }
     },
     () => {
+      try {
+        window.sessionStorage.setItem(SESSION_RESUME_KEY, adminMainSection.value);
+        window.sessionStorage.removeItem(SESSION_STARTED_KEY);
+      } catch {}
+      showSessionExpiryWarning.value = false;
       resetPanelLiveState();
       resetAllTabsState();
-      loginError.value = 'Sua sessão de 24 horas expirou. Por favor, faça login novamente.';
+      loginError.value = 'Sua sessão de 24 horas expirou. Faça login novamente para retomar de onde parou.';
       announceSr(loginError.value);
     }
   );
@@ -1943,82 +2535,122 @@ onBeforeUnmount(() => {
   if (typeof unsubscribeLiveEvents === 'function') {
     unsubscribeLiveEvents();
   }
+  window.removeEventListener('online', handleOnlineStatusChange);
+  window.removeEventListener('offline', handleOnlineStatusChange);
+  window.removeEventListener('keydown', handleGlobalPanelKeydown);
+  if (sessionExpiryTimer) {
+    clearInterval(sessionExpiryTimer);
+    sessionExpiryTimer = null;
+  }
+  if (alertFeedbackTimer) {
+    clearTimeout(alertFeedbackTimer);
+    alertFeedbackTimer = null;
+  }
   stopPanelRealtime();
   stopLiveToastTicker();
 });
 </script>
 
-<style scoped src="../../assets/css/multei-panel.css"></style>
+<style src="../../assets/css/multei-panel.css"></style>
 
 <style scoped>
 .painel-page {
+  color-scheme: light;
   --pp-text-primary: #0f172a;
-  --pp-text-secondary: #1e293b;
+  --pp-text-secondary: #475569;
+  --pp-text-placeholder: #5b697c;
   --pp-surface: #ffffff;
   --pp-surface-alt: #f8fafc;
+  --pp-surface-hover: #e2e8f0;
+  --pp-surface-disabled: #e2e8f0;
   --pp-border: #cbd5e1;
   --pp-border-strong: #64748b;
-  --pp-accent: #4a044e;
-  --pp-accent-hover: #2e0231;
+  --pp-border-input: #64748b;
+  --pp-accent: #86007d;
+  --pp-accent-hover: #6a0063;
+  --pp-accent-ink: #7a0072;
   --pp-accent-text: #ffffff;
-  --pp-selected-bg: #fdf4ff;
-  --pp-selected-border: #701a75;
+  --pp-selected-bg: #fdf2fc;
+  --pp-selected-border: #c06cb9;
+  --pp-tab-badge-bg: #e2e8f0;
+  --pp-tab-badge-active-bg: rgba(255, 255, 255, 0.22);
+  --pp-skeleton-bg: #e2e8f0;
+  --pp-btn-radius: 10px;
+
+  --pp-z-corner: 6;
+  --pp-z-toast: 8000;
+  --pp-z-drawer: 9000;
+  --pp-z-modal-ig: 9200;
+  --pp-z-modal-map: 9500;
+  --pp-z-lightbox: 9999;
+  --pp-z-skip: 999999;
 
   --pp-green-bg: #ecfdf5;
-  --pp-green-border: #047857;
-  --pp-green-text: #064e3b;
+  --pp-green-border: #34d399;
+  --pp-green-text: #065f46;
 
   --pp-red-bg: #fef2f2;
-  --pp-red-border: #991b1b;
-  --pp-red-text: #7f1d1d;
+  --pp-red-border: #f87171;
+  --pp-red-text: #991b1b;
 
-  /* Ação destrutiva sólida (texto branco: contraste ≥ 6:1 nos dois temas) */
-  --pp-danger-border: #991b1b;
+  /* Ação destrutiva sólida (texto branco: contraste 6.47:1 AA+ nos dois temas) */
+  --pp-danger-border: #b91c1c;
   --pp-danger-solid: #b91c1c;
+  --pp-danger-solid-hover: #991b1b;
   --pp-danger-solid-text: #ffffff;
 
   --pp-amber-bg: #fffbeb;
-  --pp-amber-border: #92400e;
+  --pp-amber-border: #f59e0b;
   --pp-amber-text: #78350f;
 
-  --pp-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230f172a' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5L10 12.5L15 7.5'/%3E%3C/svg%3E");
+  --pp-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230f172a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5L10 12.5L15 7.5'/%3E%3C/svg%3E");
 
-  max-width: 1240px;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: 1.75rem 1.25rem 4rem;
+  padding: 1.5rem 1.25rem 4rem;
 }
 
 .painel-page.theme-dark,
 :global([data-theme="dark"] .painel-page) {
-  --pp-text-primary: #ffffff;
-  --pp-text-secondary: #e2e8f0;
-  --pp-surface: #171c26;
-  --pp-surface-alt: #0f131a;
+  color-scheme: dark;
+  --pp-text-primary: #f8fafc;
+  --pp-text-secondary: #cbd5e1;
+  --pp-text-placeholder: #94a3b8;
+  --pp-surface: #131c2e;
+  --pp-surface-alt: #1a253a;
+  --pp-surface-hover: #263552;
+  --pp-surface-disabled: #0f172a;
   --pp-border: #334155;
   --pp-border-strong: #94a3b8;
-  --pp-accent: #f0abfc;
-  --pp-accent-hover: #f5d0fe;
-  --pp-accent-text: #0f172a;
+  --pp-border-input: #64748b;
+  --pp-accent: #a21caf;
+  --pp-accent-hover: #86198f;
+  --pp-accent-ink: #f5b8f0;
+  --pp-accent-text: #ffffff;
   --pp-selected-bg: #2e1035;
-  --pp-selected-border: #f0abfc;
+  --pp-selected-border: #c026d3;
+  --pp-tab-badge-bg: #24324c;
+  --pp-tab-badge-active-bg: rgba(255, 255, 255, 0.22);
+  --pp-skeleton-bg: #24324c;
 
-  --pp-green-bg: #022c22;
-  --pp-green-border: #6ee7b7;
-  --pp-green-text: #ecfdf5;
+  --pp-green-bg: #052e23;
+  --pp-green-border: #10b981;
+  --pp-green-text: #a7f3d0;
 
-  --pp-red-bg: #450a0a;
-  --pp-red-border: #fca5a5;
-  --pp-red-text: #fef2f2;
+  --pp-red-bg: #2d0c0e;
+  --pp-red-border: #f87171;
+  --pp-red-text: #fecaca;
 
-  --pp-danger-border: #fca5a5;
+  --pp-danger-border: #f87171;
   --pp-danger-solid: #b91c1c;
+  --pp-danger-solid-hover: #991b1b;
   --pp-danger-solid-text: #ffffff;
 
-  --pp-amber-bg: #451a03;
-  --pp-amber-border: #fcd34d;
-  --pp-amber-text: #fffbeb;
+  --pp-amber-bg: #2c1a05;
+  --pp-amber-border: #f59e0b;
+  --pp-amber-text: #fde68a;
 
-  --pp-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5L10 12.5L15 7.5'/%3E%3C/svg%3E");
+  --pp-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23f8fafc' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5L10 12.5L15 7.5'/%3E%3C/svg%3E");
 }
 
 /* Barra Superior */
@@ -2027,14 +2659,50 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0.85rem;
-  margin-bottom: 1.75rem;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.top-nav-brand-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.panel-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding-right: 0.75rem;
+  border-right: 1px solid var(--pp-border);
+}
+
+.panel-brand-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--pp-accent);
+  color: var(--pp-accent-text);
+  flex-shrink: 0;
+}
+
+.panel-brand-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--pp-text-primary);
+  white-space: nowrap;
 }
 
 .top-nav-left {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
@@ -2042,61 +2710,74 @@ onBeforeUnmount(() => {
 .btn-secondary-nav {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.42rem;
+  min-height: 38px;
   background: var(--pp-surface);
   color: var(--pp-text-primary);
-  font-weight: 800;
-  font-size: 0.9rem;
-  padding: 0.6rem 1.15rem;
-  border-radius: 9999px;
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: var(--pp-btn-radius);
   text-decoration: none;
-  border: 2px solid var(--pp-border-strong);
-  transition: all 0.2s ease;
+  border: 1px solid var(--pp-border);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .btn-back-multei:hover,
 .btn-secondary-nav:hover {
-  background: var(--pp-accent);
-  color: var(--pp-accent-text);
-  border-color: var(--pp-accent);
+  background: var(--pp-surface-hover);
+  border-color: var(--pp-border-strong);
 }
 
-.back-icon {
-  width: 17px;
-  height: 17px;
-}
-
+/* F38: raio 14px para não deformar em cápsula ao quebrar em várias linhas */
 .user-session-bar {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.5rem 0.65rem;
   flex-wrap: wrap;
   background: var(--pp-surface);
-  border: 1.5px solid var(--pp-border);
-  padding: 0.4rem 0.85rem;
-  border-radius: 9999px;
+  border: 1px solid var(--pp-border);
+  padding: 0.4rem 0.7rem;
+  border-radius: 14px;
 }
 
 .live-monitor-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  font-size: 0.76rem;
-  font-weight: 800;
-  padding: 0.22rem 0.65rem;
+  gap: 0.38rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.2rem 0.6rem;
   border-radius: 9999px;
   background: var(--pp-green-bg);
   color: var(--pp-green-text);
-  border: 1.5px solid var(--pp-green-border);
+  border: 1px solid var(--pp-green-border);
+}
+
+.live-monitor-badge.is-offline,
+.live-monitor-badge.is-reconnecting,
+.live-monitor-badge.is-mock {
+  background: var(--pp-amber-bg);
+  color: var(--pp-amber-text);
+  border-color: var(--pp-amber-border);
 }
 
 .live-monitor-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #10b981;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+  background: var(--pp-green-border);
   animation: liveDotPulse 2s ease-in-out infinite;
+}
+
+.live-monitor-badge.is-offline .live-monitor-dot,
+.live-monitor-badge.is-mock .live-monitor-dot {
+  background: var(--pp-amber-border);
+  animation: none;
+}
+
+.live-monitor-badge.is-reconnecting .live-monitor-dot {
+  background: var(--pp-amber-border);
 }
 
 @keyframes liveDotPulse {
@@ -2105,74 +2786,227 @@ onBeforeUnmount(() => {
     transform: scale(1);
   }
   50% {
-    opacity: 0.55;
+    opacity: 0.45;
     transform: scale(0.88);
   }
 }
 
-.live-panel-toast {
+.btn-session-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 34px;
+  padding: 0.3rem 0.65rem;
+  border-radius: var(--pp-btn-radius);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--pp-text-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn-session-help:hover {
+  background: var(--pp-surface-hover);
+}
+
+/* F37: botão Sair neutro e discreto */
+.btn-logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 34px;
+  background: var(--pp-surface-alt);
+  color: var(--pp-text-primary);
+  border: 1px solid var(--pp-border);
+  font-weight: 600;
+  font-size: 0.82rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--pp-btn-radius);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-logout:hover:not(:disabled) {
+  background: var(--pp-surface-hover);
+  border-color: var(--pp-border-strong);
+}
+
+.btn-logout:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Banners inline de sessão / e-mails */
+.session-inline-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
   flex-wrap: wrap;
-  background: var(--pp-selected-bg);
-  border: 2px solid var(--pp-selected-border);
-  border-radius: 16px;
-  padding: 0.9rem 1.15rem;
-  margin-bottom: 1.25rem;
-  box-shadow: 0 10px 26px rgba(112, 26, 117, 0.14);
+  gap: 0.65rem 1rem;
+  padding: 0.78rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: 12px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  border: 1px solid var(--pp-border);
+}
+
+.session-inline-banner.is-warning {
+  background: var(--pp-amber-bg);
+  border-color: var(--pp-amber-border);
+  color: var(--pp-amber-text);
+}
+
+.session-inline-banner.is-error {
+  background: var(--pp-red-bg);
+  border-color: var(--pp-red-border);
+  color: var(--pp-red-text);
+}
+
+.session-inline-banner.is-success {
+  background: var(--pp-green-bg);
+  border-color: var(--pp-green-border);
+  color: var(--pp-green-text);
+}
+
+.session-inline-banner-copy {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex: 1 1 260px;
+}
+
+.session-inline-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.btn-session-inline-secondary,
+.btn-session-inline-danger {
+  min-height: 36px;
+  padding: 0.38rem 0.85rem;
+  border-radius: var(--pp-btn-radius);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn-session-inline-secondary {
+  background: var(--pp-surface);
+  color: var(--pp-text-primary);
+  border: 1px solid var(--pp-border-strong);
+}
+
+.btn-session-inline-secondary:hover {
+  background: var(--pp-surface-hover);
+}
+
+.btn-session-inline-danger {
+  background: var(--pp-danger-solid);
+  color: var(--pp-danger-solid-text);
+  border: 1px solid var(--pp-danger-solid);
+}
+
+.btn-session-inline-danger:hover {
+  background: var(--pp-danger-solid-hover);
+}
+
+/* F20: Fila de notificações fixa no canto inferior direito (não empurra o conteúdo) */
+.live-toast-region {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: var(--pp-z-toast);
+  width: min(420px, calc(100vw - 2rem));
+  pointer-events: none;
+}
+
+.live-toast-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.live-panel-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  background: var(--pp-surface);
+  border: 1.5px solid var(--pp-selected-border);
+  border-radius: 14px;
+  padding: 0.8rem 0.95rem;
+  box-shadow: 0 14px 32px -8px rgba(15, 23, 42, 0.28);
 }
 
 .live-panel-toast-body {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
+  align-items: flex-start;
+  gap: 0.65rem;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .live-panel-toast-icon {
-  font-size: 1.35rem;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--pp-selected-bg);
+  color: var(--pp-accent-ink);
   flex-shrink: 0;
 }
 
 .live-panel-toast-texts {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 0.12rem;
   min-width: 0;
 }
 
 .live-panel-toast-title {
-  font-size: 0.96rem;
-  font-weight: 900;
+  font-size: 0.86rem;
+  font-weight: 700;
   color: var(--pp-text-primary);
+  line-height: 1.3;
 }
 
 .live-panel-toast-subtitle {
-  font-size: 0.85rem;
-  font-weight: 700;
+  font-size: 0.78rem;
+  font-weight: 400;
   color: var(--pp-text-secondary);
+  line-height: 1.35;
 }
 
 .live-panel-toast-actions {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.4rem;
   flex-shrink: 0;
 }
 
 .btn-live-toast-view {
   background: var(--pp-accent);
   color: var(--pp-accent-text);
-  border: 2px solid var(--pp-accent);
-  font-weight: 800;
-  font-size: 0.84rem;
-  padding: 0.45rem 0.95rem;
-  border-radius: 9999px;
+  border: 1px solid var(--pp-accent);
+  font-weight: 600;
+  font-size: 0.8rem;
+  min-height: 36px;
+  padding: 0.35rem 0.8rem;
+  border-radius: var(--pp-btn-radius);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .btn-live-toast-view:hover {
@@ -2181,50 +3015,35 @@ onBeforeUnmount(() => {
 }
 
 .btn-live-toast-dismiss {
-  background: var(--pp-surface);
+  background: var(--pp-surface-alt);
   color: var(--pp-text-primary);
-  border: 1.5px solid var(--pp-border-strong);
-  font-weight: 800;
-  font-size: 0.84rem;
-  width: 32px;
-  height: 32px;
-  border-radius: 9999px;
+  border: 1px solid var(--pp-border);
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: var(--pp-btn-radius);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn-live-toast-dismiss:hover {
+  background: var(--pp-surface-hover);
 }
 
 .live-toast-fade-enter-active,
 .live-toast-fade-leave-active {
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
 .live-toast-fade-enter-from,
 .live-toast-fade-leave-to {
   opacity: 0;
-  transform: translateY(-6px);
+  transform: translateY(10px);
 }
 
-/* Fila de notificações em tempo real */
-.live-toast-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.live-toast-list:not(:empty) {
-  margin-bottom: 1.25rem;
-}
-
-.live-toast-list .live-panel-toast {
-  margin-bottom: 0;
-}
-
-/* Atalho "Pular para o conteúdo" (visível apenas ao receber foco) */
+/* Atalho "Pular para o conteúdo" */
 .painel-skip-link {
   position: absolute;
   left: -9999px;
@@ -2240,12 +3059,12 @@ onBeforeUnmount(() => {
   left: 20px;
   width: auto;
   height: auto;
-  z-index: 999999;
-  padding: 0.6rem 1.1rem;
-  border-radius: 9999px;
+  z-index: var(--pp-z-skip);
+  padding: 0.6rem 1.05rem;
+  border-radius: var(--pp-btn-radius);
   background: var(--pp-accent);
   color: var(--pp-accent-text);
-  font-weight: 900;
+  font-weight: 700;
   text-decoration: none;
   outline: 3px solid var(--pp-text-primary);
   outline-offset: 2px;
@@ -2256,99 +3075,88 @@ onBeforeUnmount(() => {
 }
 
 .painel-tabpanel:focus-visible {
-  outline: 3px solid var(--pp-accent);
+  outline: 2.5px solid var(--pp-accent);
   outline-offset: 4px;
   border-radius: 12px;
 }
 
-.admin-module-tab-btn:focus-visible {
-  outline: 3px solid var(--pp-text-primary);
-  outline-offset: 2px;
+/* Login e Esqueci minha senha (F62) */
+.login-brand-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--pp-accent);
+  color: var(--pp-accent-text);
+  margin: 0 auto 0.85rem;
 }
 
-/* Esqueci minha senha / contato */
-.forgot-password-area {
-  margin-top: 1rem;
+.login-password-label-row {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 0.75rem;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
 .btn-link-forgot {
   background: none;
   border: none;
-  padding: 0.25rem 0.4rem;
-  color: var(--pp-accent);
-  font-size: 0.92rem;
-  font-weight: 800;
+  padding: 0.15rem 0.25rem;
+  color: var(--pp-accent-ink);
+  font-size: 0.82rem;
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
 }
 
-.forgot-password-panel {
-  width: 100%;
-}
-
 .forgot-password-form {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
-  padding: 1rem;
-  border-radius: 14px;
-  background: var(--pp-surface-alt);
-  border: 1.5px solid var(--pp-border);
+  gap: 0.9rem;
 }
 
 .forgot-title {
   margin: 0;
   font-size: 1.05rem;
-  font-weight: 900;
+  font-weight: 700;
   color: var(--pp-text-primary);
 }
 
 .forgot-help {
   margin: 0;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   line-height: 1.45;
   color: var(--pp-text-secondary);
 }
 
 .forgot-feedback {
   margin: 0;
-  font-size: 0.88rem;
-  font-weight: 700;
+  font-size: 0.85rem;
+  font-weight: 500;
   line-height: 1.45;
-  color: var(--pp-text-primary);
-}
-
-.forgot-feedback:empty {
-  display: none;
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
 }
 
 .forgot-feedback.is-error {
-  padding: 0.6rem 0.75rem;
-  border-radius: 10px;
   background: var(--pp-red-bg);
   color: var(--pp-red-text);
-  border: 1.5px solid var(--pp-red-border);
+  border: 1px solid var(--pp-red-border);
 }
 
 .forgot-feedback.is-ok {
-  padding: 0.6rem 0.75rem;
-  border-radius: 10px;
   background: var(--pp-green-bg);
   color: var(--pp-green-text);
-  border: 1.5px solid var(--pp-green-border);
+  border: 1px solid var(--pp-green-border);
 }
 
 .forgot-feedback.is-wait {
-  padding: 0.6rem 0.75rem;
-  border-radius: 10px;
   background: var(--pp-amber-bg);
   color: var(--pp-amber-text);
-  border: 1.5px solid var(--pp-amber-border);
+  border: 1px solid var(--pp-amber-border);
 }
 
 .forgot-actions {
@@ -2357,176 +3165,273 @@ onBeforeUnmount(() => {
   gap: 0.6rem;
 }
 
-.btn-forgot-submit {
-  flex: 1;
-  min-width: 200px;
-}
-
 .btn-forgot-cancel {
-  padding: 0.7rem 1rem;
-  border-radius: 12px;
-  border: 1.5px solid var(--pp-border-strong);
+  flex: 1 1 130px;
+  min-height: 44px;
+  padding: 0.6rem 0.95rem;
+  border-radius: var(--pp-btn-radius);
+  border: 1px solid var(--pp-border-strong);
   background: var(--pp-surface);
   color: var(--pp-text-primary);
   font-size: 0.88rem;
-  font-weight: 800;
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn-forgot-cancel:hover {
+  background: var(--pp-surface-hover);
+}
+
+.btn-forgot-submit {
+  flex: 1 1 150px;
+  width: auto;
+}
+
+.login-footer-links {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--pp-border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
 }
 
 .login-access-help {
-  margin-top: 1.1rem;
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--pp-text-secondary);
   text-align: center;
 }
 
 .login-contact-link {
-  color: var(--pp-accent);
-  font-weight: 800;
+  color: var(--pp-accent-ink);
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-/* Legenda do pino destacado no mapa */
-.multei-map-legend {
+/* F52: badge Administração padronizado em roxo da marca */
+.role-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  margin: 0.45rem 0 0;
-  font-size: 0.84rem;
-  font-weight: 800;
-  color: var(--pp-text-primary);
-}
-
-.multei-map-legend-pin {
-  width: 14px;
-  height: 14px;
-  border-radius: 50% 50% 50% 0;
-  transform: rotate(-45deg);
-  background: #e11d48;
-  border: 2px solid #ffffff;
-  box-shadow: 0 0 0 2px #e11d48;
-  flex-shrink: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .live-toast-fade-enter-active,
-  .live-toast-fade-leave-active {
-    transition: none;
-  }
-
-  .live-monitor-dot {
-    animation: none;
-  }
-}
-
-.role-badge {
-  font-size: 0.78rem;
-  font-weight: 800;
-  padding: 0.25rem 0.7rem;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.2rem 0.62rem;
   border-radius: 9999px;
-  letter-spacing: 0.03em;
 }
 
 .role-admin {
-  background: var(--pp-green-bg);
-  color: var(--pp-green-text);
-  border: 1.5px solid var(--pp-green-border);
+  background: var(--pp-selected-bg);
+  color: var(--pp-accent-ink);
+  border: 1px solid var(--pp-selected-border);
 }
 
 .role-parceiro {
-  background: var(--pp-amber-bg);
-  color: var(--pp-amber-text);
-  border: 1.5px solid var(--pp-amber-border);
+  background: var(--pp-surface-alt);
+  color: var(--pp-text-primary);
+  border: 1px solid var(--pp-border);
 }
 
 .user-name-text {
-  font-size: 0.9rem;
-  font-weight: 900;
+  font-size: 0.84rem;
+  font-weight: 600;
   color: var(--pp-text-primary);
-}
-
-.btn-logout {
-  background: var(--pp-red-bg);
-  color: var(--pp-red-text);
-  border: 1.5px solid var(--pp-red-border);
-  font-weight: 800;
-  font-size: 0.82rem;
-  padding: 0.3rem 0.8rem;
-  border-radius: 9999px;
-  cursor: pointer;
-}
-
-/* Estados e Login */
-.state-card {
-  background: var(--pp-surface);
-  border: 1.5px solid var(--pp-border);
-  border-radius: 22px;
-  padding: 3.5rem 1.5rem;
-  text-align: center;
-}
-
-.state-text {
-  font-weight: 700;
-  color: var(--pp-text-primary);
-  margin: 0.75rem 0 0;
 }
 
 .login-section {
-  max-width: 460px;
+  max-width: 440px;
   margin: 2rem auto;
 }
 
 .login-card {
   background: var(--pp-surface);
-  border: 2px solid var(--pp-border);
-  border-radius: 24px;
-  padding: 2.25rem 2rem;
-  box-shadow: 0 16px 38px rgba(15, 23, 42, 0.08);
+  border: 1px solid var(--pp-border);
+  border-radius: 20px;
+  padding: 2rem 1.75rem;
+  box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.14);
 }
 
 .login-header {
   text-align: center;
-  margin-bottom: 1.75rem;
+  margin-bottom: 1.5rem;
 }
 
 .login-title {
-  font-size: 1.85rem;
-  font-weight: 900;
-  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0 0 0.35rem;
   color: var(--pp-text-primary);
 }
 
 .login-subtitle {
   margin: 0;
-  font-size: 0.95rem;
-  line-height: 1.55;
+  font-size: 0.88rem;
+  line-height: 1.45;
   color: var(--pp-text-secondary);
 }
 
 .login-form {
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  gap: 1rem;
 }
 
-/* Modal do Mapa do Multei no Painel */
+/* Drawer de Ajuda (F28) */
+.help-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--pp-z-drawer);
+  background: rgba(15, 23, 42, 0.5);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.help-drawer-panel {
+  width: min(400px, 100vw);
+  height: 100%;
+  background: var(--pp-surface);
+  border-left: 1px solid var(--pp-border);
+  box-shadow: -12px 0 36px rgba(15, 23, 42, 0.24);
+  display: flex;
+  flex-direction: column;
+}
+
+.help-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--pp-border);
+}
+
+.help-drawer-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--pp-text-primary);
+}
+
+.btn-close-help-drawer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: var(--pp-btn-radius);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--pp-text-primary);
+  cursor: pointer;
+}
+
+.btn-close-help-drawer:hover {
+  background: var(--pp-surface-hover);
+}
+
+.help-drawer-body {
+  padding: 1.15rem 1.25rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.help-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.help-section-title {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--pp-text-primary);
+}
+
+.help-list {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.83rem;
+  line-height: 1.48;
+  color: var(--pp-text-secondary);
+}
+
+.help-list strong {
+  color: var(--pp-text-primary);
+}
+
+.help-shortcuts-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.83rem;
+}
+
+.help-shortcuts-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--pp-text-secondary);
+}
+
+.help-shortcuts-list dd {
+  margin: 0;
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.help-shortcuts-list kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.12rem 0.45rem;
+  border-radius: 6px;
+  background: var(--pp-surface-alt);
+  border: 1px solid var(--pp-border);
+  color: var(--pp-text-primary);
+}
+
+.help-support-box {
+  padding-top: 1rem;
+  border-top: 1px solid var(--pp-border);
+}
+
+.help-support-text {
+  margin: 0;
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: var(--pp-text-secondary);
+}
+
+/* Modal do Mapa do Multei (F8 + F39) */
 .multei-map-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 9500;
-  background: rgba(15, 23, 42, 0.78);
+  z-index: var(--pp-z-modal-map);
+  background: rgba(15, 23, 42, 0.74);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.25rem;
+  padding: 1rem;
 }
 
 .multei-map-modal-card {
   width: 100%;
   max-width: 1040px;
+  max-height: 92dvh;
+  overflow-y: auto;
   background: var(--pp-surface);
-  border: 2px solid var(--pp-border);
-  border-radius: 22px;
-  overflow: hidden;
+  border: 1px solid var(--pp-border);
+  border-radius: 18px;
   box-shadow: 0 24px 48px rgba(0, 0, 0, 0.32);
   display: flex;
   flex-direction: column;
@@ -2537,9 +3442,9 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 1.15rem 1.4rem;
-  border-bottom: 1.5px solid var(--pp-border);
+  gap: 0.85rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--pp-border);
 }
 
 .multei-map-modal-headings {
@@ -2548,47 +3453,114 @@ onBeforeUnmount(() => {
 }
 
 .multei-map-modal-title {
-  margin: 0 0 0.3rem;
-  font-size: 1.18rem;
-  font-weight: 900;
+  margin: 0 0 0.25rem;
+  font-size: 1.08rem;
+  font-weight: 700;
   color: var(--pp-text-primary);
 }
 
 .multei-map-modal-subtitle {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   line-height: 1.45;
   color: var(--pp-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.multei-map-error {
+  margin: 0.35rem 0 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  background: var(--pp-red-bg);
+  border: 1px solid var(--pp-red-border);
+  color: var(--pp-red-text);
+  font-size: 0.84rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.btn-retry-map-inline {
+  min-height: 32px;
+  padding: 0.22rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--pp-red-border);
+  background: var(--pp-surface);
+  color: var(--pp-text-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.multei-map-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.45rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--pp-text-secondary);
+}
+
+.multei-map-legend-pin {
+  width: 12px;
+  height: 12px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: #e11d48;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1.5px #e11d48;
+  flex-shrink: 0;
 }
 
 .multei-map-modal-actions {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .btn-open-multei-tab {
   display: inline-flex;
   align-items: center;
-  padding: 0.45rem 0.9rem;
-  border-radius: 9999px;
-  border: 1.5px solid var(--pp-border-strong);
-  background: var(--pp-surface-alt);
+  gap: 0.35rem;
+  min-height: 38px;
+  padding: 0.4rem 0.85rem;
+  border-radius: var(--pp-btn-radius);
+  border: 1px solid var(--pp-border-strong);
+  background: var(--pp-surface);
   color: var(--pp-text-primary);
   font-size: 0.84rem;
-  font-weight: 800;
+  font-weight: 600;
   text-decoration: none;
 }
 
+.btn-open-multei-tab:hover {
+  background: var(--pp-surface-hover);
+}
+
 .btn-close-multei-map {
-  padding: 0.45rem 0.95rem;
-  border-radius: 9999px;
-  border: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 38px;
+  padding: 0.4rem 0.88rem;
+  border-radius: var(--pp-btn-radius);
+  border: 1px solid var(--pp-accent);
   background: var(--pp-accent);
   color: var(--pp-accent-text);
-  font-size: 0.86rem;
-  font-weight: 900;
+  font-size: 0.84rem;
+  font-weight: 600;
   cursor: pointer;
+}
+
+.btn-close-multei-map:hover {
+  background: var(--pp-accent-hover);
 }
 
 .multei-map-modal-body {
@@ -2596,111 +3568,202 @@ onBeforeUnmount(() => {
   background: var(--pp-surface-alt);
 }
 
-/* Lightbox */
+/* Lightbox (F40 botão fixo 44px + F42 zoom 1×/2× e navegação) */
 .lightbox-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 9999;
-  background: rgba(0, 0, 0, 0.88);
+  z-index: var(--pp-z-lightbox);
+  background: rgba(10, 14, 23, 0.9);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem;
-}
-
-.lightbox-content {
-  position: relative;
-  max-width: 92vw;
-  max-height: 90vh;
+  padding: 4.25rem 1rem 1.25rem;
 }
 
 .btn-close-lightbox {
-  position: absolute;
-  top: -2.75rem;
-  right: 0;
+  position: fixed;
+  top: 0.85rem;
+  right: 1rem;
+  z-index: calc(var(--pp-z-lightbox) + 1);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.45rem 0.95rem;
   background: #ffffff;
   color: #0f172a;
-  border: none;
-  border-radius: 9999px;
-  padding: 0.45rem 1rem;
-  font-weight: 900;
+  border: 1px solid #cbd5e1;
+  border-radius: var(--pp-btn-radius);
+  font-size: 0.86rem;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.lightbox-img {
-  max-width: 92vw;
-  max-height: 85vh;
-  border-radius: 14px;
-  object-fit: contain;
+.lightbox-content {
+  width: min(1080px, 94vw);
+  max-height: calc(100dvh - 5.5rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
 }
 
-/* Abas de Módulos do Administrador (Ocorrências vs Gestão de Usuários) */
-.admin-module-tabs {
-  display: inline-flex;
+.lightbox-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0.35rem;
-  background: var(--pp-surface);
-  border: 2px solid var(--pp-border);
-  border-radius: 16px;
-  margin-bottom: 1.5rem;
+  gap: 0.5rem 0.85rem;
+  color: #f8fafc;
+}
+
+.lightbox-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #f8fafc;
+  flex: 1 1 220px;
+}
+
+.lightbox-counter {
+  color: #cbd5e1;
+  font-weight: 500;
+  margin-left: 0.25rem;
+}
+
+.lightbox-toolbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.btn-lightbox-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 38px;
+  padding: 0.35rem 0.78rem;
+  border-radius: var(--pp-btn-radius);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(15, 23, 42, 0.85);
+  color: #f8fafc;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-lightbox-tool:hover {
+  background: rgba(30, 41, 59, 0.95);
+}
+
+.lightbox-stage {
+  overflow: auto;
+  border-radius: 12px;
+  background: #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-height: calc(100dvh - 9.5rem);
+}
+
+.lightbox-stage.is-zoomed {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.lightbox-img {
+  max-width: 100%;
+  max-height: calc(100dvh - 9.5rem);
+  object-fit: contain;
+  display: block;
+  cursor: zoom-in;
+  transition: transform 0.18s ease;
+  transform-origin: top left;
+}
+
+.lightbox-img.is-zoomed {
+  transform: scale(2);
+  cursor: zoom-out;
+}
+
+/* Abas de módulos principais */
+.admin-module-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 0.25rem;
+  border-bottom: 1.5px solid var(--pp-border);
+  margin-bottom: 1.35rem;
+  scrollbar-width: thin;
 }
 
 .admin-module-tab-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
-  padding: 0.65rem 1.2rem;
-  border-radius: 12px;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.6rem 0.95rem;
   border: none;
+  border-bottom: 2.5px solid transparent;
+  margin-bottom: -1.5px;
   background: transparent;
   color: var(--pp-text-secondary);
-  font-size: 0.95rem;
-  font-weight: 800;
+  font-size: 0.88rem;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .admin-module-tab-btn:hover {
-  background: var(--pp-surface-alt);
   color: var(--pp-text-primary);
+  background: var(--pp-surface-alt);
+}
+
+.admin-module-tab-btn:focus-visible {
+  outline: 2.5px solid var(--pp-accent);
+  outline-offset: -3px;
 }
 
 .admin-module-tab-btn.is-active {
-  background: var(--pp-accent);
-  color: var(--pp-accent-text);
-  box-shadow: 0 4px 12px rgba(74, 4, 78, 0.2);
+  color: var(--pp-accent-ink);
+  border-bottom-color: var(--pp-accent);
+  font-weight: 700;
 }
 
+/* F49: tokens dedicados para badge das abas no claro e escuro */
 .module-tab-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.5rem;
-  height: 1.5rem;
-  padding: 0 0.45rem;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.42rem;
   border-radius: 9999px;
-  font-size: 0.78rem;
-  font-weight: 900;
-  background: rgba(15, 23, 42, 0.12);
-  color: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--pp-tab-badge-bg);
+  color: var(--pp-text-primary);
 }
 
 .admin-module-tab-btn.is-active .module-tab-badge {
-  background: rgba(255, 255, 255, 0.22);
+  background: var(--pp-selected-bg);
+  color: var(--pp-accent-ink);
+  border: 1px solid var(--pp-selected-border);
 }
 
 .dev-mock-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.36rem 0.72rem;
+  gap: 0.32rem;
+  padding: 0.25rem 0.65rem;
   border-radius: 9999px;
-  font-size: 0.78rem;
-  font-weight: 800;
-  background: var(--pp-amber-bg, rgba(245, 158, 11, 0.16));
-  color: var(--pp-amber-text, #b45309);
-  border: 1.5px solid rgba(245, 158, 11, 0.45);
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--pp-amber-bg);
+  color: var(--pp-amber-text);
+  border: 1px solid var(--pp-amber-border);
   white-space: nowrap;
 }
 
@@ -2709,76 +3772,115 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  padding: 0.42rem 0.8rem;
-  border-radius: 10px;
-  font-size: 0.8rem;
-  font-weight: 800;
+  min-height: 34px;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--pp-btn-radius);
+  font-size: 0.78rem;
+  font-weight: 600;
   cursor: pointer;
-  background: var(--pp-surface-alt, #f8fafc);
-  color: var(--pp-text-primary, #0f172a);
-  border: 1.5px solid var(--pp-border, #cbd5e1);
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  background: var(--pp-surface-alt);
+  color: var(--pp-text-primary);
+  border: 1px solid var(--pp-border);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .btn-reset-mocks:hover {
-  border-color: var(--pp-accent, #86007D);
-  transform: translateY(-1px);
-}
-
-.btn-reset-mocks:active {
-  transform: scale(0.98);
+  border-color: var(--pp-accent);
+  background: var(--pp-surface-hover);
 }
 
 .dev-mock-login-box {
-  margin-top: 1.1rem;
-  padding: 0.9rem 1rem;
-  border-radius: 14px;
-  background: var(--pp-surface-alt, #f8fafc);
-  border: 1.5px dashed var(--pp-border-strong, #94a3b8);
+  margin-top: 1.15rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 12px;
+  background: var(--pp-surface-alt);
+  border: 1px dashed var(--pp-border-strong);
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.6rem;
 }
 
 .dev-mock-login-title {
   margin: 0;
-  font-size: 0.82rem;
-  font-weight: 800;
-  color: var(--pp-text-secondary, #475569);
-  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--pp-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
 }
 
 .dev-mock-login-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.55rem;
+  gap: 0.5rem;
 }
 
 .btn-dev-mock-login {
-  padding: 0.55rem 0.7rem;
-  border-radius: 10px;
-  font-size: 0.8rem;
-  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 38px;
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--pp-btn-radius);
+  font-size: 0.78rem;
+  font-weight: 600;
   cursor: pointer;
-  background: var(--pp-surface, #ffffff);
-  color: var(--pp-text-primary, #0f172a);
-  border: 1.5px solid var(--pp-border, #cbd5e1);
-  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+  background: var(--pp-surface);
+  color: var(--pp-text-primary);
+  border: 1px solid var(--pp-border);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .btn-dev-mock-login:hover:not(:disabled) {
-  border-color: var(--pp-accent, #86007D);
-  transform: translateY(-1px);
+  border-color: var(--pp-accent);
+  background: var(--pp-surface-hover);
 }
 
 .btn-dev-mock-login:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
+}
+
+@media (max-width: 960px), (pointer: coarse) {
+  .btn-live-toast-dismiss,
+  .btn-live-toast-view,
+  .btn-close-help-drawer,
+  .btn-lightbox-tool,
+  .btn-session-help,
+  .btn-logout {
+    min-height: 44px;
+  }
+
+  .btn-live-toast-dismiss,
+  .btn-close-help-drawer {
+    min-width: 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  .panel-brand-mark {
+    border-right: none;
+    padding-right: 0;
+  }
+
+  .user-session-bar {
+    width: 100%;
+    box-sizing: border-box;
+  }
 }
 
 @media (max-width: 520px) {
   .dev-mock-login-actions {
     grid-template-columns: 1fr;
+  }
+
+  .live-toast-region {
+    right: 0.75rem;
+    bottom: 0.75rem;
+    width: calc(100vw - 1.5rem);
   }
 }
 </style>

@@ -1,24 +1,43 @@
 import { inject, provide, type ComputedRef, type InjectionKey, type Ref } from 'vue';
 import type { MulteiPanelUserProfile } from '~/services/firebaseService';
+import type { PanelIconName } from '~/components/multei/panel/PanelIcon.vue';
+import type { ResolutionAlertDispatchResult } from '~/services/multeiResolutionAlerts';
+
+export interface PanelLightboxPhoto {
+  url: string;
+  alt: string;
+  caption?: string;
+}
+
+export interface PanelCategoryMeta {
+  isUrbana: boolean;
+  label: string;
+  shortLabel: string;
+  pillClass: 'pill-transito' | 'pill-urbana';
+  icon: PanelIconName;
+}
 
 /**
  * Contexto compartilhado entre a casca do Painel do Multei (pages/multei/painel.vue)
- * e os componentes de cada aba (components/multei/panel/*).
- *
- * A casca é dona do perfil logado, do anúncio para leitores de tela, do lightbox
- * de fotos e do modal "Abrir local no Multei"; as abas apenas consomem.
+ * e os componentes de cada aba (components/multei/panel/* e InstagramPublisherTab.vue).
  */
 export interface MulteiPanelSharedContext {
   userProfile: Ref<MulteiPanelUserProfile | null>;
   isAdminRole: ComputedRef<boolean>;
   announceSr: (msg: string) => void;
   /**
-   * Abre o lightbox (diálogo acessível com foco retido, Esc e retorno do foco).
-   * `alt` é opcional: descreva a foto (ex.: "Foto da correção da ocorrência na Rua X").
-   * Dica: chame a partir de um `<button>` para o foco voltar a ele ao fechar.
+   * Abre o lightbox (diálogo acessível com zoom 1×/2×, navegação Anterior/Próxima,
+   * foco retido, Esc e retorno do foco). Aceita uma URL + alt contextual ou uma lista de fotos.
    */
-  openPanelLightbox: (url?: string, alt?: string) => void;
+  openPanelLightbox: (
+    urlOrPhotos?: string | PanelLightboxPhoto[],
+    altOrIndex?: string | number
+  ) => void;
   openMulteiLocationModalFor: (target: any) => Promise<void>;
+  /** Registra função que indica se a aba possui rascunho ou operação crítica em andamento (F37). */
+  registerDirtyChecker?: (key: string, checker: () => boolean) => () => void;
+  /** Abre diretamente a aba "Resoluções de cidadãos" focando o registro vinculado à ocorrência (F33). */
+  openResolutionForOccurrence?: (ocorrenciaId: string) => void;
 }
 
 const MULTEI_PANEL_SHARED_KEY: InjectionKey<MulteiPanelSharedContext> = Symbol('multei-panel-shared');
@@ -34,6 +53,122 @@ export const useMulteiPanelShared = (): MulteiPanelSharedContext => {
     throw new Error('[painel] useMulteiPanelShared() precisa ser usado dentro do Painel do Multei.');
   }
   return ctx;
+};
+
+export const useOptionalMulteiPanelShared = (): MulteiPanelSharedContext | null => {
+  return inject(MULTEI_PANEL_SHARED_KEY, null);
+};
+
+/** Validação estrita de coordenadas (aceita latitude/longitude 0°, como Macapá/AP — F67). */
+export const hasPanelCoords = (lat: unknown, lng: unknown): boolean => {
+  if (lat === null || lat === undefined || lat === '') return false;
+  if (lng === null || lng === undefined || lng === '') return false;
+  const nLat = Number(lat);
+  const nLng = Number(lng);
+  return Number.isFinite(nLat) && Number.isFinite(nLng) && Math.abs(nLat) <= 90 && Math.abs(nLng) <= 180;
+};
+
+export const formatPanelCoords = (lat: unknown, lng: unknown, digits = 5): string => {
+  if (!hasPanelCoords(lat, lng)) return '—';
+  return `${Number(lat).toFixed(digits)}, ${Number(lng).toFixed(digits)}`;
+};
+
+export const normalizePanelSearch = (value: unknown): string => {
+  return String(value ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+};
+
+export const getPanelCategoryMeta = (natureza?: unknown): PanelCategoryMeta => {
+  const raw = normalizePanelSearch(natureza);
+  const isUrbana = raw === 'urbana' || raw.includes('mobilidade') || raw.includes('calcada');
+  if (isUrbana) {
+    return {
+      isUrbana: true,
+      label: 'Mobilidade urbana',
+      shortLabel: 'Mobilidade',
+      pillClass: 'pill-urbana',
+      icon: 'accessibility'
+    };
+  }
+  return {
+    isUrbana: false,
+    label: 'Infração de trânsito',
+    shortLabel: 'Trânsito',
+    pillClass: 'pill-transito',
+    icon: 'car'
+  };
+};
+
+/** Traduz classificação de origem da foto (A/B/C) e enquadramento da IA para texto humano (F28). */
+export const formatPanelClassification = (classificacao?: unknown, verificacao?: unknown): string => {
+  const cls = String(classificacao ?? '').trim().toUpperCase();
+  const ver = normalizePanelSearch(verificacao);
+
+  const clsMap: Record<string, string> = {
+    A: 'Classe A (câmera no local ou EXIF recente e próximo)',
+    B: 'Classe B (EXIF parcial ou número ajustado manualmente)',
+    C: 'Classe C (galeria sem EXIF recente e próximo)'
+  };
+  const verMap: Record<string, string> = {
+    exclusiva: 'Vaga exclusiva',
+    'vaga exclusiva': 'Vaga exclusiva',
+    transferencia: 'Área de transferência obstruída',
+    pedestre: 'Faixa de pedestres',
+    'faixa de pedestres': 'Faixa de pedestres'
+  };
+
+  const parts = [
+    cls ? clsMap[cls] || `Classe ${cls}` : '',
+    ver ? verMap[ver] || String(verificacao).trim() : ''
+  ].filter(Boolean);
+
+  return parts.length > 0 ? parts.join(' · ') : 'Registro padrão';
+};
+
+export const formatPanelUpdatedAt = (date?: Date | string | number | null): string => {
+  if (!date) return '';
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return '';
+  const hhmm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return `Atualizado às ${hhmm}`;
+};
+
+export const formatResolutionAlertFeedback = (
+  result: ResolutionAlertDispatchResult | null | undefined,
+  actionLabel: string
+): { tone: 'success' | 'warning'; message: string } => {
+  if (!result) {
+    return { tone: 'success', message: `${actionLabel}.` };
+  }
+  if (result.falhou) {
+    const partial = result.enviados > 0
+      ? ` ${result.enviados} aviso(s) por e-mail foram enviados antes da falha.`
+      : '';
+    return {
+      tone: 'warning',
+      message: `${actionLabel}, mas não foi possível concluir o envio dos avisos por e-mail aos cidadãos inscritos.${partial}`
+    };
+  }
+  if (result.enviados > 0) {
+    const suffix = result.pendentes ? ' Outros envios continuam em processamento.' : '';
+    return {
+      tone: 'success',
+      message: `${actionLabel}. ${result.enviados} cidadão(s) notificado(s) por e-mail.${suffix}`
+    };
+  }
+  if (result.pendentes) {
+    return {
+      tone: 'success',
+      message: `${actionLabel}. Os avisos por e-mail aos inscritos estão em processamento.`
+    };
+  }
+  return {
+    tone: 'success',
+    message: `${actionLabel}. Nenhum cidadão aguardava aviso por e-mail para esta ocorrência.`
+  };
 };
 
 export const getPanelDistanceMeters = (lat1: number, lon1: number, lat2: number, lon2: number) => {
@@ -54,7 +189,9 @@ export const formatPanelIncidentLocation = (item: any) => {
   const cityState = [item.cidade, item.estado].filter(Boolean).join('/');
   const streetPart = [item.rua, item.bairro].filter(Boolean).join(' - ');
   if (streetPart && cityState) return `${streetPart} (${cityState})`;
-  return streetPart || cityState || `Lat ${Number(item.latitude).toFixed(4)}, Lng ${Number(item.longitude).toFixed(4)}`;
+  return streetPart || cityState || (hasPanelCoords(item.latitude, item.longitude)
+    ? `Lat ${Number(item.latitude).toFixed(4)}, Lng ${Number(item.longitude).toFixed(4)}`
+    : 'Local não informado');
 };
 
 export const formatPanelDateTime = (iso?: string) => {

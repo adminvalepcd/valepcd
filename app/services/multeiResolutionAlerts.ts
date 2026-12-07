@@ -110,11 +110,19 @@ async function buildAndUploadCard(inc: ResolutionAlertIncident): Promise<string>
  * moderação/parceria confirma a correção de um cidadão). Não bloqueia a interface e nunca
  * lança erro para quem chamou: falhas ficam só no console, sem dados pessoais.
  */
+export interface ResolutionAlertDispatchResult {
+  enviados: number;
+  falhou: boolean;
+  pendentes: boolean;
+}
+
 export async function triggerResolutionAlerts(
   inc: ResolutionAlertIncident,
   origem: 'declaracao' | 'confirmacao'
-): Promise<{ enviados: number }> {
+): Promise<ResolutionAlertDispatchResult> {
   let enviados = 0;
+  let falhou = false;
+  let pendentes = false;
   try {
     const cardUrl = await buildAndUploadCard(inc);
     // Várias chamadas curtas (limite de tempo das funções na Vercel); para em caso de falha repetida
@@ -131,14 +139,19 @@ export async function triggerResolutionAlerts(
         body: { ocorrenciaId: inc.ocorrenciaId, origem, cardUrl }
       });
       enviados += Number(res.enviados || 0);
+      pendentes = Boolean(res.pendentes);
       if (!res.pendentes) break;
-      if ((res.falhas || 0) > 0 && !res.enviados) break;
+      if ((res.falhas || 0) > 0 && !res.enviados) {
+        falhou = true;
+        break;
+      }
       await new Promise((r) => setTimeout(r, res.emAndamento ? 3000 : 400));
     }
   } catch {
+    falhou = true;
     console.warn('[multei-avisos] Não foi possível concluir o envio dos avisos de resolução.');
   }
-  return { enviados };
+  return { enviados, falhou, pendentes };
 }
 
 /** Moderação removeu a ocorrência do mapa: exclui as inscrições sem enviar nada. */
