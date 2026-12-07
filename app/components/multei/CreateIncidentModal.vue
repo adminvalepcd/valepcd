@@ -252,18 +252,18 @@
         @cancel="handleCameraCancel"
       />
 
-      <!-- Opt-in explícito do Anúncio Premiado (2 ocorrências salvas ou 4ª análise IA — F4, F5) -->
+      <!-- Opt-in explícito do Anúncio Premiado (após 2 ocorrências salvas ou 4 análises livres — F4, F5) -->
       <div v-if="isGpsEnabled && step === 'ad-optin'" class="step-error step-ad-optin" :inert="hasActiveSubOverlay || undefined">
         <div class="optin-icon-badge" aria-hidden="true">
           <MulteiIcon name="play-circle" :size="30" />
         </div>
         <span class="optin-eyebrow">
-          {{ pendingAdReason === 'saved' ? '2 ocorrências salvas atingidas' : '4ª análise de IA atingida' }}
+          {{ pendingAdReason === 'saved' ? '2 ocorrências salvas atingidas' : '4 análises livres utilizadas' }}
         </span>
         <h3 class="error-heading">Assista a um anúncio curto para liberar esta análise</h3>
         <p class="error-explanation" role="status">
-          Cada foto passa por IA para ocultar placas e rostos. Para manter o Multei gratuito, exibimos um anúncio premiado
-          a cada <strong>2 ocorrências salvas</strong> ou <strong>4 análises concluídas</strong> (salvas ou não).
+          Cada foto passa por IA para ocultar placas e rostos. Para manter o Multei gratuito, você tem
+          <strong>2 ocorrências salvas</strong> ou <strong>4 análises livres por dia</strong> (salvas ou não, com reinício à 01h) e um anúncio curto libera o próximo ciclo.
         </p>
         <div class="modal-actions mt-4">
           <button
@@ -945,6 +945,7 @@ import {
   getAdRequiredReason,
   recordCompletedAiValidation,
   recordSavedOccurrence,
+  recordRewardedAdFailure,
   resetAdCounters,
   maybePreloadRewardedAd,
   resolveValidationAdUnit
@@ -2057,6 +2058,7 @@ const successAdSlot = computed(() =>
           }
 
           if (!prepared || prepared.status !== 'ready' || typeof prepared.show !== 'function') {
+            recordRewardedAdFailure(unit);
             await resumePendingAfterAd();
             return;
           }
@@ -2075,6 +2077,7 @@ const successAdSlot = computed(() =>
         }
 
         if (outcome?.failed) {
+          recordRewardedAdFailure(unit);
           await resumePendingAfterAd();
           return;
         }
