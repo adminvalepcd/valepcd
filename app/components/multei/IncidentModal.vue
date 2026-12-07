@@ -1,9 +1,9 @@
 <template>
-  <div 
+  <div
     class="modal-backdrop"
     @click="handleBackdropClick"
   >
-    <div 
+    <div
       ref="modalCardRef"
       class="modal-card"
       :class="{ 'is-resolved-modal': isIncidentResolved }"
@@ -12,141 +12,145 @@
       aria-labelledby="incident-modal-title"
       @click.stop
     >
-      <div class="modal-card-body">
+      <div class="modal-card-body" :inert="hasActiveSubOverlay || undefined">
         <div class="modal-header">
           <div class="modal-header-title-group">
             <h2 id="incident-modal-title" class="modal-title">
-              <template v-if="isIncidentResolved"><span aria-hidden="true">✅</span> Problema Urbano Corrigido</template>
-              <template v-else>Detalhes da Ocorrência</template>
+              <template v-if="isIncidentResolved">
+                <MulteiIcon name="check-circle" :size="20" class="title-ico is-resolved" />
+                <span>Problema Urbano Corrigido</span>
+              </template>
+              <template v-else>
+                <span>Detalhes da Ocorrência</span>
+              </template>
             </h2>
           </div>
           <div class="modal-header-actions">
-            <div class="share-btn-tooltip-wrap is-header-share-wrap">
-              <button
-                type="button"
-                class="btn-share-header"
-                :disabled="!canShareIncident"
-                aria-label="Compartilhar ocorrência"
-                @click="handleShareIncident('header')"
-              >
-                <svg
-                  class="share-icon-svg"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <circle cx="18" cy="5" r="3.2" fill="currentColor" stroke="none" />
-                  <circle cx="6" cy="12" r="3.2" fill="currentColor" stroke="none" />
-                  <circle cx="18" cy="19" r="3.2" fill="currentColor" stroke="none" />
-                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
-                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
-                </svg>
-              </button>
-              <span
-                class="share-action-tooltip is-bottom-tooltip"
-                :class="{
-                  'is-active': activeShareTarget === 'header' && Boolean(shareTooltipState),
-                  'is-success': activeShareTarget === 'header' && (shareTooltipState === 'downloaded' || shareTooltipState === 'shared'),
-                  'is-error': activeShareTarget === 'header' && shareTooltipState === 'error'
-                }"
-                role="status"
-                aria-live="polite"
-              >
-                <template v-if="activeShareTarget === 'header' && shareTooltipState === 'generating'">Gerando imagem</template>
-                <template v-else-if="activeShareTarget === 'header' && shareTooltipState === 'downloaded'"><span aria-hidden="true">✅</span> Imagem baixada!</template>
-                <template v-else-if="activeShareTarget === 'header' && shareTooltipState === 'shared'"><span aria-hidden="true">✅</span> Imagem compartilhada!</template>
-                <template v-else-if="activeShareTarget === 'header' && shareTooltipState === 'error'">Erro ao gerar imagem</template>
-                <template v-else-if="isUnderReportReview">Compartilhamento indisponível durante a revisão</template>
-                <template v-else>Compartilhar ocorrência</template>
-              </span>
-            </div>
-            <button type="button" class="btn-close" @click="emit('close')" aria-label="Fechar">✕</button>
+            <button
+              type="button"
+              class="btn-close"
+              aria-label="Fechar detalhes da ocorrência"
+              @click="emit('close')"
+            >
+              <MulteiIcon name="x" :size="20" />
+            </button>
           </div>
         </div>
 
-        <!-- Barra de Paginação quando houver ocorrências agrupadas neste endereço ou por possível duplicidade -->
-        <div
+        <!-- Navegação compacta com salto numérico direto (sem lista suspensa) -->
+        <nav
           v-if="totalPages > 1"
           class="incident-pagination-bar"
-          role="navigation"
-          aria-label="Paginação de ocorrências agrupadas neste local"
+          aria-label="Paginação de ocorrências agrupadas neste ponto"
         >
-          <button
-            type="button"
-            class="btn-page-nav"
-            :disabled="currentPageIndex === 0"
-            aria-label="Ocorrência anterior"
-            @click="prevPage"
-          >
-            <span aria-hidden="true">←</span> Anterior
-          </button>
+          <div class="pagination-jump-row">
+            <button
+              type="button"
+              class="btn-page-nav"
+              :disabled="currentPageIndex === 0"
+              aria-label="Ocorrência anterior"
+              @click="prevPage"
+            >
+              <MulteiIcon name="arrow-left" :size="18" />
+            </button>
 
-          <div class="pagination-center-info">
-            <div class="pagination-pills" role="tablist" aria-label="Selecionar ocorrência">
-              <template v-for="entry in visiblePaginationEntries" :key="entry.key">
-                <span v-if="entry.type === 'ellipsis'" class="pagination-ellipsis" aria-hidden="true">…</span>
-                <button
-                  v-else
-                  type="button"
-                  role="tab"
-                  :aria-selected="currentPageIndex === entry.index"
-                  class="pagination-pill-btn"
-                  :class="{
-                    'is-active': currentPageIndex === entry.index,
-                    'is-duplicate-pill': Boolean(entry.item?.possivel_duplicidade)
-                  }"
-                  @click="goToPage(entry.index)"
-                >
-                  <span>{{ entry.index + 1 }}</span>
-                </button>
-              </template>
+            <div class="pagination-jump-control">
+              <label for="incident-page-jump" class="sr-only">
+                Número da ocorrência (de 1 até {{ totalPages }})
+              </label>
+              <input
+                id="incident-page-jump"
+                v-model="pageJumpInput"
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
+                autocomplete="off"
+                class="page-jump-input"
+                :aria-label="`Ocorrência ${currentPageIndex + 1} de ${totalPages}. Digite um número para ir direto.`"
+                @keydown.enter.prevent="commitPageJump"
+                @change="commitPageJump"
+                @blur="commitPageJump"
+                @focus="selectPageJumpText"
+              />
+              <span class="pagination-total-label">de {{ totalPages }} neste ponto</span>
             </div>
-            <span class="pagination-status-text">
-              Ocorrência {{ currentPageIndex + 1 }} de {{ totalPages }}
-              <strong v-if="isCurrentDuplicate" class="tag-duplicate-rec">
-                • Possível duplicidade
-              </strong>
-              <strong v-else-if="hasAnyDuplicateInGroup && currentPageIndex === 0" class="tag-primary-rec">
-                • Principal
-              </strong>
-            </span>
+
+            <button
+              type="button"
+              class="btn-page-nav"
+              :disabled="currentPageIndex >= totalPages - 1"
+              aria-label="Próxima ocorrência"
+              @click="nextPage"
+            >
+              <MulteiIcon name="arrow-right" :size="18" />
+            </button>
           </div>
 
-          <button
-            type="button"
-            class="btn-page-nav"
-            :disabled="currentPageIndex >= totalPages - 1"
-            aria-label="Próxima ocorrência"
-            @click="nextPage"
+          <p
+            v-if="hasAnyDuplicateInGroup || isCurrentDuplicate"
+            class="pagination-status-text"
+            aria-live="polite"
           >
-            Próxima <span aria-hidden="true">→</span>
-          </button>
-        </div>
+            <strong v-if="isCurrentDuplicate" class="tag-duplicate-rec">Possível duplicidade</strong>
+            <strong v-else-if="currentPageIndex === 0" class="tag-primary-rec">Registro principal</strong>
+            <span v-if="hasAnyDuplicateInGroup" class="pagination-valid-summary">
+              {{ validGroupCount }} {{ validGroupCount === 1 ? 'principal' : 'principais' }} ·
+              {{ duplicateGroupCount }} {{ duplicateGroupCount === 1 ? 'possível duplicidade' : 'possíveis duplicidades' }}
+            </span>
+          </p>
+        </nav>
 
-        <!-- MODO RESOLVIDO: Comparativo ANTES e DEPOIS com datas destacadas -->
+        <!-- MODO RESOLVIDO: Comparativo ANTES e DEPOIS -->
         <div v-if="isIncidentResolved" class="before-after-section">
-          <div class="before-after-grid">
+          <div v-if="isUnderReportReview" class="image-report-review-placeholder">
+            <span class="report-review-seal">
+              <MulteiIcon name="flag" :size="18" />
+              <span>Em revisão de denúncia</span>
+            </span>
+            <p class="report-review-placeholder-text">
+              As fotos ficam ocultas até a análise da moderação.
+            </p>
+          </div>
+
+          <div v-else class="before-after-grid">
             <!-- Coluna ANTES -->
             <div class="ba-card ba-card-before">
               <div class="ba-card-header ba-header-before">
-                <span class="ba-tag"><span aria-hidden="true">🚧</span> ANTES • Ocorrência</span>
+                <span class="ba-tag">
+                  <MulteiIcon name="alert-triangle" :size="14" />
+                  <span>Antes · Ocorrência</span>
+                </span>
               </div>
 
               <div class="ba-photo-stage">
-                <img
+                <button
                   v-if="currentPhoto"
-                  :src="currentPhoto"
-                  alt="Foto de antes: problema de mobilidade urbana registrado"
-                  class="ba-photo-img is-clickable"
-                  title="Clique para ampliar a foto do Antes"
-                  @click="openExpandedPhoto(currentPhoto)"
-                />
+                  type="button"
+                  class="photo-zoom-trigger is-ba-trigger"
+                  aria-label="Ampliar foto de antes da resolução"
+                  @click="openExpandedPhoto(currentPhoto, 'Foto de antes: problema urbano registrado')"
+                >
+                  <img
+                    :src="currentPhoto"
+                    alt="Foto de antes: problema de mobilidade urbana registrado"
+                    class="ba-photo-img"
+                  />
+                  <span class="photo-zoom-hint" aria-hidden="true">
+                    <MulteiIcon name="zoom-in" :size="14" />
+                    <span>Toque para ampliar</span>
+                  </span>
+                </button>
                 <div v-else class="image-empty-placeholder">
-                  <span><span aria-hidden="true">📷</span> Foto original indisponível</span>
+                  <MulteiIcon name="camera" :size="18" />
+                  <span>Foto original indisponível</span>
                 </div>
               </div>
 
               <div class="ba-date-highlight ba-date-before">
-                <span class="ba-date-label"><span aria-hidden="true">📅</span> Data da ocorrência</span>
+                <span class="ba-date-label">
+                  <MulteiIcon name="clock" :size="13" />
+                  <span>Data da ocorrência</span>
+                </span>
                 <strong class="ba-date-value">{{ formattedDate || 'Não informada' }}</strong>
               </div>
 
@@ -158,25 +162,41 @@
             <!-- Coluna DEPOIS -->
             <div class="ba-card ba-card-after">
               <div class="ba-card-header ba-header-after">
-                <span class="ba-tag"><span aria-hidden="true">✅</span> DEPOIS • Resolução</span>
+                <span class="ba-tag">
+                  <MulteiIcon name="check-circle" :size="14" />
+                  <span>Depois · Resolução</span>
+                </span>
               </div>
 
               <div class="ba-photo-stage">
-                <img
+                <button
                   v-if="resolvedAfterPhoto"
-                  :src="resolvedAfterPhoto"
-                  alt="Foto de depois: problema de mobilidade urbana corrigido"
-                  class="ba-photo-img is-clickable"
-                  title="Clique para ampliar a foto do Depois"
-                  @click="openExpandedPhoto(resolvedAfterPhoto)"
-                />
+                  type="button"
+                  class="photo-zoom-trigger is-ba-trigger"
+                  aria-label="Ampliar foto de depois da resolução"
+                  @click="openExpandedPhoto(resolvedAfterPhoto, 'Foto de depois: problema urbano corrigido')"
+                >
+                  <img
+                    :src="resolvedAfterPhoto"
+                    alt="Foto de depois: problema de mobilidade urbana corrigido"
+                    class="ba-photo-img"
+                  />
+                  <span class="photo-zoom-hint" aria-hidden="true">
+                    <MulteiIcon name="zoom-in" :size="14" />
+                    <span>Toque para ampliar</span>
+                  </span>
+                </button>
                 <div v-else class="image-empty-placeholder">
-                  <span><span aria-hidden="true">📷</span> Foto da resolução indisponível</span>
+                  <MulteiIcon name="camera" :size="18" />
+                  <span>Foto da resolução indisponível</span>
                 </div>
               </div>
 
               <div class="ba-date-highlight ba-date-after">
-                <span class="ba-date-label"><span aria-hidden="true">✅</span> Data da resolução</span>
+                <span class="ba-date-label">
+                  <MulteiIcon name="check-circle" :size="13" />
+                  <span>Data da resolução</span>
+                </span>
                 <strong class="ba-date-value">{{ formattedResolutionDate || 'Confirmada' }}</strong>
               </div>
 
@@ -186,16 +206,39 @@
             </div>
           </div>
 
+          <p v-if="isUnderReportReview" class="privacy-note">
+            Esta ocorrência foi reportada pela comunidade e está em revisão. Ela continua no mapa, mas as fotos ficam ocultas até a decisão da moderação.
+          </p>
+          <p v-else class="privacy-note">
+            Áreas sensíveis (placas e rostos) foram ocultadas automaticamente por IA. Se seu rosto ou uma placa ficou visível, use o botão Reportar abaixo.
+          </p>
+
           <div class="modal-info-list ba-location-box">
             <div class="info-row">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="info-icon" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
-              </svg>
-              <div>
+              <MulteiIcon name="map-pin" :size="20" class="info-icon" />
+              <div class="info-content">
                 <p class="info-label">Localização:</p>
-                <p v-if="activeIncident.cidade" class="info-city"><span aria-hidden="true">📍</span> {{ activeIncident.cidade }}{{ activeIncident.estado ? ` - ${activeIncident.estado}` : '' }}</p>
-                <p v-if="displayAddress" class="info-address">{{ displayAddress }}</p>
+                <p v-if="activeIncident.cidade" class="info-city">
+                  {{ activeIncident.cidade }}{{ activeIncident.estado ? ` - ${activeIncident.estado}` : '' }}
+                </p>
+                <p class="info-address" :class="{ 'is-resolving': isResolving && !displayAddress }">
+                  <template v-if="displayAddress">{{ displayAddress }}</template>
+                  <template v-else-if="isResolving">Buscando endereço...</template>
+                  <template v-else>Endereço aproximado marcado no mapa</template>
+                </p>
+                <div v-if="copyableAddressText" class="address-actions-row">
+                  <button
+                    type="button"
+                    class="btn-copy-address"
+                    @click="handleCopyAddress"
+                  >
+                    <MulteiIcon :name="addressCopyStatus === 'copied' ? 'check' : 'copy'" :size="15" />
+                    <span>{{ addressCopyStatus === 'copied' ? 'Endereço copiado' : 'Copiar endereço' }}</span>
+                  </button>
+                  <span class="sr-only" role="status" aria-live="polite">
+                    {{ addressCopyAnnouncement }}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -204,17 +247,58 @@
         <!-- MODO PADRÃO (Ocorrência ainda não resolvida) -->
         <template v-else>
           <div class="modal-image-wrapper">
+            <!-- Barra de metadados separada acima da foto (evita colisão entre selo e Foto 1/2) -->
+            <div
+              v-if="verificationBadge || (incidentPhotosList.length > 1 && !isUnderReportReview) || isCurrentDuplicate"
+              class="photo-meta-bar"
+            >
+              <span
+                v-if="verificationBadge"
+                class="verification-photo-badge"
+                :class="`is-${verificationBadge.type}`"
+              >
+                <MulteiIcon :name="verificationBadge.icon" :size="14" />
+                <span class="verification-badge-text">{{ verificationBadge.label }}</span>
+              </span>
+
+              <span v-if="isCurrentDuplicate" class="photo-duplicity-chip">
+                <MulteiIcon name="alert-triangle" :size="14" />
+                <span>{{ activeIncident.rotulo_duplicidade || 'Possível duplicidade' }}</span>
+              </span>
+
+              <button
+                v-if="incidentPhotosList.length > 1 && !isUnderReportReview"
+                type="button"
+                class="btn-switch-photo-bar"
+                :aria-label="`Foto ${currentPhotoIndex + 1} de ${incidentPhotosList.length}: alternar foto`"
+                @click="toggleIncidentPhoto"
+              >
+                <MulteiIcon name="camera" :size="14" />
+                <span>Foto {{ currentPhotoIndex + 1 }}/{{ incidentPhotosList.length }}</span>
+                <MulteiIcon name="arrows-swap" :size="14" />
+              </button>
+            </div>
+
+            <!-- Faixa discreta e legível (substitui carimbo inclinado sobre a foto) -->
+            <div
+              v-if="isResolutionPending && !isUnderReportReview"
+              class="resolution-pending-banner"
+              role="status"
+            >
+              <MulteiIcon name="clock" :size="16" />
+              <span>Resolução enviada pela comunidade — aguardando validação.</span>
+            </div>
+
             <div
               class="photo-stage"
               :class="{ 'is-loading': isLoadingPhoto && !isUnderReportReview, 'is-under-report-review': isUnderReportReview }"
             >
-              <!-- Ocorrência em revisão de denúncia: a foto não é renderizada até a moderação -->
               <div
                 v-if="isUnderReportReview"
                 class="image-report-review-placeholder"
               >
                 <span class="report-review-seal">
-                  <span aria-hidden="true">🚩</span>
+                  <MulteiIcon name="flag" :size="18" />
                   <span>Em revisão de denúncia</span>
                 </span>
                 <p class="report-review-placeholder-text">
@@ -229,142 +313,96 @@
                   role="status"
                   aria-live="polite"
                 >
-                  <LoadingSpinner />
+                  <LoadingSpinner sr-label="" />
                   <span class="image-loading-text">Carregando foto...</span>
                 </div>
 
-                <img 
+                <button
                   v-if="currentPhoto && !hasPhotoLoadError"
-                  ref="photoImgRef"
-                  :src="currentPhoto" 
-                  alt="Foto da ocorrência com dados sensíveis ocultos" 
-                  class="incident-image is-clickable"
+                  type="button"
+                  class="photo-zoom-trigger"
                   :class="{ 'is-hidden-while-loading': isLoadingPhoto }"
-                  title="Clique para ver em tamanho original"
-                  @load="handlePhotoLoaded"
-                  @error="handlePhotoError"
-                  @click="!isLoadingPhoto && openExpandedPhoto(currentPhoto)"
-                />
+                  :disabled="isLoadingPhoto"
+                  aria-label="Ampliar foto da ocorrência"
+                  @click="openExpandedPhoto(currentPhoto, 'Foto da ocorrência em tamanho ampliado')"
+                >
+                  <img
+                    ref="photoImgRef"
+                    :src="currentPhoto"
+                    alt="Foto da ocorrência com dados sensíveis ocultos"
+                    class="incident-image"
+                    @load="handlePhotoLoaded"
+                    @error="handlePhotoError"
+                  />
+                  <span v-if="!isLoadingPhoto" class="photo-zoom-hint" aria-hidden="true">
+                    <MulteiIcon name="zoom-in" :size="14" />
+                    <span>Toque para ampliar</span>
+                  </span>
+                </button>
 
                 <div v-else-if="!isLoadingPhoto" class="image-empty-placeholder">
-                  <span><span aria-hidden="true">📷</span> Foto da ocorrência indisponível</span>
+                  <MulteiIcon name="camera" :size="18" />
+                  <span>Foto da ocorrência indisponível</span>
                 </div>
               </template>
-
-              <div
-                v-if="verificationBadge"
-                class="verification-photo-badge"
-                :class="`is-${verificationBadge.type}`"
-              >
-                <span class="verification-badge-icon" aria-hidden="true">{{ verificationBadge.icon }}</span>
-                <span class="verification-badge-text">{{ verificationBadge.label }}</span>
-              </div>
-
-              <button
-                v-if="incidentPhotosList.length > 1 && !isUnderReportReview"
-                type="button"
-                class="btn-switch-photo-corner"
-                :aria-label="`Foto ${currentPhotoIndex + 1}/${incidentPhotosList.length}: alternar foto`"
-                :title="`Alternar entre as fotos da ocorrência (${currentPhotoIndex + 1}/${incidentPhotosList.length})`"
-                @click.stop="toggleIncidentPhoto"
-              >
-                <span aria-hidden="true">📷</span>
-                <span>Foto {{ currentPhotoIndex + 1 }}/{{ incidentPhotosList.length }}</span>
-                <span aria-hidden="true">⇄</span>
-              </button>
-
-              <div
-                v-if="isCurrentDuplicate"
-                class="photo-duplicity-badge"
-              >
-                <span><span aria-hidden="true">⚠️</span> {{ activeIncident.rotulo_duplicidade || 'Possível duplicidade' }}</span>
-              </div>
-
-              <div
-                v-if="isResolutionPending && !isUnderReportReview"
-                class="photo-resolution-watermark"
-              >
-                <span class="photo-resolution-watermark-stamp">Em revisão de resolução</span>
-              </div>
             </div>
+
             <p v-if="isUnderReportReview" class="privacy-note">
               Esta ocorrência foi reportada pela comunidade e está em revisão. Ela continua no mapa, mas a foto fica oculta até a decisão da moderação.
             </p>
             <p v-else class="privacy-note">
-              Áreas sensíveis (placas e rostos) foram ocultadas automaticamente por IA. Se seu rosto apareceu, <button type="button" class="btn-link-report" @click="handleOpenReport">reporte a ocorrência</button>.
+              Áreas sensíveis (placas e rostos) foram ocultadas automaticamente por IA. Se seu rosto ou uma placa ficou visível, use o botão Reportar abaixo.
             </p>
           </div>
 
           <div class="modal-info-list">
             <div v-if="activeIncident.descricao" class="info-row">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="info-icon" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" />
-              </svg>
-              <div>
+              <MulteiIcon name="file-text" :size="20" class="info-icon" />
+              <div class="info-content">
                 <p class="info-label">Breve descrição:</p>
                 <p class="info-val">{{ activeIncident.descricao }}</p>
               </div>
             </div>
 
             <div class="info-row">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="info-icon" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
-              </svg>
-              <div>
-                <p class="info-label">Data e Hora:</p>
+              <MulteiIcon name="clock" :size="20" class="info-icon" />
+              <div class="info-content">
+                <p class="info-label">Data e hora:</p>
                 <p class="info-val">{{ formattedDate }}</p>
               </div>
             </div>
-            
+
             <div class="info-row">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="info-icon" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
-              </svg>
-              <div>
+              <MulteiIcon name="map-pin" :size="20" class="info-icon" />
+              <div class="info-content">
                 <p class="info-label">Localização:</p>
-                <p v-if="activeIncident.cidade" class="info-city"><span aria-hidden="true">📍</span> {{ activeIncident.cidade }}{{ activeIncident.estado ? ` - ${activeIncident.estado}` : '' }}</p>
-                <p v-if="displayAddress" class="info-address">{{ displayAddress }}</p>
+                <p v-if="activeIncident.cidade" class="info-city">
+                  {{ activeIncident.cidade }}{{ activeIncident.estado ? ` - ${activeIncident.estado}` : '' }}
+                </p>
+                <p class="info-address" :class="{ 'is-resolving': isResolving && !displayAddress }">
+                  <template v-if="displayAddress">{{ displayAddress }}</template>
+                  <template v-else-if="isResolving">Buscando endereço...</template>
+                  <template v-else>Endereço aproximado marcado no mapa</template>
+                </p>
+                <div v-if="copyableAddressText" class="address-actions-row">
+                  <button
+                    type="button"
+                    class="btn-copy-address"
+                    @click="handleCopyAddress"
+                  >
+                    <MulteiIcon :name="addressCopyStatus === 'copied' ? 'check' : 'copy'" :size="15" />
+                    <span>{{ addressCopyStatus === 'copied' ? 'Endereço copiado' : 'Copiar endereço' }}</span>
+                  </button>
+                  <span class="sr-only" role="status" aria-live="polite">
+                    {{ addressCopyAnnouncement }}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
         </template>
 
-        <!-- Visualização da foto em tamanho original acima do modal -->
-        <div 
-          v-if="isPhotoExpanded && expandedPhotoUrl && !isUnderReportReview" 
-          class="photo-expanded-overlay" 
-          title="Clique para fechar"
-          @click.stop="isPhotoExpanded = false"
-        >
-          <div class="photo-expanded-stage">
-            <img 
-              :src="expandedPhotoUrl" 
-              alt="Foto em tamanho original" 
-              class="photo-expanded-img" 
-            />
-            <button
-              v-if="incidentPhotosList.length > 1 && !isIncidentResolved"
-              type="button"
-              class="btn-switch-photo-corner"
-              :aria-label="`Foto ${currentPhotoIndex + 1}/${incidentPhotosList.length}: alternar foto`"
-              :title="`Alternar entre as fotos da ocorrência (${currentPhotoIndex + 1}/${incidentPhotosList.length})`"
-              @click.stop="toggleIncidentPhoto"
-            >
-              <span aria-hidden="true">📷</span>
-              <span>Foto {{ currentPhotoIndex + 1 }}/{{ incidentPhotosList.length }}</span>
-              <span aria-hidden="true">⇄</span>
-            </button>
-            <div
-              v-if="isResolutionPending && !isIncidentResolved"
-              class="photo-resolution-watermark"
-            >
-              <span class="photo-resolution-watermark-stamp">Em revisão de resolução</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- "Me avise quando resolver" (somente Mobilidade urbana ainda não resolvida) -->
+        <!-- "Me avise quando resolver" (somente Mobilidade urbana ativa, visível e fora de revisão) -->
         <div v-if="canOfferResolutionAlert" class="resolution-alert-slot">
           <MulteiResolutionAlertSignup :key="activeIncident.id" :ocorrencia-id="activeIncident.id" />
         </div>
@@ -372,129 +410,202 @@
         <div class="modal-footer" :class="{ 'is-resolved-footer': isIncidentResolved }">
           <div class="modal-footer-actions">
             <button
-              v-if="!isIncidentResolved && !isUnderReportReview"
+              v-if="!isUnderReportReview"
               type="button"
               class="btn-report"
               @click="handleOpenReport"
             >
-              <span aria-hidden="true">🚩</span> Reportar Ocorrência
+              <MulteiIcon name="flag" :size="16" />
+              <span>Reportar Ocorrência</span>
             </button>
-            <div class="share-btn-tooltip-wrap is-footer-share-wrap">
+
+            <div class="share-btn-tooltip-wrap">
               <button
                 type="button"
                 class="btn-share-incident"
                 :disabled="!canShareIncident"
-                @click="handleShareIncident('footer')"
+                @click="handleShareIncident"
               >
-                <svg
-                  class="share-icon-svg"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <circle cx="18" cy="5" r="3.2" fill="currentColor" stroke="none" />
-                  <circle cx="6" cy="12" r="3.2" fill="currentColor" stroke="none" />
-                  <circle cx="18" cy="19" r="3.2" fill="currentColor" stroke="none" />
-                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
-                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
-                </svg>
-                <span>{{ isSharingIncident && activeShareTarget === 'footer' ? 'Gerando imagem' : 'Compartilhar' }}</span>
+                <MulteiIcon name="share" :size="16" />
+                <span>{{ isSharingIncident ? 'Gerando imagem...' : 'Compartilhar' }}</span>
               </button>
               <span
-                class="share-action-tooltip is-top-tooltip"
+                class="share-action-tooltip"
                 :class="{
-                  'is-active': activeShareTarget === 'footer' && (shareTooltipState === 'downloaded' || shareTooltipState === 'shared' || shareTooltipState === 'error'),
+                  'is-active': Boolean(shareFeedbackMessage),
                   'is-success': shareTooltipState === 'downloaded' || shareTooltipState === 'shared',
                   'is-error': shareTooltipState === 'error'
                 }"
                 role="status"
                 aria-live="polite"
               >
-                <template v-if="activeShareTarget === 'footer' && shareTooltipState === 'downloaded'"><span aria-hidden="true">✅</span> Imagem baixada!</template>
-                <template v-else-if="activeShareTarget === 'footer' && shareTooltipState === 'shared'"><span aria-hidden="true">✅</span> Imagem compartilhada!</template>
-                <template v-else-if="activeShareTarget === 'footer' && shareTooltipState === 'error'">Erro ao gerar imagem</template>
+                {{ shareFeedbackMessage }}
               </span>
             </div>
+
             <button
-              v-if="!isIncidentResolved && activeIncident.natureza === 'urbana' && !isResolutionPending"
+              v-if="!isIncidentResolved && !isUnderReportReview && activeIncident.natureza === 'urbana' && !isResolutionPending"
               type="button"
               class="btn btn-primary btn-resolved"
               @click="handleOpenResolve"
             >
-              Marcar como resolvido
+              <MulteiIcon name="check-circle" :size="16" />
+              <span>Marcar como resolvido</span>
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- Lightbox acessível fora do container :inert -->
+      <div
+        v-if="isPhotoExpanded && expandedPhotoUrl && !isUnderReportReview"
+        class="photo-expanded-overlay preview-lightbox-overlay"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="expandedPhotoLabel || 'Foto ampliada'"
+        @click.self="closeExpandedPhoto"
+      >
+        <div class="photo-expanded-bar">
+          <div class="photo-expanded-meta">
+            <span class="photo-expanded-title">{{ expandedPhotoLabel || 'Foto ampliada' }}</span>
+            <span v-if="isResolutionPending && !isIncidentResolved" class="photo-expanded-pending-pill">
+              Em revisão de resolução
+            </span>
+          </div>
+          <div class="photo-expanded-controls">
+            <button
+              v-if="incidentPhotosList.length > 1 && !isIncidentResolved"
+              type="button"
+              class="btn-lightbox-action"
+              :aria-label="`Foto ${currentPhotoIndex + 1} de ${incidentPhotosList.length}: alternar foto`"
+              @click.stop="toggleIncidentPhoto"
+            >
+              <MulteiIcon name="camera" :size="16" />
+              <span>Foto {{ currentPhotoIndex + 1 }}/{{ incidentPhotosList.length }}</span>
+              <MulteiIcon name="arrows-swap" :size="16" />
+            </button>
+            <button
+              type="button"
+              class="btn-lightbox-close"
+              data-modal-initial-focus
+              aria-label="Fechar foto ampliada"
+              @click.stop="closeExpandedPhoto"
+            >
+              <MulteiIcon name="x" :size="18" />
+              <span>Fechar</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="photo-expanded-stage" @click.self="closeExpandedPhoto">
+          <img
+            :src="expandedPhotoUrl"
+            :alt="expandedPhotoLabel || 'Foto em tamanho ampliado'"
+            class="photo-expanded-img"
+          />
         </div>
       </div>
 
       <!-- Câmera ao vivo para foto de Problema Resolvido -->
       <MulteiCameraCapture
         v-if="showResolveCamera"
+        :show-gallery="true"
+        :show-type-hint="false"
+        hint-text="Mostre que o problema de mobilidade urbana foi corrigido. Mantenha-se em local seguro."
         @photo-taken="handleResolvePhotoTaken"
+        @open-gallery="handleOpenResolveGalleryFromCamera"
         @cancel="showResolveCamera = false"
       />
 
-      <!-- Diálogo / Modal de Problema Resolvido (Mobilidade Urbana) -->
-      <div v-if="isResolveModalOpen" class="report-overlay" @click.stop>
-        <div class="report-card">
+      <!-- Diálogo de Problema Resolvido (Mobilidade Urbana) -->
+      <div v-if="isResolveModalOpen" class="report-overlay resolve-overlay" @click.stop>
+        <div
+          class="report-card"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="resolve-dialog-title"
+        >
           <div class="report-header">
-            <h3 class="resolve-title">Informar Problema Resolvido</h3>
+            <h3 id="resolve-dialog-title" class="resolve-title">Informar Problema Resolvido</h3>
             <button
               type="button"
               class="btn-close"
-              aria-label="Fechar"
-              @click="handleCancelResolve"
+              aria-label="Fechar formulário de resolução"
               :disabled="isSubmittingResolve || isProcessingResolvePhoto"
-            >✕</button>
+              @click="handleCancelResolve"
+            >
+              <MulteiIcon name="x" :size="20" />
+            </button>
           </div>
 
           <div v-if="resolveSuccess" class="report-success-state" role="status">
-            <span class="report-success-icon" aria-hidden="true">✅</span>
-            <h4 class="report-success-title">Registro Enviado!</h4>
+            <span class="report-success-icon" aria-hidden="true">
+              <MulteiIcon name="check-circle" :size="44" />
+            </span>
+            <h4 class="report-success-title">Registro enviado!</h4>
             <p class="report-success-desc">
               A foto e a descrição foram registradas para análise e atualização da ocorrência.
             </p>
+            <button
+              type="button"
+              class="btn btn-secondary report-success-close"
+              data-modal-initial-focus
+              @click="handleCancelResolve"
+            >
+              Voltar à ocorrência
+            </button>
           </div>
 
-          <div v-else class="report-form">
+          <form v-else class="report-form" novalidate @submit.prevent="handleSubmitResolve">
             <p class="report-hint">
               Envie uma foto atualizada do local e uma breve descrição demonstrando que o problema de mobilidade urbana foi solucionado.
             </p>
 
             <!-- Seleção / Preview da Foto de Resolução -->
             <div class="resolve-photo-section">
-              <div v-if="isProcessingResolvePhoto" class="resolve-photo-loading">
-                <LoadingSpinner />
-                <span>Aplicando camada de privacidade na foto...</span>
+              <div
+                v-if="isProcessingResolvePhoto"
+                class="resolve-photo-loading"
+                role="status"
+                aria-live="polite"
+              >
+                <LoadingSpinner sr-label="" />
+                <span>Verificando e ocultando placas e rostos na foto...</span>
               </div>
 
               <div v-else-if="resolvedPhotoWebp" class="resolve-photo-preview-wrap">
-                <img :src="resolvedPhotoWebp" alt="Foto do problema resolvido" class="resolve-photo-preview" />
+                <img
+                  :src="resolvedPhotoWebp"
+                  alt="Foto do problema resolvido com proteção de privacidade aplicada"
+                  class="resolve-photo-preview"
+                />
                 <button
                   type="button"
                   class="btn-change-resolve-photo"
                   :disabled="isSubmittingResolve"
                   @click="handleClearResolvePhoto"
                 >
-                  Trocar foto
+                  <MulteiIcon name="refresh" :size="14" />
+                  <span>Trocar foto</span>
                 </button>
               </div>
 
               <div v-else class="resolve-upload-buttons">
                 <button
                   type="button"
-                  class="btn-resolve-upload"
+                  class="btn-resolve-upload is-primary-resolve"
                   @click="showResolveCamera = true"
                 >
-                  <span aria-hidden="true">📷</span>
-                  <span>Tirar Foto</span>
+                  <MulteiIcon name="camera" :size="18" />
+                  <span>Tirar foto</span>
                 </button>
                 <button
                   type="button"
                   class="btn-resolve-upload"
                   @click="resolveGalleryInputRef?.click()"
                 >
-                  <span aria-hidden="true">🖼️</span>
-                  <span>Escolher da Galeria</span>
+                  <MulteiIcon name="image" :size="18" />
+                  <span>Galeria</span>
                 </button>
                 <input
                   ref="resolveGalleryInputRef"
@@ -512,63 +623,108 @@
             <div class="resolve-desc-field">
               <div class="resolve-desc-header">
                 <label for="resolve-desc-textarea" class="resolve-desc-label">Breve descrição:</label>
-                <span class="resolve-desc-counter" :class="{ 'is-limit': resolveDescription.length >= 300 }">
-                  {{ resolveDescription.trim().length }}/300
+                <span
+                  class="resolve-desc-counter"
+                  :class="{
+                    'is-ready': resolveDescTrimmedLen >= RESOLVE_DESC_MIN_LENGTH,
+                    'is-limit': resolveDescription.length >= RESOLVE_DESC_MAX_LENGTH
+                  }"
+                >
+                  <template v-if="resolveDescTrimmedLen < RESOLVE_DESC_MIN_LENGTH">
+                    {{ resolveDescTrimmedLen }} / {{ RESOLVE_DESC_MIN_LENGTH }} mín.
+                  </template>
+                  <template v-else>
+                    {{ resolveDescTrimmedLen }} / {{ RESOLVE_DESC_MAX_LENGTH }}
+                  </template>
                 </span>
               </div>
               <textarea
                 id="resolve-desc-textarea"
+                ref="resolveTextareaRef"
                 v-model="resolveDescription"
-                minlength="10"
-                maxlength="300"
+                :minlength="RESOLVE_DESC_MIN_LENGTH"
+                :maxlength="RESOLVE_DESC_MAX_LENGTH"
                 class="resolve-textarea"
                 rows="3"
-                placeholder="Ex: A prefeitura realizou o reparo da calçada e desobstruiu a passagem de pedestres..."
+                required
+                aria-required="true"
+                :aria-invalid="isResolveDescInvalid ? 'true' : 'false'"
+                aria-describedby="resolve-desc-hint resolve-error-msg"
+                placeholder="Ex.: A prefeitura realizou o reparo da calçada e desobstruiu a passagem de pedestres."
                 :disabled="isSubmittingResolve || isProcessingResolvePhoto"
               ></textarea>
+              <p id="resolve-desc-hint" class="report-details-hint">
+                Mínimo de {{ RESOLVE_DESC_MIN_LENGTH }} caracteres. Não inclua dados pessoais.
+              </p>
             </div>
 
-            <p v-if="resolveError" class="report-error-msg" role="alert">{{ resolveError }}</p>
+            <div v-if="resolveError" id="resolve-error-msg" class="resolve-error-box" role="alert">
+              <p class="report-error-msg">{{ resolveError }}</p>
+              <button
+                v-if="resolvePhotoRetryable && lastResolvePhotoFile && !isProcessingResolvePhoto"
+                type="button"
+                class="btn-retry-resolve-photo"
+                @click="handleRetryResolvePhoto"
+              >
+                <MulteiIcon name="refresh" :size="14" />
+                <span>Tentar novamente</span>
+              </button>
+              <button
+                v-if="resolveAlreadyInValidation"
+                type="button"
+                class="btn-retry-resolve-photo"
+                @click="handleCancelResolve"
+              >
+                <span>Voltar à ocorrência</span>
+              </button>
+            </div>
 
             <div class="report-actions">
               <button
                 type="button"
                 class="btn btn-secondary"
-                @click="handleCancelResolve"
                 :disabled="isSubmittingResolve || isProcessingResolvePhoto"
+                @click="handleCancelResolve"
               >
                 Cancelar
               </button>
               <button
-                type="button"
+                type="submit"
                 class="btn btn-success"
-                @click="handleSubmitResolve"
-                :disabled="!canSubmitResolve || isSubmittingResolve || isProcessingResolvePhoto"
+                :disabled="isSubmittingResolve || isProcessingResolvePhoto || resolveAlreadyInValidation"
               >
-                <span v-if="isSubmittingResolve">Enviando...</span>
-                <span v-else>Confirmar Resolução</span>
+                <span>{{ isSubmittingResolve ? 'Enviando...' : 'Confirmar resolução' }}</span>
               </button>
             </div>
-          </div>
+          </form>
         </div>
       </div>
 
-      <!-- Diálogo / Modal de Reportar Ocorrência -->
+      <!-- Diálogo de Reportar Ocorrência -->
       <div v-if="isReportModalOpen" class="report-overlay" @click.stop>
-        <div class="report-card" role="group" aria-labelledby="report-dialog-title">
+        <div
+          class="report-card"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="report-dialog-title"
+        >
           <div class="report-header">
             <h3 id="report-dialog-title" class="report-title">Reportar Ocorrência</h3>
-            <button 
-              type="button" 
-              class="btn-close" 
-              aria-label="Fechar"
-              @click="handleCancelReport" 
+            <button
+              type="button"
+              class="btn-close"
+              aria-label="Fechar formulário de reporte"
               :disabled="isSubmittingReport"
-            >✕</button>
+              @click="handleCancelReport"
+            >
+              <MulteiIcon name="x" :size="20" />
+            </button>
           </div>
 
           <div v-if="reportSuccess" class="report-success-state" role="status">
-            <span class="report-success-icon" aria-hidden="true">✅</span>
+            <span class="report-success-icon" aria-hidden="true">
+              <MulteiIcon name="check-circle" :size="44" />
+            </span>
             <h4 class="report-success-title">
               {{ reportWasFlagged ? 'Ocorrência enviada para revisão!' : 'Reporte registrado!' }}
             </h4>
@@ -583,7 +739,12 @@
                 Obrigado! Seu reporte foi registrado e será considerado pela moderação.
               </template>
             </p>
-            <button type="button" class="btn btn-secondary report-success-close" @click="handleCancelReport">
+            <button
+              type="button"
+              class="btn btn-secondary report-success-close"
+              data-modal-initial-focus
+              @click="handleCancelReport"
+            >
               Fechar
             </button>
           </div>
@@ -636,7 +797,7 @@
                 :aria-required="isReportDetailsRequired ? 'true' : 'false'"
                 :aria-invalid="reportError && isReportDetailsRequired ? 'true' : 'false'"
                 aria-describedby="report-details-hint"
-                :placeholder="isAddressReportSelected ? 'Ex: o endereço correto é Rua das Flores, Centro.' : 'Ex: a foto não corresponde ao endereço informado.'"
+                :placeholder="isAddressReportSelected ? 'Ex.: o endereço correto é Rua das Flores, Centro.' : 'Ex.: a foto não corresponde ao endereço informado.'"
                 :disabled="isSubmittingReport"
               ></textarea>
               <p id="report-details-hint" class="report-details-hint">
@@ -654,8 +815,8 @@
               <button
                 type="button"
                 class="btn btn-secondary"
-                @click="handleCancelReport"
                 :disabled="isSubmittingReport"
+                @click="handleCancelReport"
               >
                 Cancelar
               </button>
@@ -664,8 +825,7 @@
                 class="btn btn-danger"
                 :disabled="isSubmittingReport"
               >
-                <span v-if="isSubmittingReport">Enviando...</span>
-                <span v-else>Enviar para revisão</span>
+                <span>{{ isSubmittingReport ? 'Enviando...' : 'Enviar para revisão' }}</span>
               </button>
             </div>
           </form>
@@ -683,7 +843,6 @@ import {
   submitUrbanResolutionToFirebase,
   normalizeVerificacao,
   getCachedIncidentImageUrl,
-  fetchIncidentImageAsBase64,
   buildReportReason,
   stripPhotosFromFlaggedIncident,
   isIncidentUnderReportReview,
@@ -699,8 +858,24 @@ import {
   downloadGeneratedCardFile,
   encodeIncidentShareToken
 } from '../../services/imageProcessor';
+import {
+  recordCompletedAiValidation,
+  resolveValidationAdUnit
+} from '../../utils/multeiRewardedGate';
 import { useModalAccessibility } from '../../composables/useModalAccessibility';
 import LoadingSpinner from './LoadingSpinner.vue';
+import MulteiIcon from './MulteiIcon.vue';
+
+const RESOLVE_DESC_MIN_LENGTH = 10;
+const RESOLVE_DESC_MAX_LENGTH = 300;
+const RESOLVED_ALLOWED_REASON_CODES = new Set([
+  'rosto_placa',
+  'sem_problema',
+  'endereco_incorreto',
+  'local_errado',
+  'duplicada',
+  'outro'
+]);
 
 const props = defineProps({
   incident: {
@@ -713,16 +888,18 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['close', 'incidentReported']);
+const emit = defineEmits(['close', 'incidentReported', 'incidentUpdated']);
 
 const modalCardRef = ref(null);
 const resolveGalleryInputRef = ref(null);
+const resolveTextareaRef = ref(null);
 const photoImgRef = ref(null);
 const config = useRuntimeConfig();
 // Análise por IA feita no servidor (/api/multei/ia): a chave do Gemini não fica no navegador
 const geminiClient = initializeGeminiClient();
 
 const currentPageIndex = ref(Number(props.incident?.initialPageIndex) || 0);
+const pageJumpInput = ref(String((Number(props.incident?.initialPageIndex) || 0) + 1));
 
 const groupItems = computed(() => {
   if (Array.isArray(props.incident?.groupItems) && props.incident.groupItems.length > 0) {
@@ -743,63 +920,38 @@ const activeIncident = computed(() => {
   return list[idx] || props.incident;
 });
 
-const isCurrentDuplicate = computed(() => {
-  return Boolean(activeIncident.value?.possivel_duplicidade);
-});
+const isCurrentDuplicate = computed(() => Boolean(activeIncident.value?.possivel_duplicidade));
 
-const hasAnyDuplicateInGroup = computed(() => {
-  return groupItems.value.some((item) => Boolean(item?.possivel_duplicidade));
-});
+const duplicateGroupCount = computed(
+  () => groupItems.value.filter((item) => Boolean(item?.possivel_duplicidade)).length
+);
 
-const visiblePaginationEntries = computed(() => {
-  const list = groupItems.value;
-  const total = list.length;
-  const current = currentPageIndex.value;
+const validGroupCount = computed(() => Math.max(0, totalPages.value - duplicateGroupCount.value));
 
-  if (total <= 4) {
-    return list.map((item, index) => ({
-      type: 'page',
-      key: `page-${item?.id || index}`,
-      index,
-      item
-    }));
+const hasAnyDuplicateInGroup = computed(() => duplicateGroupCount.value > 0);
+
+const syncPageJumpInput = () => {
+  pageJumpInput.value = String(currentPageIndex.value + 1);
+};
+
+const selectPageJumpText = (event) => {
+  event?.target?.select?.();
+};
+
+const commitPageJump = () => {
+  const digitsOnly = String(pageJumpInput.value || '').replace(/[^\d]/g, '');
+  if (!digitsOnly || totalPages.value <= 1) {
+    syncPageJumpInput();
+    return;
   }
-
-  const indices = new Set([0, total - 1, current]);
-  if (current <= 1) {
-    indices.add(1);
-    indices.add(2);
-  } else if (current >= total - 2) {
-    indices.add(total - 2);
-    indices.add(total - 3);
+  const parsed = Number.parseInt(digitsOnly, 10);
+  if (!Number.isFinite(parsed)) {
+    syncPageJumpInput();
+    return;
   }
-
-  const sortedIndices = Array.from(indices)
-    .filter((i) => i >= 0 && i < total)
-    .sort((a, b) => a - b);
-
-  const entries = [];
-  for (let k = 0; k < sortedIndices.length; k++) {
-    const idx = sortedIndices[k];
-    if (k > 0 && idx - sortedIndices[k - 1] > 1) {
-      entries.push({
-        type: 'ellipsis',
-        key: `ellipsis-${sortedIndices[k - 1]}-${idx}`
-      });
-    }
-    entries.push({
-      type: 'page',
-      key: `page-${list[idx]?.id || idx}`,
-      index: idx,
-      item: list[idx]
-    });
-  }
-  return entries;
-});
-
-const goToPage = (idx) => {
-  if (idx < 0 || idx >= totalPages.value || idx === currentPageIndex.value) return;
-  currentPageIndex.value = idx;
+  const clampedPage = Math.min(Math.max(1, parsed), totalPages.value);
+  currentPageIndex.value = clampedPage - 1;
+  pageJumpInput.value = String(clampedPage);
 };
 
 const prevPage = () => {
@@ -833,8 +985,11 @@ const isLoadingPhoto = ref(Boolean(currentPhoto.value));
 const hasPhotoLoadError = ref(false);
 const isPhotoExpanded = ref(false);
 const expandedPhotoUrl = ref('');
+const expandedPhotoLabel = ref('');
 const addressText = ref('');
 const isResolving = ref(false);
+let latestPhotoRequestId = 0;
+let latestAddressRequestId = 0;
 
 const isIncidentResolved = computed(() =>
   Boolean(
@@ -846,8 +1001,9 @@ const isIncidentResolved = computed(() =>
   )
 );
 
-// IDs reportados nesta sessão do modal (aplica o estado "Em revisão de denúncia" imediatamente)
+// IDs reportados ou marcados como resolução pendente nesta sessão (sem mutar props)
 const locallyFlaggedIds = ref([]);
+const locallyPendingResolveIds = ref([]);
 
 const isUnderReportReview = computed(() => {
   const inc = activeIncident.value;
@@ -855,24 +1011,31 @@ const isUnderReportReview = computed(() => {
   return isIncidentUnderReportReview(inc) || (Boolean(inc.id) && locallyFlaggedIds.value.includes(inc.id));
 });
 
-// "Me avise quando resolver": Mobilidade urbana, visível no mapa e ainda não resolvida
+// "Me avise quando resolver": Mobilidade urbana ativa, ainda não resolvida e fora de revisão de denúncia
 const canOfferResolutionAlert = computed(() => {
   const inc = activeIncident.value;
-  if (!inc?.id || inc.natureza !== 'urbana' || isIncidentResolved.value) return false;
+  if (!inc?.id || inc.natureza !== 'urbana' || isIncidentResolved.value || isUnderReportReview.value) {
+    return false;
+  }
   return !(inc.ativo === false || String(inc.ativo).toLowerCase() === 'false');
 });
 
-const openExpandedPhoto = (src) => {
+const openExpandedPhoto = (src, label = 'Foto ampliada') => {
   if (!src || isUnderReportReview.value) return;
   expandedPhotoUrl.value = src;
+  expandedPhotoLabel.value = label;
   isPhotoExpanded.value = true;
+};
+
+const closeExpandedPhoto = () => {
+  isPhotoExpanded.value = false;
 };
 
 const verificationBadge = computed(() => {
   if (activeIncident.value?.natureza === 'urbana') {
     return {
       type: 'urbana',
-      icon: '🚧',
+      icon: 'alert-triangle',
       label: 'Mobilidade urbana'
     };
   }
@@ -880,38 +1043,35 @@ const verificationBadge = computed(() => {
   if (type === 'exclusiva') {
     return {
       type: 'exclusiva',
-      icon: '♿',
+      icon: 'car',
       label: 'Vaga exclusiva'
     };
   }
   if (type === 'transferencia') {
     return {
       type: 'transferencia',
-      icon: '♿️↔️',
+      icon: 'arrows-swap',
       label: 'Área de transferência'
     };
   }
   if (type === 'pedestre') {
     return {
       type: 'pedestre',
-      icon: '🚷',
+      icon: 'alert-triangle',
       label: 'Faixa de pedestres'
     };
   }
   return null;
 });
 
-const cleanStreetAndNeighborhood = (rawAddress, city, state) => {
+const cleanStreetAndNeighborhood = (rawAddress, city) => {
   if (!rawAddress || typeof rawAddress !== 'string') return '';
   let addr = rawAddress.trim();
   if (addr.startsWith('Lat:')) return '';
 
-  // Remove ', Brasil' no final
   addr = addr.replace(/,\s*Brasil\s*$/i, '');
-  // Remove CEP (ex: 30140-071)
   addr = addr.replace(/,?\s*\d{5}-?\d{3}\s*/g, '');
 
-  // Se tiver a cidade do incident, remove a cidade e tudo o que vier após ela
   if (city) {
     const escapedCity = city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const cityRegex = new RegExp(`[,–-]\\s*${escapedCity}.*$`, 'i');
@@ -920,13 +1080,9 @@ const cleanStreetAndNeighborhood = (rawAddress, city, state) => {
     }
   }
 
-  // Se ainda tiver UF no final (ex: ' - MG' ou ', MG')
   addr = addr.replace(/[,–-]\s*[A-Z]{2}\s*$/i, '');
-
-  // Limpeza final de vírgulas, hífens ou traços residuais no final
   addr = addr.replace(/[,–-\s]+$/, '').trim();
 
-  // Se o resultado for idêntico à própria cidade, não repete
   if (city && addr.toLowerCase() === city.toLowerCase()) {
     return '';
   }
@@ -937,7 +1093,7 @@ const cleanStreetAndNeighborhood = (rawAddress, city, state) => {
 const formatDateTimeValue = (rawVal) => {
   if (!rawVal) return '';
   const d = new Date(rawVal);
-  if (isNaN(d.getTime())) return String(rawVal);
+  if (Number.isNaN(d.getTime())) return String(rawVal);
   const day = String(d.getDate()).padStart(2, '0');
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const year = d.getFullYear();
@@ -956,10 +1112,56 @@ const formattedResolutionDate = computed(() => {
 
 const displayAddress = computed(() => {
   if (!addressText.value) return '';
-  const city = activeIncident.value?.cidade || '';
-  const state = activeIncident.value?.estado || '';
-  return cleanStreetAndNeighborhood(addressText.value, city, state);
+  return cleanStreetAndNeighborhood(addressText.value, activeIncident.value?.cidade || '');
 });
+
+const copyableAddressText = computed(() => {
+  const inc = activeIncident.value || {};
+  const cityState = [inc.cidade, inc.estado].filter(Boolean).join(' - ');
+  return [displayAddress.value, cityState].filter(Boolean).join(', ');
+});
+
+const addressCopyStatus = ref('');
+const addressCopyAnnouncement = ref('');
+let addressCopyTimer = null;
+
+const clearAddressCopyTimer = () => {
+  if (addressCopyTimer) {
+    clearTimeout(addressCopyTimer);
+    addressCopyTimer = null;
+  }
+};
+
+const handleCopyAddress = async () => {
+  const text = copyableAddressText.value;
+  if (!text) return;
+  clearAddressCopyTimer();
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else if (typeof document !== 'undefined') {
+      const temp = document.createElement('textarea');
+      temp.value = text;
+      temp.setAttribute('readonly', '');
+      temp.style.position = 'fixed';
+      temp.style.opacity = '0';
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      document.body.removeChild(temp);
+    }
+    addressCopyStatus.value = 'copied';
+    addressCopyAnnouncement.value = 'Endereço copiado!';
+  } catch {
+    addressCopyStatus.value = 'error';
+    addressCopyAnnouncement.value = 'Não foi possível copiar o endereço.';
+  }
+  addressCopyTimer = setTimeout(() => {
+    addressCopyStatus.value = '';
+    addressCopyAnnouncement.value = '';
+    addressCopyTimer = null;
+  }, 2600);
+};
 
 const isReportModalOpen = ref(false);
 const reportReasonCode = ref('');
@@ -970,12 +1172,18 @@ const reportSuccess = ref(false);
 const reportWasFlagged = ref(false);
 const lastReportWasAddress = ref(false);
 const isAddressReportSelected = computed(() => reportReasonCode.value === 'endereco_incorreto');
-let reportOverlayCloseTimer = null;
 
-// "Ocorrência duplicada" só é oferecida quando o próprio registro foi marcado como possível duplicidade
-const reportReasonOptions = computed(() =>
-  REPORT_REASON_PRESETS.filter((option) => option.code !== 'duplicada' || isCurrentDuplicate.value)
-);
+// Filtra motivos irrelevantes por natureza (oculta "credencial" em mobilidade urbana), duplicidade e estado resolvido
+const reportReasonOptions = computed(() => {
+  const isUrban = activeIncident.value?.natureza === 'urbana';
+  const resolved = isIncidentResolved.value;
+  return REPORT_REASON_PRESETS.filter((option) => {
+    if (option.code === 'duplicada' && !isCurrentDuplicate.value) return false;
+    if (option.code === 'credencial' && isUrban) return false;
+    if (resolved && !RESOLVED_ALLOWED_REASON_CODES.has(option.code)) return false;
+    return true;
+  });
+});
 
 const isReportDetailsRequired = computed(() => reportReasonCode.value === 'outro');
 
@@ -983,23 +1191,36 @@ const isResolveModalOpen = ref(false);
 const showResolveCamera = ref(false);
 const isProcessingResolvePhoto = ref(false);
 const resolvedPhotoWebp = ref('');
+const lastResolvePhotoFile = ref(null);
+const resolvePhotoRetryable = ref(false);
 const resolveDescription = ref('');
 const isSubmittingResolve = ref(false);
 const resolveError = ref('');
 const resolveSuccess = ref(false);
-const localMarkedResolved = ref(false);
+const resolveAttemptedSubmit = ref(false);
+const resolveAlreadyInValidation = ref(false);
+
+const hasActiveSubOverlay = computed(
+  () =>
+    isPhotoExpanded.value ||
+    isResolveModalOpen.value ||
+    isReportModalOpen.value ||
+    showResolveCamera.value
+);
+
+const resolveDescTrimmedLen = computed(() => resolveDescription.value.trim().length);
+const isResolveDescInvalid = computed(
+  () => resolveAttemptedSubmit.value && resolveDescTrimmedLen.value < RESOLVE_DESC_MIN_LENGTH
+);
 
 const isResolutionPending = computed(() => {
   if (isIncidentResolved.value) return false;
+  const inc = activeIncident.value;
   return Boolean(
-    localMarkedResolved.value ||
-    activeIncident.value?.resolvido_em_validacao === true ||
-    activeIncident.value?.status_resolucao === 'em_validacao'
+    (inc?.id && locallyPendingResolveIds.value.includes(inc.id)) ||
+      inc?.resolvido_em_validacao === true ||
+      inc?.status_resolucao === 'em_validacao'
   );
-});
-
-const canSubmitResolve = computed(() => {
-  return Boolean(resolvedPhotoWebp.value) && resolveDescription.value.trim().length > 0;
 });
 
 const handlePhotoLoaded = () => {
@@ -1013,18 +1234,21 @@ const handlePhotoError = () => {
 };
 
 const loadPhotoIfNeeded = async () => {
+  const requestId = ++latestPhotoRequestId;
   const photos = incidentPhotosList.value;
   const safeIndex = Math.min(Math.max(0, currentPhotoIndex.value), Math.max(0, photos.length - 1));
   const nextPhoto = photos[safeIndex] || activeIncident.value?.fotoUrl || activeIncident.value?.maskedImageUrl || '';
   const nextResolvedPhoto = activeIncident.value?.foto_resolucao || '';
   hasPhotoLoadError.value = false;
 
-  if (nextResolvedPhoto) {
+  if (nextResolvedPhoto && !isUnderReportReview.value) {
     getCachedIncidentImageUrl(nextResolvedPhoto)
       .then((url) => {
+        if (requestId !== latestPhotoRequestId) return;
         resolvedAfterPhoto.value = url;
       })
       .catch(() => {
+        if (requestId !== latestPhotoRequestId) return;
         resolvedAfterPhoto.value = nextResolvedPhoto;
       });
   } else {
@@ -1038,11 +1262,17 @@ const loadPhotoIfNeeded = async () => {
   }
 
   isLoadingPhoto.value = true;
-  const cachedOrDirectUrl = await getCachedIncidentImageUrl(nextPhoto);
-  currentPhoto.value = cachedOrDirectUrl;
+  try {
+    const cachedOrDirectUrl = await getCachedIncidentImageUrl(nextPhoto);
+    if (requestId !== latestPhotoRequestId) return;
+    currentPhoto.value = cachedOrDirectUrl;
+  } catch {
+    if (requestId !== latestPhotoRequestId) return;
+    currentPhoto.value = nextPhoto;
+  }
 
   await nextTick();
-  // Se a imagem já estiver em cache no navegador (ou for blob:/base64), libera imediatamente
+  if (requestId !== latestPhotoRequestId) return;
   if (photoImgRef.value?.complete && photoImgRef.value?.naturalWidth > 0) {
     isLoadingPhoto.value = false;
   }
@@ -1055,42 +1285,43 @@ const toggleIncidentPhoto = async () => {
   await loadPhotoIfNeeded();
   if (isPhotoExpanded.value && currentPhoto.value) {
     expandedPhotoUrl.value = currentPhoto.value;
+    expandedPhotoLabel.value = `Foto ${currentPhotoIndex.value + 1} de ${list.length}`;
   }
 };
 
 const resolveAddress = async () => {
+  const requestId = ++latestAddressRequestId;
   const inc = activeIncident.value;
   if (!inc) return;
-  if (inc.description && 
-      inc.description !== 'Infração registrada' && 
-      !inc.description.startsWith('Veículo') &&
-      !inc.description.startsWith('Infração')) {
+  if (
+    inc.description &&
+    inc.description !== 'Infração registrada' &&
+    !inc.description.startsWith('Veículo') &&
+    !inc.description.startsWith('Infração')
+  ) {
     addressText.value = inc.description;
   } else {
     addressText.value = '';
   }
   isResolving.value = true;
   try {
-    addressText.value = await getAddressFromCoords(inc.latitude, inc.longitude);
+    const resolved = await getAddressFromCoords(inc.latitude, inc.longitude);
+    if (requestId !== latestAddressRequestId) return;
+    addressText.value = resolved;
   } catch {
+    if (requestId !== latestAddressRequestId) return;
     if (!addressText.value) {
       addressText.value = `Lat: ${Number(inc.latitude).toFixed(5)}, Lng: ${Number(inc.longitude).toFixed(5)}`;
     }
   } finally {
-    isResolving.value = false;
-  }
-};
-
-const clearReportOverlayTimer = () => {
-  if (reportOverlayCloseTimer) {
-    clearTimeout(reportOverlayCloseTimer);
-    reportOverlayCloseTimer = null;
+    if (requestId === latestAddressRequestId) {
+      isResolving.value = false;
+    }
   }
 };
 
 const handleOpenReport = () => {
   if (isUnderReportReview.value) return;
-  clearReportOverlayTimer();
   isReportModalOpen.value = true;
   reportReasonCode.value = isCurrentDuplicate.value ? 'duplicada' : '';
   reportDetails.value = '';
@@ -1100,20 +1331,21 @@ const handleOpenReport = () => {
 };
 
 const handleCancelReport = () => {
-  if (isSubmittingReport.value) {
-    return;
-  }
-  clearReportOverlayTimer();
+  if (isSubmittingReport.value) return;
   isReportModalOpen.value = false;
 };
 
 const handleOpenResolve = () => {
-  if (isResolutionPending.value) return;
+  if (isResolutionPending.value || isUnderReportReview.value) return;
   isResolveModalOpen.value = true;
   resolvedPhotoWebp.value = '';
+  lastResolvePhotoFile.value = null;
+  resolvePhotoRetryable.value = false;
   resolveDescription.value = '';
   resolveError.value = '';
   resolveSuccess.value = false;
+  resolveAttemptedSubmit.value = false;
+  resolveAlreadyInValidation.value = false;
 };
 
 const handleCancelResolve = () => {
@@ -1124,47 +1356,82 @@ const handleCancelResolve = () => {
 
 const handleClearResolvePhoto = () => {
   resolvedPhotoWebp.value = '';
+  lastResolvePhotoFile.value = null;
+  resolvePhotoRetryable.value = false;
   resolveError.value = '';
 };
 
+const handleOpenResolveGalleryFromCamera = () => {
+  showResolveCamera.value = false;
+  nextTick(() => {
+    resolveGalleryInputRef.value?.click();
+  });
+};
+
+// LGPD fail-closed: se o cliente de IA estiver indisponível ou retornar apiError, a foto NÃO é aceita
 const processResolvePhoto = async (file) => {
+  lastResolvePhotoFile.value = file;
+  resolvePhotoRetryable.value = false;
+  resolvedPhotoWebp.value = '';
   isProcessingResolvePhoto.value = true;
   resolveError.value = '';
-  try {
-    const optimizedBase64 = await prepareImageForGemini(file);
-    let plates = [];
-    let faces = [];
 
-    if (geminiClient) {
-      const analysis = await analyzeIncidentImage(geminiClient, optimizedBase64, 'urbana');
-      if (!analysis.apiError) {
-        if (analysis.isAiGenerated) {
-          resolveError.value =
-            analysis.rejectionReason ||
-            'Fotos geradas por IA não são permitidas. Envie uma foto real tirada no local.';
-          return;
-        }
-        if (!analysis.isAppropriate) {
-          resolveError.value = 'foto inapropriada';
-          return;
-        }
-        if (analysis.isUrbanEnvironment === false) {
-          resolveError.value = analysis.rejectionReason || 'A foto enviada não parece mostrar uma calçada, via pública ou ambiente urbano.';
-          return;
-        }
-        plates = analysis.plates || [];
-        faces = analysis.faces || [];
-      }
+  try {
+    if (!geminiClient) {
+      resolvePhotoRetryable.value = true;
+      resolveError.value =
+        'O serviço de verificação de privacidade está indisponível no momento. Para proteger rostos e placas, a foto não foi aceita. Tente novamente.';
+      return;
     }
 
+    const optimizedBase64 = await prepareImageForGemini(file);
+    const analysis = await analyzeIncidentImage(geminiClient, optimizedBase64, 'urbana');
+
+    if (!analysis || analysis.apiError) {
+      resolvePhotoRetryable.value = true;
+      resolveError.value =
+        analysis?.rejectionReason ||
+        'Não foi possível validar a privacidade da foto agora. Para proteger rostos e placas, a imagem não foi aceita. Tente novamente.';
+      return;
+    }
+
+    recordCompletedAiValidation(resolveValidationAdUnit(config.public));
+
+    if (analysis.isAiGenerated) {
+      resolveError.value =
+        analysis.rejectionReason ||
+        'Fotos geradas por IA não são permitidas. Envie uma foto real tirada no local.';
+      return;
+    }
+    if (!analysis.isAppropriate) {
+      resolveError.value =
+        'A imagem não pôde ser aceita pela verificação automática. Escolha outra foto nítida do local.';
+      return;
+    }
+    if (analysis.isUrbanEnvironment === false) {
+      resolveError.value =
+        analysis.rejectionReason ||
+        'A foto enviada não parece mostrar uma calçada, via pública ou ambiente urbano.';
+      return;
+    }
+
+    const plates = Array.isArray(analysis.plates) ? analysis.plates : [];
+    const faces = Array.isArray(analysis.faces) ? analysis.faces : [];
     const finalWebp = await blurSensitiveContentAndCompress(optimizedBase64, plates, faces);
     resolvedPhotoWebp.value = finalWebp;
+    resolvePhotoRetryable.value = false;
   } catch (err) {
-    console.error('Erro ao processar foto de resolução:', err);
-    resolveError.value = 'Não foi possível processar a foto selecionada. Tente outra imagem.';
+    console.error('Erro ao processar foto de resolução:', err?.name || 'erro_desconhecido');
+    resolvePhotoRetryable.value = true;
+    resolveError.value = 'Não foi possível processar a foto selecionada. Tente novamente ou escolha outra imagem.';
   } finally {
     isProcessingResolvePhoto.value = false;
   }
+};
+
+const handleRetryResolvePhoto = async () => {
+  if (!lastResolvePhotoFile.value || isProcessingResolvePhoto.value) return;
+  await processResolvePhoto(lastResolvePhotoFile.value);
 };
 
 const handleResolveFileSelected = async (e) => {
@@ -1182,22 +1449,36 @@ const handleResolvePhotoTaken = async (file) => {
   }
 };
 
-const markIncidentAsPendingValidation = () => {
-  localMarkedResolved.value = true;
-  if (activeIncident.value && typeof activeIncident.value === 'object') {
-    activeIncident.value.resolvido_em_validacao = true;
-    activeIncident.value.status_resolucao = 'em_validacao';
+const markIncidentAsPendingValidation = (targetIncident) => {
+  const targetId = targetIncident?.id;
+  if (!targetId) return;
+  if (!locallyPendingResolveIds.value.includes(targetId)) {
+    locallyPendingResolveIds.value = [...locallyPendingResolveIds.value, targetId];
   }
+  emit('incidentUpdated', {
+    id: targetId,
+    resolvido_em_validacao: true,
+    status_resolucao: 'em_validacao'
+  });
 };
 
 const handleSubmitResolve = async () => {
-  if (isResolutionPending.value) return;
+  if (isResolutionPending.value || isSubmittingResolve.value || isProcessingResolvePhoto.value) return;
+  resolveAttemptedSubmit.value = true;
+  resolvePhotoRetryable.value = false;
+
   if (!resolvedPhotoWebp.value) {
-    resolveError.value = 'Por favor, adicione uma foto mostrando que o problema foi resolvido.';
+    resolveError.value = 'Adicione uma foto mostrando que o problema foi resolvido.';
     return;
   }
-  if (!resolveDescription.value.trim()) {
-    resolveError.value = 'Por favor, preencha uma breve descrição.';
+
+  const trimmedDesc = resolveDescription.value.trim();
+  if (trimmedDesc.length < RESOLVE_DESC_MIN_LENGTH) {
+    const remaining = RESOLVE_DESC_MIN_LENGTH - trimmedDesc.length;
+    resolveError.value = `Descreva o conserto com pelo menos ${RESOLVE_DESC_MIN_LENGTH} caracteres (${
+      remaining === 1 ? 'falta 1' : `faltam ${remaining}`
+    }).`;
+    nextTick(() => resolveTextareaRef.value?.focus());
     return;
   }
 
@@ -1210,25 +1491,21 @@ const handleSubmitResolve = async () => {
     await submitUrbanResolutionToFirebase({
       ocorrenciaId: targetIncident?.id || '',
       foto: serverResolvedPhoto,
-      descricao: resolveDescription.value.trim().slice(0, 300),
+      descricao: trimmedDesc.slice(0, RESOLVE_DESC_MAX_LENGTH),
       incident: targetIncident
     });
 
-    markIncidentAsPendingValidation();
+    markIncidentAsPendingValidation(targetIncident);
     resolveSuccess.value = true;
-    setTimeout(() => {
-      isResolveModalOpen.value = false;
-    }, 1800);
+    nextTick(() => focusInitialElement());
   } catch (err) {
     if (err?.code === 'ALREADY_IN_VALIDATION') {
-      markIncidentAsPendingValidation();
+      markIncidentAsPendingValidation(activeIncident.value);
+      resolveAlreadyInValidation.value = true;
       resolveError.value = 'Esta ocorrência já foi sinalizada como resolvida e está sob validação.';
-      setTimeout(() => {
-        isResolveModalOpen.value = false;
-      }, 1800);
       return;
     }
-    console.error('Erro ao salvar resolução no Firebase:', err);
+    console.error('Erro ao salvar resolução no Firebase:', err?.code || 'erro_desconhecido');
     resolveError.value = 'Não foi possível enviar o registro no momento. Tente novamente.';
   } finally {
     isSubmittingResolve.value = false;
@@ -1238,9 +1515,7 @@ const handleSubmitResolve = async () => {
 const REPORT_USER_FACING_ERROR_CODES = ['ALREADY_REPORTED', 'REPORT_RATE_LIMITED', 'INVALID_REPORT_REASON'];
 
 const handleSubmitReport = async () => {
-  if (isSubmittingReport.value) {
-    return;
-  }
+  if (isSubmittingReport.value) return;
   if (!reportReasonCode.value) {
     reportError.value = 'Selecione o motivo do reporte.';
     return;
@@ -1275,7 +1550,7 @@ const handleSubmitReport = async () => {
       }
       isPhotoExpanded.value = false;
       currentPhoto.value = '';
-      // Objeto atualizado (mesmo id) para o pai substituir no lugar, sem remover do mapa
+      resolvedAfterPhoto.value = '';
       const { groupItems: _groupItems, initialPageIndex: _initialPageIndex, ...baseIncident } = targetIncident || {};
       const updatedIncident = stripPhotosFromFlaggedIncident({
         ...baseIncident,
@@ -1289,11 +1564,6 @@ const handleSubmitReport = async () => {
     }
 
     nextTick(() => focusInitialElement());
-    clearReportOverlayTimer();
-    reportOverlayCloseTimer = setTimeout(() => {
-      reportOverlayCloseTimer = null;
-      isReportModalOpen.value = false;
-    }, 4000);
   } catch (err) {
     if (REPORT_USER_FACING_ERROR_CODES.includes(err?.code) && err?.message) {
       reportError.value = err.message;
@@ -1307,9 +1577,15 @@ const handleSubmitReport = async () => {
 };
 
 const isSharingIncident = ref(false);
-const activeShareTarget = ref('');
 const shareTooltipState = ref('');
 let shareFeedbackTimer = null;
+
+const shareFeedbackMessage = computed(() => {
+  if (shareTooltipState.value === 'downloaded') return 'Imagem baixada!';
+  if (shareTooltipState.value === 'shared') return 'Imagem compartilhada!';
+  if (shareTooltipState.value === 'error') return 'Erro ao gerar imagem';
+  return '';
+});
 
 const clearShareTooltipTimers = () => {
   if (shareFeedbackTimer) {
@@ -1348,10 +1624,6 @@ const buildIncidentShareUrl = (inc) => {
     : 'https://www.valepcd.com.br/multei';
 };
 
-/**
- * Tenta compartilhar o arquivo pela Web Share API (Nível 2 com arquivos). Se o navegador não suportar
- * arquivos, faz o download como antes. Retorna 'shared' | 'downloaded' | 'cancelled'.
- */
 const shareOrDownloadCardFile = async (file, shareUrl) => {
   const canShareFiles =
     typeof navigator !== 'undefined' &&
@@ -1368,11 +1640,9 @@ const shareOrDownloadCardFile = async (file, shareUrl) => {
       });
       return 'shared';
     } catch (shareErr) {
-      // Usuário cancelou a folha de compartilhamento: não exibe erro nem baixa o arquivo
       if (shareErr?.name === 'AbortError') {
         return 'cancelled';
       }
-      // Ex.: NotAllowedError (ativação do usuário expirou durante a geração) → recorre ao download
     }
   }
 
@@ -1380,7 +1650,7 @@ const shareOrDownloadCardFile = async (file, shareUrl) => {
   return 'downloaded';
 };
 
-const handleShareIncident = async (target = 'header') => {
+const handleShareIncident = async () => {
   if (!canShareIncident.value) return;
   const inc = activeIncident.value;
   const primaryPhoto = currentPhoto.value || inc?.fotoUrl || inc?.maskedImageUrl || '';
@@ -1388,13 +1658,12 @@ const handleShareIncident = async (target = 'header') => {
 
   const clickStartedAt = Date.now();
   isSharingIncident.value = true;
-  activeShareTarget.value = target === 'footer' ? 'footer' : 'header';
-  shareTooltipState.value = 'generating';
+  shareTooltipState.value = '';
   clearShareTooltipTimers();
 
   try {
     const resolvedPhoto = isIncidentResolved.value
-      ? (resolvedAfterPhoto.value || inc?.foto_resolucao || '')
+      ? resolvedAfterPhoto.value || inc?.foto_resolucao || ''
       : '';
 
     const file = await generateIncidentShareCardFile(
@@ -1420,19 +1689,17 @@ const handleShareIncident = async (target = 'header') => {
     if (outcome === 'cancelled') {
       isSharingIncident.value = false;
       shareTooltipState.value = '';
-      activeShareTarget.value = '';
       return;
     }
 
     const elapsed = Date.now() - clickStartedAt;
-    const minGeneratingMs = target === 'header' ? 600 : 250;
-    const waitMs = outcome === 'shared' ? 0 : Math.max(0, minGeneratingMs - elapsed);
+    const waitMs = outcome === 'shared' ? 0 : Math.max(0, 250 - elapsed);
     shareFeedbackTimer = setTimeout(() => {
       isSharingIncident.value = false;
-      shareTooltipState.value = outcome; // 'shared' | 'downloaded'
+      shareTooltipState.value = outcome;
       shareFeedbackTimer = setTimeout(() => {
         shareTooltipState.value = '';
-        activeShareTarget.value = '';
+        shareFeedbackTimer = null;
       }, 3200);
     }, waitMs);
   } catch (err) {
@@ -1441,16 +1708,30 @@ const handleShareIncident = async (target = 'header') => {
     shareTooltipState.value = 'error';
     shareFeedbackTimer = setTimeout(() => {
       shareTooltipState.value = '';
-      activeShareTarget.value = '';
+      shareFeedbackTimer = null;
     }, 3200);
   }
 };
 
+const hasDirtyNestedAlertInput = () => {
+  const root = modalCardRef.value;
+  if (!root) return false;
+  const fields = root.querySelectorAll('.resolution-alert-slot input');
+  for (const field of fields) {
+    if (String(field.value || '').trim().length > 0) return true;
+  }
+  return false;
+};
+
 const handleBackdropClick = () => {
   if (
+    hasActiveSubOverlay.value ||
     isSubmittingReport.value ||
     isSubmittingResolve.value ||
-    isProcessingResolvePhoto.value
+    isProcessingResolvePhoto.value ||
+    resolveDescription.value.trim().length > 0 ||
+    reportDetails.value.trim().length > 0 ||
+    hasDirtyNestedAlertInput()
   ) {
     return;
   }
@@ -1458,8 +1739,10 @@ const handleBackdropClick = () => {
 };
 
 onUnmounted(() => {
+  latestPhotoRequestId += 1;
+  latestAddressRequestId += 1;
   clearShareTooltipTimers();
-  clearReportOverlayTimer();
+  clearAddressCopyTimer();
 });
 
 const { focusInitialElement } = useModalAccessibility({
@@ -1496,30 +1779,44 @@ watch([isReportModalOpen, isResolveModalOpen, showResolveCamera, isPhotoExpanded
   });
 });
 
+watch(resolveDescription, () => {
+  if (resolveAttemptedSubmit.value && resolveDescTrimmedLen.value >= RESOLVE_DESC_MIN_LENGTH && !resolvePhotoRetryable.value) {
+    resolveError.value = '';
+  }
+});
+
 onMounted(() => {
+  syncPageJumpInput();
   resolveAddress();
   loadPhotoIfNeeded();
 });
 
-watch(() => props.incident, (newInc) => {
-  currentPageIndex.value = Number(newInc?.initialPageIndex) || 0;
-  currentPhotoIndex.value = 0;
-  isPhotoExpanded.value = false;
-  localMarkedResolved.value = false;
-  clearShareTooltipTimers();
-  shareTooltipState.value = '';
-  activeShareTarget.value = '';
-  resolveAddress();
-  loadPhotoIfNeeded();
-});
+watch(
+  () => props.incident,
+  (newInc) => {
+    currentPageIndex.value = Number(newInc?.initialPageIndex) || 0;
+    syncPageJumpInput();
+    currentPhotoIndex.value = 0;
+    isPhotoExpanded.value = false;
+    clearShareTooltipTimers();
+    clearAddressCopyTimer();
+    shareTooltipState.value = '';
+    addressCopyStatus.value = '';
+    addressCopyAnnouncement.value = '';
+    resolveAddress();
+    loadPhotoIfNeeded();
+  }
+);
 
 watch(currentPageIndex, () => {
+  syncPageJumpInput();
   currentPhotoIndex.value = 0;
   isPhotoExpanded.value = false;
-  localMarkedResolved.value = false;
   clearShareTooltipTimers();
+  clearAddressCopyTimer();
   shareTooltipState.value = '';
-  activeShareTarget.value = '';
+  addressCopyStatus.value = '';
+  addressCopyAnnouncement.value = '';
   resolveAddress();
   loadPhotoIfNeeded();
 });
@@ -1529,16 +1826,30 @@ watch(isUnderReportReview, (flagged) => {
   isPhotoExpanded.value = false;
   expandedPhotoUrl.value = '';
   currentPhoto.value = '';
+  resolvedAfterPhoto.value = '';
   isLoadingPhoto.value = false;
 });
 </script>
 
 <style scoped>
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background-color: rgba(0, 0, 0, 0.7);
+  background-color: rgba(15, 23, 42, 0.72);
   backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1549,21 +1860,26 @@ watch(isUnderReportReview, (flagged) => {
 
 .modal-card {
   position: relative;
-  background-color: var(--surface, #ffffff);
-  color: var(--text, #1e293b);
+  background-color: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
   border-radius: var(--radius-lg, 20px);
-  max-width: 520px;
+  max-width: 540px;
   width: 100%;
   max-height: 90vh;
+  max-height: 90dvh;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3), 0 10px 10px -5px rgba(0, 0, 0, 0.2);
-  border: 1px solid var(--border, rgba(0,0,0,0.1));
+  box-shadow: 0 20px 30px -8px rgba(0, 0, 0, 0.34);
+  border: 1px solid var(--mp-border, rgba(15, 23, 42, 0.12));
+}
+
+.modal-card.is-resolved-modal {
+  max-width: 720px;
 }
 
 .modal-card-body {
-  padding: 1.75rem;
+  padding: 1.5rem 1.75rem;
   overflow-y: auto;
   overscroll-behavior: contain;
   flex: 1 1 auto;
@@ -1572,7 +1888,7 @@ watch(isUnderReportReview, (flagged) => {
 .modal-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.75rem;
   margin-bottom: 1rem;
 }
@@ -1580,425 +1896,354 @@ watch(isUnderReportReview, (flagged) => {
 .modal-header-title-group {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  min-width: 0;
 }
 
 .modal-title {
-  font-size: 1.35rem;
-  font-weight: 700;
-  color: var(--text, #0f172a);
-}
-
-.duplicity-alert-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  align-self: flex-start;
-  padding: 0.25rem 0.65rem;
-  border-radius: 9999px;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  background-color: #fef3c7;
-  color: #92400e;
-  border: 1px solid #f59e0b;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--mp-text, #0f172a);
+  line-height: 1.25;
 }
 
-.incident-pagination-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: nowrap;
-  gap: 0.45rem;
-  padding: 0.6rem 0.7rem;
-  margin-bottom: 1rem;
-  background-color: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-}
-
-.btn-page-nav {
-  background-color: #ffffff;
-  color: #334155;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  padding: 0.35rem 0.65rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  white-space: nowrap;
+.title-ico.is-resolved {
+  color: var(--mp-success-fg, #047857);
   flex-shrink: 0;
 }
 
-.btn-page-nav:hover:not(:disabled) {
-  background-color: #f1f5f9;
-  border-color: #94a3b8;
-}
-
-.btn-page-nav:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.pagination-center-info {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.25rem;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.pagination-pills {
+.modal-header-actions {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
-  justify-content: center;
-  gap: 0.3rem;
-  white-space: nowrap;
-}
-
-.pagination-pill-btn {
-  min-width: 26px;
-  height: 26px;
-  padding: 0 0.38rem;
-  border-radius: 9999px;
-  border: 1px solid #cbd5e1;
-  background-color: #ffffff;
-  color: #334155;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.15s ease;
   flex-shrink: 0;
-}
-
-.pagination-ellipsis {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: #64748b;
-  padding: 0 0.1rem;
-  flex-shrink: 0;
-}
-
-.pagination-pill-btn.is-active {
-  background-color: var(--primary, #86007D);
-  border-color: var(--primary, #86007D);
-  color: #ffffff;
-}
-
-.pagination-status-text {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: #475569;
-  text-align: center;
-  white-space: nowrap;
-}
-
-@media (max-width: 520px) {
-  .incident-pagination-bar {
-    gap: 0.3rem;
-    padding: 0.5rem 0.45rem;
-  }
-
-  .btn-page-nav {
-    padding: 0.32rem 0.48rem;
-    font-size: 0.8125rem;
-  }
-
-  .pagination-pills {
-    gap: 0.2rem;
-  }
-
-  .pagination-pill-btn {
-    min-width: 24px;
-    height: 24px;
-    padding: 0 0.3rem;
-    font-size: 0.8125rem;
-  }
-
-  .pagination-status-text {
-    font-size: 0.8125rem;
-    white-space: normal;
-  }
 }
 
 .btn-close {
   background: transparent;
-  border: none;
-  font-size: 1.25rem;
+  border: 1px solid transparent;
   cursor: pointer;
-  color: var(--text-muted, #475466);
-  padding: 0.25rem 0.5rem;
-  border-radius: 6px;
-}
-
-.btn-close:hover {
-  background: rgba(0, 0, 0, 0.05);
-}
-
-.modal-image-wrapper {
-  margin-bottom: 1.5rem;
-  text-align: center;
-}
-
-.photo-stage {
-  position: relative;
-  min-height: 240px;
-  display: flex;
+  color: var(--mp-text-muted, #475569);
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 9999px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #f1f5f9;
-  border-radius: var(--radius-md, 12px);
-  overflow: hidden;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-close:hover:not(:disabled) {
+  background: var(--mp-surface-subtle, #f1f5f9);
+  color: var(--mp-text, #0f172a);
+}
+
+.btn-close:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* --- Paginação compacta com salto numérico direto --- */
+.incident-pagination-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.5rem 0.6rem;
+  margin-bottom: 1rem;
+  background-color: var(--mp-surface-subtle, #f8fafc);
+  border: 1px solid var(--mp-border, #e2e8f0);
+  border-radius: 12px;
+}
+
+.pagination-jump-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.btn-page-nav {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
+  border: 1px solid var(--mp-border-strong, #cbd5e1);
+  border-radius: 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-page-nav:hover:not(:disabled) {
+  background-color: var(--mp-primary-soft, rgba(134, 0, 125, 0.08));
+  border-color: var(--mp-primary, #86007d);
+}
+
+.btn-page-nav:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.pagination-jump-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.page-jump-input {
+  width: 3.8rem;
+  min-height: 40px;
+  padding: 0.25rem 0.4rem;
+  border-radius: 8px;
+  border: 1.5px solid var(--mp-border-strong, #cbd5e1);
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: 2px solid transparent;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.page-jump-input:focus {
+  border-color: var(--mp-primary, #86007d);
+  box-shadow: var(--mp-focus-ring, 0 0 0 3px rgba(134, 0, 125, 0.28));
+}
+
+.pagination-total-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--mp-text-muted, #475569);
+  font-variant-numeric: tabular-nums;
+}
+
+.pagination-status-text {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+  color: var(--mp-text-muted, #475569);
+}
+
+.tag-duplicate-rec {
+  color: var(--mp-warn-fg, #92400e);
+}
+
+.tag-primary-rec {
+  color: var(--mp-primary-ink, #6b0064);
+}
+
+/* --- Foto e barra de metadados acima (sem sobreposição) --- */
+.modal-image-wrapper {
+  margin-bottom: 1.25rem;
+}
+
+.photo-meta-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
 }
 
 .verification-photo-badge {
-  position: absolute;
-  top: 0.7rem;
-  left: 0.7rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0.75rem;
-  border-radius: 9999px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: #ffffff;
-  background-color: var(--primary, #86007D);
-  backdrop-filter: blur(6px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  pointer-events: none;
-  z-index: 5;
-}
-
-.verification-photo-badge.is-urbana {
-  background-color: #ca8a04;
-}
-
-.btn-switch-photo-corner {
-  position: absolute;
-  top: 0.7rem;
-  right: 0.7rem;
   display: inline-flex;
   align-items: center;
   gap: 0.38rem;
-  padding: 0.38rem 0.78rem;
+  padding: 0.34rem 0.78rem;
   border-radius: 9999px;
   font-size: 0.8125rem;
-  font-weight: 800;
+  font-weight: 700;
   color: #ffffff;
-  background: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(8px);
-  border: 1.5px solid rgba(255, 255, 255, 0.45);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-  cursor: pointer;
-  z-index: 7;
-  transition: transform 0.15s ease, background-color 0.15s ease;
+  background-color: var(--mp-primary, #86007d);
 }
 
-.btn-switch-photo-corner:hover {
-  background: var(--primary, #86007D);
-  transform: translateY(-1px);
+.verification-photo-badge.is-urbana {
+  background-color: var(--mp-urban-bg, #854d0e);
+  color: var(--mp-urban-fg, #ffffff);
 }
 
-.btn-switch-photo-corner:active {
-  transform: scale(0.97);
-}
-
-.photo-duplicity-badge {
-  position: absolute;
-  bottom: 0.7rem;
-  right: 0.7rem;
+.photo-duplicity-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.32rem;
   padding: 0.32rem 0.7rem;
   border-radius: 9999px;
   font-size: 0.8125rem;
   font-weight: 700;
-  color: #78350f;
-  background-color: rgba(254, 243, 199, 0.95);
-  border: 1px solid #f59e0b;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
-  pointer-events: none;
-  z-index: 5;
+  color: var(--mp-warn-fg, #78350f);
+  background-color: var(--mp-warn-bg, #fef3c7);
+  border: 1px solid var(--mp-warn-border, #f59e0b);
 }
 
-.verification-badge-icon {
-  font-size: 1rem;
-  line-height: 1;
-}
-
-.verification-badge-text {
-  line-height: 1.1;
-  letter-spacing: 0.01em;
-}
-
-.photo-resolution-watermark {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  background: rgba(15, 23, 42, 0.25);
-  pointer-events: none;
-  z-index: 6;
-}
-
-.photo-resolution-watermark-stamp {
-  display: inline-block;
-  padding: 0.55rem 1.25rem;
-  background: rgba(134, 0, 125, 0.82);
-  color: #ffffff;
-  font-size: clamp(0.92rem, 2.4vw, 1.25rem);
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  text-align: center;
-  border: 2px solid rgba(255, 255, 255, 0.88);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(4px);
-  transform: rotate(-12deg);
-  user-select: none;
-}
-
-.photo-expanded-stage {
-  position: relative;
+.btn-switch-photo-bar {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
+  gap: 0.38rem;
+  min-height: 36px;
+  padding: 0.32rem 0.78rem;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--mp-text, #0f172a);
+  background: var(--mp-surface-subtle, #f1f5f9);
+  border: 1px solid var(--mp-border-strong, #cbd5e1);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-switch-photo-bar:hover {
+  background: var(--mp-primary-soft, rgba(134, 0, 125, 0.1));
+  border-color: var(--mp-primary, #86007d);
+}
+
+.resolution-pending-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+  background: var(--mp-primary-soft, rgba(134, 0, 125, 0.1));
+  border: 1px solid rgba(134, 0, 125, 0.3);
+  color: var(--mp-primary-ink, #6b0064);
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.photo-stage {
+  position: relative;
+  min-height: 220px;
+  display: flex;
+  align-items: center;
   justify-content: center;
+  background: var(--mp-surface-subtle, #f1f5f9);
   border-radius: var(--radius-md, 12px);
   overflow: hidden;
+  border: 1px solid var(--mp-border, #e2e8f0);
 }
 
-.image-loading-placeholder {
+.photo-zoom-trigger {
+  position: relative;
+  display: block;
   width: 100%;
-  min-height: 240px;
-  display: flex;
-  flex-direction: column;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: #020617;
+  cursor: zoom-in;
+  text-align: center;
+}
+
+.photo-zoom-trigger.is-ba-trigger {
+  height: 100%;
+}
+
+.photo-zoom-trigger.is-hidden-while-loading {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.photo-zoom-trigger:focus-visible {
+  outline: 3px solid var(--mp-primary, #86007d);
+  outline-offset: -3px;
+}
+
+.photo-zoom-hint {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  background: linear-gradient(110deg, #f1f5f9 8%, #e2e8f0 18%, #f1f5f9 33%);
-  background-size: 200% 100%;
-  animation: photo-skeleton-shimmer 1.4s linear infinite;
-  border-radius: var(--radius-md, 12px);
-  gap: 0.75rem;
-  padding: 2rem 1rem;
-  z-index: 2;
-}
-
-@keyframes photo-skeleton-shimmer {
-  to {
-    background-position-x: -200%;
-  }
-}
-
-.image-loading-text {
-  font-size: 0.88rem;
-  color: #334155;
-  font-weight: 600;
-}
-
-.image-empty-placeholder {
-  width: 100%;
-  min-height: 240px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #f8fafc;
-  border-radius: var(--radius-md, 12px);
-  color: #64748b;
-  font-size: 0.95rem;
+  gap: 0.3rem;
+  padding: 0.3rem 0.68rem;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  pointer-events: none;
 }
 
 .incident-image {
   width: 100%;
   max-height: 45vh;
+  max-height: 45dvh;
   object-fit: scale-down;
-  border-radius: var(--radius-md, 12px);
-  background: #000;
   display: block;
-  opacity: 1;
-  transition: opacity 0.25s ease, transform 0.2s ease;
+  transition: opacity 0.2s ease;
 }
 
-.incident-image.is-hidden-while-loading {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.incident-image.is-clickable {
-  cursor: zoom-in;
-}
-
-.incident-image.is-clickable:hover {
+.photo-zoom-trigger:hover .incident-image {
   opacity: 0.94;
 }
 
-.photo-expanded-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 10050;
-  background-color: rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(5px);
+.image-loading-placeholder {
+  width: 100%;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--mp-surface-subtle, #f1f5f9);
+  gap: 0.65rem;
+  padding: 2rem 1rem;
+  z-index: 2;
+}
+
+.image-loading-text {
+  font-size: 0.88rem;
+  color: var(--mp-text-muted, #475569);
+  font-weight: 600;
+}
+
+.image-empty-placeholder {
+  width: 100%;
+  min-height: 210px;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 0.5rem;
+  background: var(--mp-surface-subtle, #f8fafc);
+  color: var(--mp-text-muted, #475569);
+  font-size: 0.92rem;
   padding: 1rem;
-  cursor: zoom-out;
-}
-
-.photo-expanded-img {
-  max-width: 95vw;
-  max-height: 95vh;
-  width: auto;
-  height: auto;
-  object-fit: scale-down;
-  border-radius: var(--radius-md, 12px);
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.75);
-  cursor: zoom-out;
 }
 
 .privacy-note {
   font-size: 0.8125rem;
-  color: var(--text-muted, #475466);
-  margin-top: 0.5rem;
-  line-height: 1.4;
+  color: var(--mp-text-muted, #475569);
+  margin: 0.55rem 0 0;
+  line-height: 1.45;
+  text-align: left;
 }
 
-.btn-link-report {
-  background: none;
-  border: none;
-  padding: 0;
-  margin: 0;
-  color: var(--primary, #86007D);
-  text-decoration: underline;
-  cursor: pointer;
-  font-weight: 600;
-  font-size: inherit;
-  font-family: inherit;
-}
-
-.btn-link-report:hover {
-  color: #50004b;
-}
-
+/* --- Metadados da ocorrência --- */
 .modal-info-list {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
+  gap: 0.95rem;
+  margin-bottom: 1.25rem;
 }
 
 .info-row {
@@ -2008,83 +2253,135 @@ watch(isUnderReportReview, (flagged) => {
 }
 
 .info-icon {
-  width: 1.25rem;
-  height: 1.25rem;
-  color: var(--primary, #86007D);
+  color: var(--mp-primary, #86007d);
   flex-shrink: 0;
-  margin-top: 0.2rem;
+  margin-top: 0.15rem;
+}
+
+.info-content {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .info-label {
-  font-size: 0.85rem;
+  margin: 0;
+  font-size: 0.84rem;
   font-weight: 600;
-  color: var(--text-muted, #475466);
+  color: var(--mp-text-muted, #475569);
 }
 
 .info-val {
-  font-size: 1rem;
-  color: var(--text, #1e293b);
-  margin-top: 0.1rem;
+  margin: 0.15rem 0 0;
+  font-size: 0.98rem;
+  color: var(--mp-text, #0f172a);
+  line-height: 1.45;
 }
 
 .info-city {
+  margin: 0.15rem 0 0.1rem;
   font-weight: 700;
-  color: var(--primary, #86007D);
+  color: var(--mp-primary-ink, #6b0064);
   font-size: 0.95rem;
-  margin-top: 0.1rem;
-  margin-bottom: 0.15rem;
 }
 
 .info-address {
+  margin: 0;
+  min-height: 1.4em;
   font-weight: 600;
-  color: var(--text, #0f172a);
-  font-size: 0.98rem;
-  margin-top: 0.1rem;
-  margin-bottom: 0.15rem;
+  color: var(--mp-text, #0f172a);
+  font-size: 0.96rem;
   line-height: 1.4;
 }
 
-.info-coords {
-  font-size: 0.82rem;
-  color: var(--text-muted, #475466);
+.info-address.is-resolving {
+  color: var(--mp-text-muted, #475569);
+  font-weight: 500;
 }
 
-.modal-header-actions {
+.address-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.btn-copy-address {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0.45rem 0.9rem;
+  border-radius: 9999px;
+  border: 1px solid var(--mp-border-strong, #cbd5e1);
+  background: var(--mp-surface-subtle, #f8fafc);
+  color: var(--mp-text, #0f172a);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-copy-address:hover {
+  background: var(--mp-primary-soft, rgba(134, 0, 125, 0.08));
+  border-color: var(--mp-primary, #86007d);
+}
+
+/* --- Rodapé de ações (único Compartilhar + único Reportar) --- */
+.resolution-alert-slot {
+  margin-bottom: 1rem;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--mp-border, #e2e8f0);
+}
+
+.modal-footer.is-resolved-footer {
+  justify-content: space-between;
+}
+
+.modal-footer-actions {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
-  flex-shrink: 0;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  width: 100%;
 }
 
-.btn-share-header {
+.btn-report,
+.btn-share-incident,
+.btn-resolved,
+.btn-danger,
+.btn-success,
+.btn-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  gap: 0.42rem;
+  min-height: 44px;
+  padding: 0.55rem 1.05rem;
   border-radius: 9999px;
-  border: 1px solid rgba(134, 0, 125, 0.28);
-  background: rgba(134, 0, 125, 0.08);
-  color: var(--primary, #86007D);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.875rem;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
 }
 
-.btn-share-header:hover:not(:disabled) {
-  background: var(--primary, #86007D);
-  color: #ffffff;
-  transform: translateY(-1px);
+.btn-report {
+  background: transparent;
+  color: var(--mp-danger-fg, #b91c1c);
+  border: 1.5px solid var(--mp-danger-border, rgba(185, 28, 28, 0.4));
 }
 
-.btn-share-header:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.share-icon-svg {
-  width: 17px;
-  height: 17px;
-  flex-shrink: 0;
+.btn-report:hover {
+  background: var(--mp-danger-bg, #fee2e2);
+  border-color: var(--mp-danger-fg, #b91c1c);
 }
 
 .share-btn-tooltip-wrap {
@@ -2093,104 +2390,16 @@ watch(isUnderReportReview, (flagged) => {
   align-items: center;
 }
 
-.share-action-tooltip {
-  position: absolute;
-  z-index: 40;
-  white-space: nowrap;
-  padding: 0.36rem 0.68rem;
-  border-radius: 8px;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  background-color: #1e293b;
-  color: #ffffff;
-  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.22);
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
-}
-
-.share-action-tooltip.is-bottom-tooltip {
-  top: calc(100% + 7px);
-  right: 0;
-  transform: translateY(-4px);
-}
-
-.share-action-tooltip.is-top-tooltip {
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translate(-50%, 4px);
-}
-
-.share-action-tooltip.is-bottom-tooltip.is-active {
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0);
-}
-
-@media (hover: hover) {
-  .is-header-share-wrap:hover .share-action-tooltip {
-    opacity: 1;
-    visibility: visible;
-    transform: translateY(0);
-  }
-}
-
-.share-action-tooltip.is-top-tooltip.is-active {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, 0);
-}
-
-.share-action-tooltip.is-success {
-  background-color: #50004b;
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-}
-
-.share-action-tooltip.is-error {
-  background-color: #b91c1c;
-  color: #ffffff;
-}
-
-.modal-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.resolution-alert-slot {
-  margin-bottom: 0.85rem;
-}
-
-.modal-footer-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-}
-
 .btn-share-incident {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.42rem;
-  background: rgba(134, 0, 125, 0.08);
-  color: var(--primary, #86007D);
-  border: 1.5px solid rgba(134, 0, 125, 0.35);
-  padding: 0.5rem 0.95rem;
-  border-radius: 9999px;
-  font-weight: 700;
-  font-size: 0.85rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
+  background: var(--mp-primary-soft, rgba(134, 0, 125, 0.08));
+  color: var(--mp-primary-ink, #6b0064);
+  border: 1.5px solid rgba(134, 0, 125, 0.38);
 }
 
 .btn-share-incident:hover:not(:disabled) {
-  background: var(--primary, #86007D);
+  background: var(--mp-primary, #86007d);
   color: #ffffff;
-  border-color: var(--primary, #86007D);
+  border-color: var(--mp-primary, #86007d);
 }
 
 .btn-share-incident:disabled {
@@ -2198,105 +2407,201 @@ watch(isUnderReportReview, (flagged) => {
   cursor: not-allowed;
 }
 
-.btn-resolved {
-  background-color: var(--primary, #86007D);
+.share-action-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translate(-50%, 4px);
+  z-index: 40;
+  white-space: nowrap;
+  padding: 0.36rem 0.72rem;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  background-color: #1e293b;
   color: #ffffff;
-  border: none;
-  padding: 0.65rem 1.25rem;
-  border-radius: 9999px;
-  font-weight: 600;
-  font-size: 0.9rem;
-  cursor: pointer;
-  box-shadow: var(--shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.08));
-  transition: all 0.2s;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
 }
 
-.btn-resolved:hover {
-  background-color: var(--primary-hover, #6e0066);
-  transform: translateY(-1px);
+.share-action-tooltip.is-active {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
 }
 
-.btn-report {
-  background: transparent;
-  color: #dc2626;
-  border: 1px solid rgba(220, 38, 38, 0.35);
-  padding: 0.5rem 0.9rem;
-  border-radius: 9999px;
-  font-weight: 600;
-  font-size: 0.85rem;
-  cursor: pointer;
-  transition: all 0.2s;
+.share-action-tooltip.is-success {
+  background-color: #50004b;
 }
 
-.btn-report:hover {
-  background: #fee2e2;
-  border-color: #dc2626;
+.share-action-tooltip.is-error {
+  background-color: #b91c1c;
+}
+
+.btn-resolved,
+.btn-success {
+  background-color: var(--mp-primary, #86007d);
+  color: #ffffff;
+  border: 1.5px solid var(--mp-primary, #86007d);
+}
+
+.btn-resolved:hover:not(:disabled),
+.btn-success:hover:not(:disabled) {
+  background-color: var(--mp-primary-hover, #6d0066);
+  border-color: var(--mp-primary-hover, #6d0066);
 }
 
 .btn-danger {
-  background: #dc2626;
-  color: #ffffff;
-  border: none;
-  padding: 0.55rem 1.1rem;
-  border-radius: 9999px;
-  font-weight: 600;
-  font-size: 0.9rem;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.btn-danger:hover {
   background: #b91c1c;
-}
-
-.btn-danger:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.btn-success {
-  background: var(--primary, #86007D);
   color: #ffffff;
-  border: none;
-  padding: 0.55rem 1.1rem;
-  border-radius: 9999px;
-  font-weight: 600;
-  font-size: 0.9rem;
-  cursor: pointer;
-  transition: background 0.2s;
+  border: 1.5px solid #b91c1c;
 }
 
-.btn-success:hover {
-  background: var(--primary-hover, #6e0066);
+.btn-danger:hover:not(:disabled) {
+  background: #991b1b;
+  border-color: #991b1b;
 }
 
-.btn-success:disabled {
+.btn-secondary {
+  background: var(--mp-surface-subtle, #f1f5f9);
+  color: var(--mp-text, #0f172a);
+  border: 1px solid var(--mp-border-strong, #cbd5e1);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--mp-border, #e2e8f0);
+}
+
+.btn-danger:disabled,
+.btn-success:disabled,
+.btn-secondary:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
+/* --- Lightbox acessível --- */
+.photo-expanded-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  background-color: rgba(2, 6, 23, 0.94);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  display: flex;
+  flex-direction: column;
+  padding: max(0.75rem, env(safe-area-inset-top)) 0.75rem max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.photo-expanded-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding-bottom: 0.65rem;
+}
+
+.photo-expanded-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  color: #f8fafc;
+}
+
+.photo-expanded-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.photo-expanded-pending-pill {
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: #86007d;
+  color: #ffffff;
+}
+
+.photo-expanded-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.btn-lightbox-action,
+.btn-lightbox-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.45rem 0.95rem;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.48);
+  background: rgba(15, 23, 42, 0.85);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-lightbox-close:hover,
+.btn-lightbox-action:hover {
+  background: var(--mp-primary, #86007d);
+  border-color: #ffffff;
+}
+
+.photo-expanded-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+}
+
+.photo-expanded-img {
+  max-width: 96vw;
+  max-height: 84vh;
+  max-height: 84dvh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 10px;
+}
+
+/* --- Sub-diálogos (Resolver / Reportar) --- */
 .report-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(15, 23, 42, 0.85);
+  background: rgba(15, 23, 42, 0.82);
   backdrop-filter: blur(4px);
-  border-radius: var(--radius-lg, 20px);
+  -webkit-backdrop-filter: blur(4px);
+  border-radius: inherit;
   z-index: 50;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem;
+  padding: 1rem;
   overflow-y: auto;
 }
 
 .report-card {
-  background: #ffffff;
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
+  border: 1px solid var(--mp-border, #e2e8f0);
   border-radius: 16px;
   width: 100%;
-  max-width: 440px;
-  padding: 1.5rem;
-  box-shadow: 0 15px 30px rgba(0, 0, 0, 0.25);
-  max-height: 90%;
+  max-width: 450px;
+  padding: 1.35rem;
+  box-shadow: 0 15px 30px rgba(0, 0, 0, 0.28);
+  max-height: 92%;
   overflow-y: auto;
 }
 
@@ -2304,30 +2609,34 @@ watch(isUnderReportReview, (flagged) => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 1rem;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.report-title,
+.resolve-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
 }
 
 .report-title {
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: #dc2626;
+  color: var(--mp-danger-fg, #b91c1c);
 }
 
 .resolve-title {
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: var(--primary, #86007D);
+  color: var(--mp-primary-ink, #6b0064);
 }
 
 .report-hint {
+  margin: 0 0 0.85rem;
   font-size: 0.88rem;
-  color: var(--text-muted, #475466);
-  margin-bottom: 0.75rem;
-  line-height: 1.4;
+  color: var(--mp-text-muted, #475569);
+  line-height: 1.45;
 }
 
 .resolve-photo-section {
-  margin-bottom: 0.9rem;
+  margin-bottom: 0.95rem;
 }
 
 .resolve-photo-loading {
@@ -2336,60 +2645,50 @@ watch(isUnderReportReview, (flagged) => {
   align-items: center;
   justify-content: center;
   gap: 0.6rem;
-  padding: 1.5rem;
-  background: #f8fafc;
-  border: 1px dashed #cbd5e1;
+  padding: 1.35rem;
+  background: var(--mp-surface-subtle, #f8fafc);
+  border: 1px dashed var(--mp-border-strong, #cbd5e1);
   border-radius: 12px;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   font-weight: 600;
-  color: #475569;
-}
-
-.resolve-spinner {
-  width: 1.75rem;
-  height: 1.75rem;
-  border: 3px solid #e2e8f0;
-  border-top-color: var(--primary, #86007D);
-  border-radius: 50%;
-  animation: resolveSpin 0.8s linear infinite;
-}
-
-@keyframes resolveSpin {
-  to {
-    transform: rotate(360deg);
-  }
+  color: var(--mp-text-muted, #475569);
+  text-align: center;
 }
 
 .resolve-photo-preview-wrap {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.55rem;
 }
 
 .resolve-photo-preview {
   width: 100%;
-  max-height: 190px;
+  max-height: 200px;
   object-fit: cover;
   border-radius: 10px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--mp-border-strong, #cbd5e1);
 }
 
 .btn-change-resolve-photo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 44px;
   background: transparent;
-  border: 1px solid #cbd5e1;
-  color: #475569;
-  font-size: 0.8125rem;
+  border: 1px solid var(--mp-border-strong, #cbd5e1);
+  color: var(--mp-text, #0f172a);
+  font-family: inherit;
+  font-size: 0.84rem;
   font-weight: 600;
-  padding: 0.35rem 0.75rem;
+  padding: 0.4rem 0.9rem;
   border-radius: 9999px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color 0.15s ease;
 }
 
-.btn-change-resolve-photo:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+.btn-change-resolve-photo:hover:not(:disabled) {
+  background: var(--mp-surface-subtle, #f1f5f9);
 }
 
 .resolve-upload-buttons {
@@ -2402,31 +2701,43 @@ watch(isUnderReportReview, (flagged) => {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 0.45rem;
   width: 100%;
-  font-family: inherit;
-  gap: 0.4rem;
+  min-height: 52px;
   padding: 0.7rem 0.75rem;
-  background: #f8fafc;
-  border: 1.5px dashed #cbd5e1;
-  border-radius: 10px;
-  color: #1e293b;
-  font-weight: 600;
-  font-size: 0.85rem;
+  font-family: inherit;
+  background: var(--mp-surface-subtle, #f8fafc);
+  border: 1.5px solid var(--mp-border-strong, #cbd5e1);
+  border-radius: 12px;
+  color: var(--mp-text, #0f172a);
+  font-weight: 700;
+  font-size: 0.875rem;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.btn-resolve-upload:hover {
-  border-color: var(--primary, #86007D);
-  background: rgba(134, 0, 125, 0.04);
-  color: var(--primary, #86007D);
+.btn-resolve-upload.is-primary-resolve {
+  background: var(--mp-primary, #86007d);
+  border-color: var(--mp-primary, #86007d);
+  color: #ffffff;
+}
+
+.btn-resolve-upload.is-primary-resolve:hover {
+  background: var(--mp-primary-hover, #6d0066);
+  border-color: var(--mp-primary-hover, #6d0066);
+}
+
+.btn-resolve-upload:not(.is-primary-resolve):hover {
+  border-color: var(--mp-primary, #86007d);
+  background: var(--mp-primary-soft, rgba(134, 0, 125, 0.08));
 }
 
 .hidden-file-input {
   display: none;
 }
 
-.resolve-desc-field {
+.resolve-desc-field,
+.report-details-field {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -2436,54 +2747,114 @@ watch(isUnderReportReview, (flagged) => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.5rem;
 }
 
 .resolve-desc-label {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-muted, #475466);
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--mp-text, #0f172a);
 }
 
 .resolve-desc-counter {
   font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--text-muted, #475466);
+  color: var(--mp-text-muted, #475569);
+  font-variant-numeric: tabular-nums;
 }
 
-.report-textarea {
+.resolve-desc-counter.is-ready {
+  color: var(--mp-success-fg, #065f46);
+}
+
+.resolve-desc-counter.is-limit {
+  color: var(--mp-warn-fg, #92400e);
+}
+
+.report-textarea,
+.resolve-textarea {
   width: 100%;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
+  min-height: 96px;
+  border: 1.5px solid var(--mp-border-strong, #cbd5e1);
+  border-radius: 10px;
   padding: 0.75rem;
   font-family: inherit;
-  font-size: 0.9rem;
-  color: #1e293b;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--mp-text, #0f172a);
+  background: var(--mp-surface, #ffffff);
   resize: vertical;
-  outline: none;
-  transition: border-color 0.2s;
+  outline: 2px solid transparent;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
   box-sizing: border-box;
 }
 
 .report-textarea:focus {
-  border-color: #dc2626;
-  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.15);
+  border-color: #b91c1c;
+  box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.22);
 }
 
 .resolve-textarea:focus {
-  border-color: var(--primary, #86007D);
-  box-shadow: 0 0 0 2px rgba(134, 0, 125, 0.12);
+  border-color: var(--mp-primary, #86007d);
+  box-shadow: var(--mp-focus-ring, 0 0 0 3px rgba(134, 0, 125, 0.28));
+}
+
+.report-textarea[aria-invalid='true'],
+.resolve-textarea[aria-invalid='true'] {
+  border-color: #b91c1c;
+}
+
+.report-details-hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--mp-text-muted, #475569);
+}
+
+.resolve-error-box {
+  margin-top: 0.6rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  background: var(--mp-danger-bg, #fef2f2);
+  border: 1px solid var(--mp-danger-border, #fca5a5);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
 }
 
 .report-error-msg {
-  color: #dc2626;
+  color: var(--mp-danger-fg, #991b1b);
+  font-size: 0.84rem;
+  font-weight: 600;
+  margin: 0.45rem 0 0;
+  line-height: 1.4;
+}
+
+.resolve-error-box .report-error-msg {
+  margin: 0;
+}
+
+.btn-retry-resolve-photo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 40px;
+  padding: 0.35rem 0.85rem;
+  border-radius: 9999px;
+  border: 1px solid var(--mp-danger-fg, #991b1b);
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-danger-fg, #991b1b);
+  font-family: inherit;
   font-size: 0.8125rem;
-  margin-top: 0.4rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .report-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  gap: 0.55rem;
   margin-top: 1rem;
 }
 
@@ -2492,43 +2863,45 @@ watch(isUnderReportReview, (flagged) => {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 1rem 0;
+  padding: 0.75rem 0;
+  gap: 0.4rem;
 }
 
 .report-success-icon {
-  font-size: 3rem;
-  margin-bottom: 0.5rem;
+  color: var(--mp-success-fg, #047857);
+  display: inline-flex;
 }
 
 .report-success-title {
-  font-size: 1.2rem;
-  font-weight: 700;
-  color: #15803d;
-  margin-bottom: 0.35rem;
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--mp-success-fg, #065f46);
 }
 
 .report-success-desc {
+  margin: 0;
   font-size: 0.9rem;
-  color: #475569;
-  line-height: 1.4;
+  color: var(--mp-text-muted, #475569);
+  line-height: 1.45;
 }
 
-/* Modo Resolvido: Comparativo Antes e Depois */
-.modal-card.is-resolved-modal {
-  max-width: 720px;
+.report-success-close {
+  margin-top: 0.75rem;
 }
 
+/* --- Comparativo Antes e Depois --- */
 .before-after-section {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.9rem;
   margin-bottom: 1.15rem;
 }
 
 .before-after-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.9rem;
+  gap: 0.85rem;
 }
 
 .ba-card {
@@ -2536,42 +2909,48 @@ watch(isUnderReportReview, (flagged) => {
   flex-direction: column;
   border-radius: 14px;
   overflow: hidden;
-  background: var(--surface-alt, #f8fafc);
-  border: 2px solid #cbd5e1;
+  background: var(--mp-surface-subtle, #f8fafc);
+  border: 1.5px solid var(--mp-border-strong, #cbd5e1);
 }
 
 .ba-card-before {
-  border-color: #d97706;
+  border-color: var(--mp-urban-bg, #854d0e);
 }
 
 .ba-card-after {
-  border-color: #16a34a;
+  border-color: var(--mp-success-fg, #15803d);
 }
 
 .ba-card-header {
-  padding: 0.5rem 0.85rem;
-  font-size: 0.8125rem;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.78rem;
   font-weight: 800;
   letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 
+.ba-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 .ba-header-before {
-  background: #fef3c7;
-  color: #92400e;
-  border-bottom: 1.5px solid #f59e0b;
+  background: var(--mp-warn-bg, #fef3c7);
+  color: var(--mp-warn-fg, #78350f);
+  border-bottom: 1px solid var(--mp-warn-border, #f59e0b);
 }
 
 .ba-header-after {
-  background: #dcfce7;
-  color: #166534;
-  border-bottom: 1.5px solid #22c55e;
+  background: var(--mp-success-bg, #dcfce7);
+  color: var(--mp-success-fg, #166534);
+  border-bottom: 1px solid var(--mp-success-border, #86efac);
 }
 
 .ba-photo-stage {
   width: 100%;
   height: 210px;
-  background: #0f172a;
+  background: #020617;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2582,11 +2961,11 @@ watch(isUnderReportReview, (flagged) => {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  cursor: zoom-in;
+  display: block;
   transition: transform 0.2s ease;
 }
 
-.ba-photo-img:hover {
+.photo-zoom-trigger:hover .ba-photo-img {
   transform: scale(1.02);
 }
 
@@ -2594,80 +2973,61 @@ watch(isUnderReportReview, (flagged) => {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
-  padding: 0.65rem 0.85rem;
+  padding: 0.6rem 0.8rem;
   font-size: 0.84rem;
 }
 
 .ba-date-before {
-  background: #fffbeb;
-  color: #78350f;
-  border-top: 1px solid #fde68a;
-  border-bottom: 1px solid #fde68a;
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
+  border-bottom: 1px solid var(--mp-border, #e2e8f0);
 }
 
 .ba-date-after {
-  background: #f0fdf4;
-  color: #14532d;
-  border-top: 1px solid #bbf7d0;
-  border-bottom: 1px solid #bbf7d0;
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
+  border-bottom: 1px solid var(--mp-border, #e2e8f0);
 }
 
 .ba-date-label {
-  font-size: 0.8125rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  opacity: 0.9;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--mp-text-muted, #475569);
 }
 
 .ba-date-value {
   font-size: 0.9rem;
-  font-weight: 900;
+  font-weight: 800;
+  color: var(--mp-text, #0f172a);
 }
 
 .ba-desc-text {
   margin: 0;
-  padding: 0.7rem 0.85rem;
+  padding: 0.7rem 0.8rem;
   font-size: 0.85rem;
   line-height: 1.45;
-  color: var(--text, #1e293b);
+  color: var(--mp-text, #0f172a);
 }
 
 .ba-location-box {
   margin-bottom: 0;
 }
 
-.modal-footer.is-resolved-footer {
-  justify-content: flex-end;
-}
-
-@media (max-width: 640px) {
-  .before-after-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .ba-photo-stage {
-    height: 190px;
-  }
-}
-
-/* Ocorrência em revisão de denúncia: foto oculta + selo */
+/* --- Revisão de denúncia --- */
 .image-report-review-placeholder {
   width: 100%;
-  min-height: 240px;
+  min-height: 220px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.85rem;
+  gap: 0.75rem;
   padding: 2rem 1rem;
-  background: repeating-linear-gradient(
-    135deg,
-    #f1f5f9,
-    #f1f5f9 12px,
-    #e2e8f0 12px,
-    #e2e8f0 24px
-  );
+  background: var(--mp-surface-subtle, #f1f5f9);
+  border: 1px dashed var(--mp-border-strong, #94a3b8);
   border-radius: var(--radius-md, 12px);
   text-align: center;
 }
@@ -2676,27 +3036,24 @@ watch(isUnderReportReview, (flagged) => {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  padding: 0.55rem 1.25rem;
-  background: rgba(154, 52, 18, 0.92);
+  padding: 0.5rem 1.05rem;
+  background: #9a3412;
   color: #ffffff;
-  font-size: clamp(0.92rem, 2.4vw, 1.2rem);
+  font-size: 0.9rem;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  border: 2px solid rgba(255, 255, 255, 0.9);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-  transform: rotate(-6deg);
+  letter-spacing: 0.04em;
+  border-radius: 9999px;
 }
 
 .report-review-placeholder-text {
   margin: 0;
   font-size: 0.9rem;
   font-weight: 600;
-  color: #334155;
+  color: var(--mp-text-muted, #475569);
 }
 
-/* Formulário de reportar ocorrência */
+/* --- Motivos de reporte --- */
 .report-reason-fieldset {
   border: none;
   margin: 0 0 0.85rem;
@@ -2707,7 +3064,7 @@ watch(isUnderReportReview, (flagged) => {
 .report-reason-legend {
   font-size: 0.9rem;
   font-weight: 700;
-  color: var(--text, #1e293b);
+  color: var(--mp-text, #0f172a);
   margin-bottom: 0.5rem;
   padding: 0;
 }
@@ -2715,56 +3072,96 @@ watch(isUnderReportReview, (flagged) => {
 .report-reason-options {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.42rem;
 }
 
 .report-reason-option {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.55rem;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid #cbd5e1;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--mp-border-strong, #cbd5e1);
   border-radius: 10px;
   font-size: 0.9rem;
   line-height: 1.35;
-  color: #1e293b;
+  color: var(--mp-text, #0f172a);
+  background: var(--mp-surface, #ffffff);
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .report-reason-option:hover {
-  border-color: #dc2626;
+  border-color: var(--mp-danger-fg, #b91c1c);
 }
 
 .report-reason-option.is-selected {
-  border-color: #dc2626;
-  background: #fef2f2;
+  border-color: var(--mp-danger-fg, #b91c1c);
+  background: var(--mp-danger-bg, #fef2f2);
 }
 
 .report-reason-radio {
-  margin-top: 0.15rem;
-  accent-color: #dc2626;
+  accent-color: #b91c1c;
   flex-shrink: 0;
 }
 
 .report-reason-option:has(.report-reason-radio:focus-visible) {
-  outline: 2px solid #dc2626;
+  outline: 2px solid #b91c1c;
   outline-offset: 2px;
 }
 
-.report-details-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+@media (max-width: 640px) {
+  .modal-backdrop {
+    padding: 0.5rem;
+  }
+
+  .modal-card {
+    border-radius: 18px;
+  }
+
+  .modal-card-body {
+    padding: 1rem;
+  }
+
+  .before-after-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ba-photo-stage {
+    height: 190px;
+  }
+
+  .pagination-total-label {
+    font-size: 0.8125rem;
+  }
+
+  .btn-resolved {
+    width: 100%;
+  }
 }
 
-.report-details-hint {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--text-muted, #475466);
-}
+@media (prefers-reduced-motion: reduce) {
+  .incident-image,
+  .ba-photo-img,
+  .btn-close,
+  .btn-page-nav,
+  .page-jump-input,
+  .btn-switch-photo-bar,
+  .btn-copy-address,
+  .btn-report,
+  .btn-share-incident,
+  .btn-resolved,
+  .btn-danger,
+  .btn-success,
+  .btn-secondary,
+  .share-action-tooltip,
+  .btn-resolve-upload,
+  .report-reason-option {
+    transition: none;
+  }
 
-.report-success-close {
-  margin-top: 1rem;
+  .photo-zoom-trigger:hover .ba-photo-img {
+    transform: none;
+  }
 }
 </style>
