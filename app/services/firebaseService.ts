@@ -2737,26 +2737,132 @@ export async function resolveMulteiPanelUserProfile(
       };
     };
 
+    const isRetryableFirestoreError = (err: any): boolean => {
+      const code = String(err?.code || '').toLowerCase();
+      const msg = String(err?.message || '').toLowerCase();
+      return (
+        code.includes('permission-denied') ||
+        code.includes('unauthenticated') ||
+        code.includes('unavailable') ||
+        code.includes('deadline-exceeded') ||
+        code.includes('failed-precondition') ||
+        msg.includes('missing or insufficient permissions') ||
+        msg.includes('network')
+      );
+    };
+
+    const throwIfDisabled = async (raw: Record<string, any>) => {
+      if (!isDocActive(raw)) {
+        await signOut(auth);
+        const disabledErr: any = new Error(
+          'Sua conta está desativada no painel. Entre em contato com o administrador.'
+        );
+        disabledErr.code = 'auth/user-disabled';
+        throw disabledErr;
+      }
+    };
+
+    const matchUserDoc = (docId: string, raw: Record<string, any>): boolean => {
+      const d = normalizeDocFields(raw);
+      const docEmail = String(d.email || d['e-mail'] || '').trim().toLowerCase();
+      const docUid = String(d.uid || d.id || '').trim();
+      return (
+        docId === user.uid ||
+        (Boolean(email) && docId.toLowerCase() === email) ||
+        (Boolean(email) && docEmail === email) ||
+        (Boolean(docUid) && docUid === user.uid)
+      );
+    };
+
+    let hadDirectReadError = false;
+    let hadFallbackQueryError = false;
     let fallbackDocData: Record<string, any> | null = null;
 
     // 1. Busca direta pelo documento `usuarios/{uid}` (custo: apenas 1 leitura)
+    // Caso ocorra falha transitória de permissão/sincronização do token logo após o login,
+    // força a atualização do ID token e tenta mais 1 vez antes de recorrer aos fallbacks.
     if (user.uid) {
-      try {
-        const directSnap = await getDoc(doc(db, USUARIOS_COLLECTION, user.uid));
-        if (directSnap.exists()) {
-          const raw = directSnap.data() || {};
-          if (!isDocActive(raw)) {
-            await signOut(auth);
-            const disabledErr: any = new Error(
-              'Sua conta está desativada no painel. Entre em contato com o administrador.'
-            );
-            disabledErr.code = 'auth/user-disabled';
-            throw disabledErr;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          if (attempt === 1) {
+            try {
+              await user.getIdToken(true);
+            } catch {}
+            await new Promise((resolve) => setTimeout(resolve, 250));
           }
+          const directSnap = await getDoc(doc(db, USUARIOS_COLLECTION, user.uid));
+          hadDirectReadError = false;
+          if (directSnap.exists()) {
+            const raw = directSnap.data() || {};
+            await throwIfDisabled(raw);
+            return buildProfileFromDoc(raw);
+          }
+          break;
+        } catch (err: any) {
+          if (err?.code === 'auth/user-disabled') {
+            throw err;
+          }
+          hadDirectReadError = true;
+          if (attempt === 0 && isRetryableFirestoreError(err)) {
+            continue;
+          }
+          console.warn(
+            `[firebaseService] Falha ao ler perfil direto em '${USUARIOS_COLLECTION}':`,
+            err?.code || err?.message || err
+          );
+          break;
+        }
+      }
+    }
+
+    // 2. Fallback direcionado (documentos legados sem ID igual ao UID):
+    // consulta apenas `usuarios` filtrada por e-mail / uid (compatível com regras de parceria)
+    const targetedQueries = [];
+    if (email) {
+      targetedQueries.push(
+        query(collection(db, USUARIOS_COLLECTION), where('email', '==', email), limit(5))
+      );
+    }
+    if (user.uid) {
+      targetedQueries.push(
+        query(collection(db, USUARIOS_COLLECTION), where('uid', '==', user.uid), limit(5))
+      );
+    }
+
+    for (const q of targetedQueries) {
+      try {
+        const snap = await getDocs(q);
+        if (snap.empty) continue;
+        for (const docSnap of snap.docs) {
+          const raw = docSnap.data() || {};
+          if (!matchUserDoc(docSnap.id, raw)) continue;
+          await throwIfDisabled(raw);
           if (hasNameInDoc(raw)) {
             return buildProfileFromDoc(raw);
           }
-          fallbackDocData = raw;
+          if (!fallbackDocData) {
+            fallbackDocData = raw;
+          }
+        }
+        if (fallbackDocData) {
+          return buildProfileFromDoc(fallbackDocData);
+        }
+      } catch (err: any) {
+        if (err?.code === 'auth/user-disabled') {
+          throw err;
+        }
+        hadFallbackQueryError = true;
+      }
+    }
+
+    // 2b. Documento legado indexado pelo próprio e-mail em `usuarios/{email}`
+    if (email && email !== user.uid) {
+      try {
+        const emailSnap = await getDoc(doc(db, USUARIOS_COLLECTION, email));
+        if (emailSnap.exists()) {
+          const raw = emailSnap.data() || {};
+          await throwIfDisabled(raw);
+          return buildProfileFromDoc(raw);
         }
       } catch (err: any) {
         if (err?.code === 'auth/user-disabled') {
@@ -2765,34 +2871,16 @@ export async function resolveMulteiPanelUserProfile(
       }
     }
 
-    // 2. Fallback: varre a coleção apenas se o documento direto por UID não existir ou estiver incompleto
-    const candidateCollections = [USUARIOS_COLLECTION, 'usarios', 'usuários'];
-
-    for (const colName of candidateCollections) {
+    // 2c. Último fallback apenas em `usuarios` (para e-mails salvos com maiúsculas/minúsculas diferentes)
+    // Não consulta mais coleções legadas com grafia incorreta ('usarios' / 'usuários') que geravam permission-denied.
+    if (!hadDirectReadError && !hadFallbackQueryError) {
       try {
-        const snap = await getDocs(collection(db, colName));
-        if (snap.empty) continue;
-
-        for (const docSnap of snap.docs) {
-          const raw = docSnap.data() || {};
-          const d = normalizeDocFields(raw);
-          const docEmail = String(d.email || d['e-mail'] || '').trim().toLowerCase();
-          const docUid = String(d.uid || d.id || '').trim();
-          const isMatch =
-            docSnap.id === user.uid ||
-            (email && docSnap.id.toLowerCase() === email) ||
-            (email && docEmail === email) ||
-            (docUid && docUid === user.uid);
-
-          if (isMatch) {
-            if (!isDocActive(raw)) {
-              await signOut(auth);
-              const disabledErr: any = new Error(
-                'Sua conta está desativada no painel. Entre em contato com o administrador.'
-              );
-              disabledErr.code = 'auth/user-disabled';
-              throw disabledErr;
-            }
+        const snap = await getDocs(collection(db, USUARIOS_COLLECTION));
+        if (!snap.empty) {
+          for (const docSnap of snap.docs) {
+            const raw = docSnap.data() || {};
+            if (!matchUserDoc(docSnap.id, raw)) continue;
+            await throwIfDisabled(raw);
             if (hasNameInDoc(raw)) {
               return buildProfileFromDoc(raw);
             }
@@ -2801,17 +2889,11 @@ export async function resolveMulteiPanelUserProfile(
             }
           }
         }
-
-        if (fallbackDocData) {
-          break;
-        }
-        // Removido o fallback legado que aceitava "o único documento da coleção" sem vínculo de e-mail/uid:
-        // ele podia conceder acesso a uma conta que não corresponde a nenhum cadastro.
       } catch (err: any) {
         if (err?.code === 'auth/user-disabled') {
           throw err;
         }
-        console.warn(`[firebaseService] Aviso ao ler coleção '${colName}':`, err);
+        // Contas de parceria normalmente não têm permissão de listar toda a coleção `usuarios`.
       }
     }
 
@@ -2819,13 +2901,21 @@ export async function resolveMulteiPanelUserProfile(
       return buildProfileFromDoc(fallbackDocData);
     }
 
-    // Falha fechada: conta autenticada sem cadastro no painel (ex.: usuário excluído) NÃO recebe acesso.
-    // Antes, a ausência de cadastro resultava em perfil "admin" por padrão.
+    // Falha fechada: nunca concede acesso sem perfil confirmado, mas diferencia erro transitório/permissão
+    // de uma conta realmente sem cadastro (para evitar falso aviso de "conta desativada").
     await signOut(auth);
+    if (hadDirectReadError || hadFallbackQueryError) {
+      const unavailableErr: any = new Error(
+        'Não foi possível validar suas permissões de acesso no momento. Aguarde alguns instantes e tente fazer login novamente.'
+      );
+      unavailableErr.code = 'panel/profile-unavailable';
+      throw unavailableErr;
+    }
+
     const noAccessErr: any = new Error(
-      'Seu acesso ao painel não está cadastrado ou foi removido. Entre em contato com a Vale PCD.'
+      'Seu acesso ao painel não está cadastrado ou foi removido. Entre em contato com a Vale PcD.'
     );
-    noAccessErr.code = 'auth/user-disabled';
+    noAccessErr.code = 'panel/no-access';
     throw noAccessErr;
   };
 
@@ -3008,9 +3098,14 @@ export async function signInMulteiPanel(
     const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
     const loginAt = Date.now();
     savePanelSessionMeta(cred.user.uid, loginAt);
-    const profile = await resolveMulteiPanelUserProfile(cred.user);
-    savePanelSessionMeta(cred.user.uid, loginAt, profile);
-    return profile;
+    try {
+      const profile = await resolveMulteiPanelUserProfile(cred.user);
+      savePanelSessionMeta(cred.user.uid, loginAt, profile);
+      return profile;
+    } catch (profileErr) {
+      clearPanelSessionMeta();
+      throw profileErr;
+    }
   } finally {
     isSigningInPanel = false;
   }
@@ -3156,8 +3251,14 @@ export function subscribeToMulteiPanelAuth(
         const profile = await resolveMulteiPanelUserProfile(user);
         savePanelSessionMeta(user.uid, Date.now(), profile);
         notifyAuthChange(profile);
-      } catch {
-        notifyAuthChange(cachedMeta?.profile || null);
+      } catch (err: any) {
+        const errCode = String(err?.code || '').toLowerCase();
+        if (errCode === 'auth/user-disabled' || errCode === 'panel/no-access') {
+          clearPanelSessionMeta();
+          notifyAuthChange(null);
+        } else {
+          notifyAuthChange(cachedMeta?.profile || null);
+        }
       }
     });
 

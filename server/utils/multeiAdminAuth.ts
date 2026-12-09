@@ -287,8 +287,8 @@ async function verifyAdminRoleInFirestore(
     return;
   }
 
-  // 2. Fallback para coleções legadas/documentos indexados por e-mail
-  const candidateCollections = ['usuarios', 'usarios'];
+  // 2. Fallback para documentos indexados por e-mail em `usuarios`
+  const candidateCollections = ['usuarios'];
   for (const colName of candidateCollections) {
     const listRes = await fetch(`${baseUrl}/${encodeURIComponent(colName)}?pageSize=200`, {
       method: 'GET',

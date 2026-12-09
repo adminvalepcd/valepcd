@@ -424,6 +424,8 @@ onMounted(() => {
   justify-content: space-between;
   gap: 1rem;
   min-height: 80px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .logo-container {
@@ -944,6 +946,7 @@ onMounted(() => {
 
   .toolbar {
     gap: 0.3rem;
+    min-width: 0;
   }
 
   .toolbar-btn {
@@ -952,11 +955,45 @@ onMounted(() => {
   }
 
   .lang-select {
-    max-width: 6.5rem;
+    max-width: 5.2rem;
+    min-width: 0;
+    text-overflow: ellipsis;
   }
 
   .mobile-toggle {
     width: 36px;
+  }
+}
+
+@media (max-width: 380px) {
+  .header-container {
+    padding-left: 0.6rem;
+    padding-right: 0.6rem;
+    gap: 0.25rem;
+  }
+
+  .logo-img {
+    height: 32px;
+  }
+
+  .toolbar {
+    gap: 0.25rem;
+  }
+
+  .toolbar-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 0.78rem;
+  }
+
+  .lang-select {
+    max-width: 4.5rem;
+    font-size: 0.78rem;
+    padding: 0.25rem 0.28rem;
+  }
+
+  .mobile-toggle {
+    width: 34px;
   }
 }
 </style>

@@ -2122,6 +2122,13 @@ const handleLogin = async () => {
     } else if (rawError.includes('missing-email')) {
       loginError.value = 'Por favor, preencha o seu e-mail de acesso.';
       loginErrorField.value = 'email';
+    } else if (rawError.includes('panel/profile-unavailable')) {
+      loginError.value =
+        'Não foi possível validar suas permissões de acesso no momento. Aguarde alguns instantes e tente fazer login novamente.';
+    } else if (rawError.includes('panel/no-access')) {
+      loginError.value =
+        'Seu acesso ao painel não está cadastrado ou foi removido. Entre em contato com a Vale PcD.';
+      loginErrorField.value = 'both';
     } else if (rawError.includes('user-disabled')) {
       loginError.value = 'Esta conta de usuário foi desativada pelo administrador.';
       loginErrorField.value = 'both';
@@ -2599,6 +2606,7 @@ onBeforeUnmount(() => {
 
   --pp-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230f172a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5L10 12.5L15 7.5'/%3E%3C/svg%3E");
 
+  position: relative;
   width: 100%;
   max-width: 1440px;
   min-width: 0;
@@ -3691,6 +3699,8 @@ onBeforeUnmount(() => {
 }
 
 /* Abas de módulos principais */
+.admin-panel-section,
+.instagram-management-section,
 .painel-main-region,
 .painel-tabpanel {
   min-width: 0;
@@ -3698,6 +3708,7 @@ onBeforeUnmount(() => {
 }
 
 .admin-module-tabs {
+  position: relative;
   display: flex;
   flex-wrap: nowrap;
   overflow-x: auto;
@@ -3713,6 +3724,7 @@ onBeforeUnmount(() => {
 }
 
 .admin-module-tab-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
@@ -3748,6 +3760,7 @@ onBeforeUnmount(() => {
 
 /* F49: tokens dedicados para badge das abas no claro e escuro */
 .module-tab-badge {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;

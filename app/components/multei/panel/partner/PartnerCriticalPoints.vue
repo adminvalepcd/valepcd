@@ -594,6 +594,7 @@ defineExpose({ focusHeading });
 }
 
 .cp-chart-box {
+  position: relative;
   border: 1px solid var(--pp-border);
   border-radius: 14px;
   padding: 0.95rem 1rem;

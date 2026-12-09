@@ -3632,6 +3632,8 @@ onBeforeUnmount(() => {
 .ig-submode-switch {
   display: inline-flex;
   flex-wrap: wrap;
+  max-width: 100%;
+  box-sizing: border-box;
   gap: 0.35rem;
   padding: 0.3rem;
   background: var(--pp-surface-alt);
@@ -4093,6 +4095,9 @@ onBeforeUnmount(() => {
   border: 1px solid var(--pp-border);
   border-radius: 14px;
   padding: 1.2rem;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .ig-card-header-flex {
@@ -4242,6 +4247,9 @@ onBeforeUnmount(() => {
 
 .ig-format-toggle {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  box-sizing: border-box;
   gap: 0.25rem;
   padding: 0.2rem;
   background: var(--pp-surface-alt);
