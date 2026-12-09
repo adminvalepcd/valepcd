@@ -29,10 +29,15 @@
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 .main-content {
   flex: 1 0 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding-top: 80px; /* Altura de respiro para compensar o Header fixed */
   padding-bottom: 4rem;
 }

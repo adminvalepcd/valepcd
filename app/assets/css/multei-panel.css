@@ -63,9 +63,11 @@
 /* F63: Skeleton loaders compartilhados */
 :where(.painel-page) .panel-skeleton-layout {
   display: grid;
-  grid-template-columns: 380px 1fr;
+  grid-template-columns: 380px minmax(0, 1fr);
   gap: 1.5rem;
   align-items: start;
+  min-width: 0;
+  max-width: 100%;
 }
 
 :where(.painel-page) .panel-skeleton-card {
@@ -76,6 +78,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 :where(.painel-page) .panel-skeleton-line {
@@ -220,6 +224,8 @@
   border: 1px solid var(--pp-border);
   color: var(--pp-text-primary);
   user-select: all;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* F41: Botão transparente envolvendo fotos clicáveis para acesso via teclado e retorno do foco */
@@ -242,7 +248,7 @@
 /* F31: Resumo compacto de contexto entre foto e bloco de decisão/correção */
 :where(.painel-page) .detail-quick-summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: 0.75rem 1rem;
   align-items: center;
   padding: 0.85rem 1rem;
@@ -250,6 +256,8 @@
   background: var(--pp-surface-alt);
   border: 1px solid var(--pp-border);
   margin: 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 :where(.painel-page) .detail-quick-summary-item {
@@ -541,9 +549,11 @@
 /* Layout Master-Detail */
 :where(.painel-page) .master-detail-grid {
   display: grid;
-  grid-template-columns: 370px 1fr;
+  grid-template-columns: 370px minmax(0, 1fr);
   gap: 1.25rem;
   align-items: start;
+  min-width: 0;
+  max-width: 100%;
 }
 
 :where(.painel-page) .master-column {
@@ -554,11 +564,13 @@
   display: flex;
   flex-direction: column;
   max-height: 78vh;
+  min-width: 0;
+  max-width: 100%;
 }
 
 :where(.painel-page) .filter-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   border-bottom: 1px solid var(--pp-border);
   background: var(--pp-surface-alt);
 }
@@ -782,6 +794,9 @@
   border-radius: 18px;
   padding: 1.35rem 1.5rem;
   min-height: 480px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 :where(.painel-page) .list-empty-state,
@@ -842,13 +857,15 @@
   font-size: 0.82rem;
   font-weight: 500;
   color: var(--pp-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 :where(.painel-page) .detail-content-split {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
   margin-bottom: 1.25rem;
+  min-width: 0;
 }
 
 :where(.painel-page) .photo-wrapper {
@@ -1160,9 +1177,10 @@
 :where(.painel-page) .occurrences-filter-grid.is-admin-grid,
 :where(.painel-page) .occurrences-filter-grid.is-partner-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
   gap: 0.8rem;
   align-items: end;
+  min-width: 0;
 }
 
 :where(.painel-page) .filter-select,
@@ -1337,7 +1355,7 @@
 @media (max-width: 960px) {
   :where(.painel-page) .panel-skeleton-layout,
   :where(.painel-page) .master-detail-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   :where(.painel-page) .master-column {
@@ -1372,7 +1390,7 @@
   :where(.painel-page) .detail-content-split,
   :where(.painel-page) .panel-ba-grid,
   :where(.painel-page) .metadata-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

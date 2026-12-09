@@ -726,7 +726,7 @@ const submit = async () => {
 
 @media (max-width: 960px) {
   .partner-upload-buttons {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .partner-confirm-actions {

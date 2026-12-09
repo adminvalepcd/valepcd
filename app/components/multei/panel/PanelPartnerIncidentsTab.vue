@@ -2163,9 +2163,10 @@ defineExpose({
 
 .partner-filter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
   gap: 0.8rem;
   align-items: end;
+  min-width: 0;
 }
 
 .filter-footer-actions {
@@ -2283,7 +2284,7 @@ defineExpose({
 
 /* Mapa + seletor de pino agrupado (F59) */
 .master-detail-grid.is-map-mode {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .partner-map-wrap {

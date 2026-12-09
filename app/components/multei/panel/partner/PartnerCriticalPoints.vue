@@ -605,6 +605,8 @@ defineExpose({ focusHeading });
 
 .cp-hour-scroll-wrap {
   position: relative;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cp-hour-chart {
@@ -612,7 +614,9 @@ defineExpose({ focusHeading });
   grid-template-columns: repeat(24, minmax(26px, 1fr));
   gap: 3px;
   overflow-x: auto;
+  overflow-y: hidden;
   padding-bottom: 0.35rem;
+  max-width: 100%;
 }
 
 .cp-swipe-hint {
@@ -709,10 +713,12 @@ defineExpose({ focusHeading });
 @media (max-width: 960px) {
   .critical-points {
     padding: 1rem;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .cp-time-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

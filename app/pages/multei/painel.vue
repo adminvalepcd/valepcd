@@ -2599,9 +2599,13 @@ onBeforeUnmount(() => {
 
   --pp-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230f172a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7.5L10 12.5L15 7.5'/%3E%3C/svg%3E");
 
+  width: 100%;
   max-width: 1440px;
+  min-width: 0;
   margin: 0 auto;
   padding: 1.5rem 1.25rem 4rem;
+  box-sizing: border-box;
+  overflow-x: clip;
 }
 
 .painel-page.theme-dark,
@@ -2655,6 +2659,8 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 0.75rem 1rem;
   margin-bottom: 1.25rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .top-nav-brand-group {
@@ -2662,6 +2668,8 @@ onBeforeUnmount(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .panel-brand-mark {
@@ -2731,6 +2739,9 @@ onBeforeUnmount(() => {
   border: 1px solid var(--pp-border);
   padding: 0.4rem 0.7rem;
   border-radius: 14px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .live-monitor-badge {
@@ -3680,12 +3691,23 @@ onBeforeUnmount(() => {
 }
 
 /* Abas de módulos principais */
+.painel-main-region,
+.painel-tabpanel {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .admin-module-tabs {
   display: flex;
   flex-wrap: nowrap;
   overflow-x: auto;
+  overflow-y: hidden;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   gap: 0.25rem;
-  border-bottom: 1.5px solid var(--pp-border);
+  box-shadow: inset 0 -1.5px 0 var(--pp-border);
   margin-bottom: 1.35rem;
   scrollbar-width: thin;
 }
@@ -3693,12 +3715,12 @@ onBeforeUnmount(() => {
 .admin-module-tab-btn {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 0.5rem;
   min-height: 44px;
   padding: 0.6rem 0.95rem;
   border: none;
   border-bottom: 2.5px solid transparent;
-  margin-bottom: -1.5px;
   background: transparent;
   color: var(--pp-text-secondary);
   font-size: 0.88rem;
@@ -3805,7 +3827,7 @@ onBeforeUnmount(() => {
 
 .dev-mock-login-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
 }
 
@@ -3853,6 +3875,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
+  .painel-page {
+    padding: 1rem 0.75rem 3.5rem;
+  }
+
   .panel-brand-mark {
     border-right: none;
     padding-right: 0;
@@ -3866,7 +3892,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 520px) {
   .dev-mock-login-actions {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .live-toast-region {

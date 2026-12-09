@@ -3010,7 +3010,7 @@ defineExpose({
 
 .address-form-grid {
   display: grid;
-  grid-template-columns: 1fr 120px 1fr;
+  grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1fr);
   gap: 0.65rem;
   align-items: end;
 }
@@ -3076,7 +3076,7 @@ defineExpose({
   }
 
   .duplicity-photo-compare-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .moderation-tab-root.is-mobile-detail-open .occurrences-filter-bar {
@@ -3084,14 +3084,14 @@ defineExpose({
   }
 
   .address-form-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 /* F76: breakpoint unificado em 520px */
 @media (max-width: 520px) {
   .address-form-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

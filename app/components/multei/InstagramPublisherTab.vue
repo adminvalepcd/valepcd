@@ -3605,6 +3605,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 1.15rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .ig-header-row {
@@ -3923,9 +3925,16 @@ onBeforeUnmount(() => {
 
 .ig-workspace-grid {
   display: grid;
-  grid-template-columns: 290px 1fr;
+  grid-template-columns: 290px minmax(0, 1fr);
   gap: 1.15rem;
   align-items: start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ig-workspace-grid > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .ig-cities-sidebar {
@@ -3933,6 +3942,9 @@ onBeforeUnmount(() => {
   border: 1px solid var(--pp-border);
   border-radius: 14px;
   padding: 0.95rem;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .ig-sidebar-heading {
@@ -4144,7 +4156,7 @@ onBeforeUnmount(() => {
 
 .ig-report-footer-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 0.8rem;
 }
 
@@ -4197,13 +4209,14 @@ onBeforeUnmount(() => {
 
 .ig-slides-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   gap: 0.95rem;
 }
 
 .ig-slide-card {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   background: var(--pp-surface-alt);
   border: 1px solid var(--pp-border);
   border-radius: 12px;
@@ -4481,7 +4494,7 @@ onBeforeUnmount(() => {
 
 .ig-socials-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 0.9rem;
   margin-bottom: 0.85rem;
 }
@@ -4807,14 +4820,14 @@ onBeforeUnmount(() => {
 
 .ig-report-filters-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   gap: 0.85rem;
 }
 
 .ig-stats-strip {
   margin: 1rem 0 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
   gap: 0.65rem;
 }
 
@@ -5093,7 +5106,7 @@ onBeforeUnmount(() => {
 @media (max-width: 960px) {
   .ig-workspace-grid,
   .ig-stepper {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .ig-tag-toggle {
