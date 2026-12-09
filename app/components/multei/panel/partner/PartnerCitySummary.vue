@@ -8,7 +8,7 @@
       </h3>
       <span v-if="scopeNote" class="summary-scope-note">{{ scopeNote }}</span>
     </div>
-    <dl class="summary-grid">
+    <dl class="summary-grid" :class="{ 'has-app-installs': Boolean(appInstalls) }">
       <div class="summary-card summary-card-open">
         <dt class="summary-label">Abertas</dt>
         <dd class="summary-value tabular-nums">
@@ -49,6 +49,15 @@
           </template>
         </dd>
       </div>
+      <div v-if="appInstalls" class="summary-card summary-card-installs">
+        <dt class="summary-label">Instalações do app</dt>
+        <dd class="summary-value tabular-nums">
+          {{ appInstalls.total }}
+          <span class="summary-sub tabular-nums">
+            {{ appInstalls.android }} Android · {{ appInstalls.ios }} iOS · {{ appInstalls.desktop }} desktop
+          </span>
+        </dd>
+      </div>
     </dl>
   </section>
 </template>
@@ -64,11 +73,18 @@ const props = withDefaults(
     title?: string;
     periodLabel?: string;
     scopeNote?: string;
+    appInstalls?: {
+      total: number;
+      android: number;
+      ios: number;
+      desktop: number;
+    } | null;
   }>(),
   {
     title: '',
     periodLabel: '',
-    scopeNote: ''
+    scopeNote: '',
+    appInstalls: null
   }
 );
 
@@ -139,6 +155,10 @@ const topBairro = computed(() => {
   margin: 0;
 }
 
+.summary-grid.has-app-installs {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .summary-card {
   background: var(--pp-surface);
   border: 1px solid var(--pp-border);
@@ -156,6 +176,10 @@ const topBairro = computed(() => {
 
 .summary-card-fixed {
   border-color: var(--pp-green-border);
+}
+
+.summary-card-installs {
+  border-color: var(--pp-selected-border);
 }
 
 .summary-label {
@@ -186,15 +210,23 @@ const topBairro = computed(() => {
   color: var(--pp-text-secondary);
 }
 
+@media (max-width: 1180px) {
+  .summary-grid.has-app-installs {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  }
+}
+
 @media (max-width: 960px) {
-  .summary-grid {
+  .summary-grid,
+  .summary-grid.has-app-installs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 520px) {
-  .summary-grid {
-    grid-template-columns: 1fr;
+  .summary-grid,
+  .summary-grid.has-app-installs {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

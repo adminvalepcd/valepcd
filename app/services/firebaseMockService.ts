@@ -177,7 +177,8 @@ function normalizeMockPhotoFields<T extends Record<string, any>>(record: T): T {
 
 function computeStatsFromRecords(
   ocorrenciasMap: Record<string, Record<string, any>>,
-  resolvidosMap: Record<string, Record<string, any>>
+  resolvidosMap: Record<string, Record<string, any>>,
+  prevStats?: Partial<MulteiStats>
 ): MulteiStats {
   let infracoesTransito = 0;
   let mobilidadeUrbana = 0;
@@ -235,6 +236,10 @@ function computeStatsFromRecords(
     infracoesTransito,
     mobilidadeUrbana,
     resolvidos: resolvedIds.size,
+    instalacoesApp: Math.max(0, Number(prevStats?.instalacoesApp || 0)),
+    instalacoesAndroid: Math.max(0, Number(prevStats?.instalacoesAndroid || 0)),
+    instalacoesIos: Math.max(0, Number(prevStats?.instalacoesIos || 0)),
+    instalacoesDesktop: Math.max(0, Number(prevStats?.instalacoesDesktop || 0)),
     updatedAt: new Date().toISOString()
   };
 }
@@ -1352,7 +1357,26 @@ export async function mockRecalculateAndSyncMulteiStats(
   _forceRefresh = false
 ): Promise<MulteiStats> {
   const store = getMockStore();
-  store.estatisticas = computeStatsFromRecords(store.ocorrencias, store.resolvidos);
+  store.estatisticas = computeStatsFromRecords(store.ocorrencias, store.resolvidos, store.estatisticas);
+  persistMockStore(store);
+  notifyMockStatsSubscribers(store.estatisticas);
+  return { ...store.estatisticas };
+}
+
+export function mockRecordMulteiPwaInstall(platform: 'android' | 'ios' | 'desktop'): MulteiStats {
+  const store = getMockStore();
+  const prev = store.estatisticas;
+  store.estatisticas = {
+    ...prev,
+    instalacoesApp: Math.max(0, Number(prev.instalacoesApp || 0)) + 1,
+    instalacoesAndroid:
+      Math.max(0, Number(prev.instalacoesAndroid || 0)) + (platform === 'android' ? 1 : 0),
+    instalacoesIos:
+      Math.max(0, Number(prev.instalacoesIos || 0)) + (platform === 'ios' ? 1 : 0),
+    instalacoesDesktop:
+      Math.max(0, Number(prev.instalacoesDesktop || 0)) + (platform === 'desktop' ? 1 : 0),
+    updatedAt: new Date().toISOString()
+  };
   persistMockStore(store);
   notifyMockStatsSubscribers(store.estatisticas);
   return { ...store.estatisticas };
@@ -1364,7 +1388,7 @@ export async function mockFetchMulteiStatsOnce(
 ): Promise<MulteiStats> {
   const store = getMockStore();
   if (options?.forceRefresh) {
-    store.estatisticas = computeStatsFromRecords(store.ocorrencias, store.resolvidos);
+    store.estatisticas = computeStatsFromRecords(store.ocorrencias, store.resolvidos, store.estatisticas);
     persistMockStore(store);
   }
   const snapshot = { ...store.estatisticas };

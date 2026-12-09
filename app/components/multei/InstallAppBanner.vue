@@ -85,6 +85,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { recordMulteiPwaInstallOnce } from '~/utils/multeiPwaInstallMetrics';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -203,6 +204,7 @@ function syncStandaloneState() {
   if (next) {
     bannerMode.value = 'hidden';
     deferredPrompt.value = null;
+    void recordMulteiPwaInstallOnce('standalone_open');
   }
 }
 
@@ -219,6 +221,7 @@ function handleAppInstalled() {
   deferredPrompt.value = null;
   bannerMode.value = 'hidden';
   isDismissed.value = true;
+  void recordMulteiPwaInstallOnce('appinstalled');
 }
 
 async function handleInstallClick() {

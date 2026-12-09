@@ -326,6 +326,49 @@ export async function firestoreIncrement(
   return Number(result?.integerValue ?? result?.doubleValue ?? 0);
 }
 
+/**
+ * Incrementa atomicamente os contadores anônimos de instalação do PWA em `estatisticas/resumo`
+ * (total + plataforma) em um único commit com timestamp do servidor, sem alterar outros campos.
+ */
+export async function firestoreIncrementPwaInstall(
+  platform: 'android' | 'ios' | 'desktop'
+): Promise<{ total: number; platformTotal: number }> {
+  const platformField =
+    platform === 'android'
+      ? 'instalacoesAndroid'
+      : platform === 'ios'
+        ? 'instalacoesIos'
+        : 'instalacoesDesktop';
+
+  const base = firestoreBase();
+  const documentName = `${base.replace('https://firestore.googleapis.com/v1/', '')}/estatisticas/resumo`;
+  const res = await firestoreFetch(`${base}:commit`, {
+    method: 'POST',
+    body: JSON.stringify({
+      writes: [
+        {
+          transform: {
+            document: documentName,
+            fieldTransforms: [
+              { fieldPath: 'instalacoesApp', increment: { integerValue: '1' } },
+              { fieldPath: platformField, increment: { integerValue: '1' } },
+              { fieldPath: 'instalacoesUpdatedAt', setToServerValue: 'REQUEST_TIME' }
+            ]
+          }
+        }
+      ]
+    })
+  });
+  if (!res.ok) throw new Error(`Firestore PWA INCREMENT falhou (HTTP ${res.status}).`);
+  const data = (await res.json()) as {
+    writeResults?: Array<{ transformResults?: Array<{ integerValue?: string; doubleValue?: number }> }>;
+  };
+  const results = data.writeResults?.[0]?.transformResults || [];
+  const total = Number(results[0]?.integerValue ?? results[0]?.doubleValue ?? 0);
+  const platformTotal = Number(results[1]?.integerValue ?? results[1]?.doubleValue ?? 0);
+  return { total, platformTotal };
+}
+
 // ---------------------------------------------------------------------------
 // Gmail API (Workspace, delegação em todo o domínio)
 // ---------------------------------------------------------------------------

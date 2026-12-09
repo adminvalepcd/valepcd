@@ -97,6 +97,7 @@
         :title="summaryTitle"
         :period-label="denunciaFilterPeriodo ? periodLabel : ''"
         scope-note="não muda ao filtrar busca, bairro ou tipo"
+        :app-installs="isAdminRole ? panelStatsAppInstalls : null"
       />
 
       <!-- Filtros -->
@@ -965,6 +966,12 @@ const partnerIncidents = ref<ReportedIncident[]>([]);
 const hasLoadedPartnerIncidents = ref(false);
 const panelStatsTotalGeral = ref<number | null>(null);
 const panelStatsResolvidos = ref<number | null>(null);
+const panelStatsAppInstalls = ref<{
+  total: number;
+  android: number;
+  ios: number;
+  desktop: number;
+} | null>(null);
 const isLoadingPartnerIncidents = ref(false);
 const isLocatingPartnerGps = ref(false);
 const partnerNearMeCenter = ref<{ latitude: number; longitude: number } | null>(null);
@@ -1335,14 +1342,34 @@ const partnerTabBadgeCount = computed<number | null>(() => {
   return null;
 });
 
-const loadAdminStatsSummary = async () => {
+const applyAdminStatsSnapshot = (stats?: {
+  totalGeral?: number;
+  resolvidos?: number;
+  instalacoesApp?: number;
+  instalacoesAndroid?: number;
+  instalacoesIos?: number;
+  instalacoesDesktop?: number;
+} | null) => {
+  if (!stats) return;
+  if (typeof stats.totalGeral === 'number') panelStatsTotalGeral.value = stats.totalGeral;
+  if (typeof stats.resolvidos === 'number') panelStatsResolvidos.value = stats.resolvidos;
+  panelStatsAppInstalls.value = {
+    total: Math.max(0, Number(stats.instalacoesApp || 0)),
+    android: Math.max(0, Number(stats.instalacoesAndroid || 0)),
+    ios: Math.max(0, Number(stats.instalacoesIos || 0)),
+    desktop: Math.max(0, Number(stats.instalacoesDesktop || 0))
+  };
+};
+
+const loadAdminStatsSummary = async (forceRefresh = false) => {
   try {
-    const stats = await fetchMulteiStatsOnce((cached) => {
-      if (typeof cached?.totalGeral === 'number') panelStatsTotalGeral.value = cached.totalGeral;
-      if (typeof cached?.resolvidos === 'number') panelStatsResolvidos.value = cached.resolvidos;
-    });
-    if (typeof stats?.totalGeral === 'number') panelStatsTotalGeral.value = stats.totalGeral;
-    if (typeof stats?.resolvidos === 'number') panelStatsResolvidos.value = stats.resolvidos;
+    const stats = await fetchMulteiStatsOnce(
+      (cached) => {
+        applyAdminStatsSnapshot(cached);
+      },
+      { forceRefresh }
+    );
+    applyAdminStatsSnapshot(stats);
   } catch {}
 };
 
@@ -1534,6 +1561,9 @@ const loadPartnerDenuncias = async (options?: { silent?: boolean } | Event) => {
     isLoadingPartnerIncidents.value = true;
     partnerGpsError.value = '';
     partnerLoadError.value = '';
+  }
+  if (isAdminRole.value) {
+    void loadAdminStatsSummary(!isSilent);
   }
   try {
     const items = await fetchPartnerIncidentsFromFirebase({

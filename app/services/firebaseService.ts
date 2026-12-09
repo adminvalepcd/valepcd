@@ -393,6 +393,10 @@ export interface MulteiStats {
   infracoesTransito: number;
   mobilidadeUrbana: number;
   resolvidos: number;
+  instalacoesApp?: number;
+  instalacoesAndroid?: number;
+  instalacoesIos?: number;
+  instalacoesDesktop?: number;
   updatedAt?: string;
 }
 
@@ -2173,6 +2177,10 @@ export async function fetchMulteiStatsOnce(
             infracoesTransito,
             mobilidadeUrbana,
             resolvidos,
+            instalacoesApp: Math.max(0, Number(d.instalacoesApp || 0)),
+            instalacoesAndroid: Math.max(0, Number(d.instalacoesAndroid || 0)),
+            instalacoesIos: Math.max(0, Number(d.instalacoesIos || 0)),
+            instalacoesDesktop: Math.max(0, Number(d.instalacoesDesktop || 0)),
             updatedAt: d.updatedAt ? String(d.updatedAt) : undefined
           };
           saveCachedStatsEntry(nextStats);
@@ -2238,6 +2246,10 @@ export function subscribeToMulteiStatsDocument(
           infracoesTransito,
           mobilidadeUrbana,
           resolvidos,
+          instalacoesApp: Math.max(0, Number(d.instalacoesApp || 0)),
+          instalacoesAndroid: Math.max(0, Number(d.instalacoesAndroid || 0)),
+          instalacoesIos: Math.max(0, Number(d.instalacoesIos || 0)),
+          instalacoesDesktop: Math.max(0, Number(d.instalacoesDesktop || 0)),
           updatedAt: d.updatedAt ? String(d.updatedAt) : undefined
         };
         saveCachedStatsEntry(nextStats);

@@ -28,6 +28,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useSitePreferences } from '~/composables/useSitePreferences';
 import { isMulteiAppRoute, isMulteiStandaloneMode } from '~/utils/multeiStandalone';
+import { recordMulteiPwaInstallOnce } from '~/utils/multeiPwaInstallMetrics';
 
 // Garante sincronização de tema (claro/escuro) e tamanho de fonte mesmo quando o AppHeader não é montado no standalone.
 useSitePreferences();
@@ -38,7 +39,11 @@ const isStandaloneApp = computed(() => isStandaloneDisplay.value || isMulteiAppR
 let mediaQueries: MediaQueryList[] = [];
 
 const syncStandaloneMode = () => {
-  isStandaloneDisplay.value = isMulteiStandaloneMode();
+  const next = isMulteiStandaloneMode();
+  isStandaloneDisplay.value = next;
+  if (next) {
+    void recordMulteiPwaInstallOnce('standalone_open');
+  }
 };
 
 onMounted(() => {
