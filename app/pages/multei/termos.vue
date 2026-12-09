@@ -1,7 +1,7 @@
 <template>
   <div class="multei-termos-page container" :class="{ 'theme-dark': currentTheme === 'dark' }">
     <div class="top-nav-bar">
-      <NuxtLink to="/multei" class="btn-back-multei" title="Voltar para o mapa interativo do Multei">
+      <NuxtLink :to="multeiRoute('/multei')" class="btn-back-multei" title="Voltar para o mapa interativo do Multei">
         <svg
           xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 24 24"
@@ -20,10 +20,10 @@
       </NuxtLink>
 
       <div class="top-secondary-links">
-        <NuxtLink to="/multei/sobre" class="btn-secondary-nav">
+        <NuxtLink :to="multeiRoute('/multei/sobre')" class="btn-secondary-nav">
           Sobre o Multei
         </NuxtLink>
-        <NuxtLink to="/multei/orientacoes" class="btn-secondary-nav">
+        <NuxtLink :to="multeiRoute('/multei/orientacoes')" class="btn-secondary-nav">
           Orientações de Uso
         </NuxtLink>
       </div>
@@ -39,7 +39,7 @@
     </main>
 
     <div class="bottom-nav-footer">
-      <NuxtLink to="/multei" class="btn-return-map">
+      <NuxtLink :to="multeiRoute('/multei')" class="btn-return-map">
         Voltar ao Mapa do Multei
       </NuxtLink>
     </div>
@@ -47,6 +47,11 @@
 </template>
 
 <script setup lang="ts">
+import { resolveMulteiRoutePath } from '~/utils/multeiStandalone';
+
+const route = useRoute();
+const multeiRoute = (target: string) => resolveMulteiRoutePath(target, route.path);
+
 const themeCookie = useCookie('theme', { default: () => 'light' });
 const currentTheme = useState('theme', () => themeCookie.value || 'light');
 

@@ -50,7 +50,8 @@
           />
           <span>
             Quero receber um único e-mail quando esta ocorrência for resolvida. Li a
-            <a href="/multei/termos#aviso-resolucao-email" target="_blank" rel="noopener noreferrer">Política de Privacidade<span class="sr-only"> (abre em nova aba)</span></a>.
+            <NuxtLink v-if="useInAppNav" :to="privacyHref">Política de Privacidade</NuxtLink>
+            <a v-else href="/multei/termos#aviso-resolucao-email" target="_blank" rel="noopener noreferrer">Política de Privacidade<span class="sr-only"> (abre em nova aba)</span></a>.
           </span>
         </label>
 
@@ -130,11 +131,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import {
   confirmResolutionAlertCode,
   requestResolutionAlertCode
 } from '~/services/multeiResolutionAlerts';
+import {
+  isMulteiAppRoute,
+  isMulteiStandaloneMode,
+  resolveMulteiRoutePath
+} from '~/utils/multeiStandalone';
 import MulteiIcon from './MulteiIcon.vue';
 
 const props = defineProps<{ ocorrenciaId: string }>();
@@ -148,7 +154,17 @@ const codeId = `alert-signup-code-${uid}`;
 const errorId = `alert-signup-error-${uid}`;
 
 const config = useRuntimeConfig();
+const route = useRoute();
 const turnstileSiteKey = computed(() => String(config.public?.turnstileSiteKey || '').trim());
+const isStandaloneApp = ref(false);
+const useInAppNav = computed(() => isStandaloneApp.value || isMulteiAppRoute(route.path));
+const privacyHref = computed(() =>
+  resolveMulteiRoutePath('/multei/termos#aviso-resolucao-email', route.path)
+);
+
+onMounted(() => {
+  isStandaloneApp.value = isMulteiStandaloneMode();
+});
 
 const step = ref<Step>('idle');
 const email = ref('');

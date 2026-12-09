@@ -9,7 +9,7 @@
       </p>
       <p class="terms-doc-consent">
         Ao acessar e enviar informações para o site
-        <NuxtLink to="/multei" class="terms-doc-link" @click="$emit('navigate-map')">www.valepcd.com.br/multei</NuxtLink>,
+        <NuxtLink :to="mapHref" class="terms-doc-link" @click="$emit('navigate-map')">www.valepcd.com.br/multei</NuxtLink>,
         você concorda com os termos abaixo.
       </p>
       <p class="terms-doc-consent">
@@ -214,6 +214,12 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
+import { resolveMulteiRoutePath } from '~/utils/multeiStandalone';
+
+const route = useRoute();
+const mapHref = computed(() => resolveMulteiRoutePath('/multei', route.path));
+
 withDefaults(
   defineProps<{
     headingTag?: 'h1' | 'h2';

@@ -2,7 +2,7 @@
   <div class="orientacoes-page container">
     <!-- Botão Voltar para o Mapa Multei no topo da tela -->
     <div class="top-nav-bar">
-      <NuxtLink to="/multei" class="btn-back-multei" title="Voltar para o mapa interativo do Multei">
+      <NuxtLink :to="multeiRoute('/multei')" class="btn-back-multei" title="Voltar para o mapa interativo do Multei">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
           stroke-linecap="round" stroke-linejoin="round" class="back-icon" aria-hidden="true">
           <line x1="19" y1="12" x2="5" y2="12"></line>
@@ -216,7 +216,7 @@
         </li>
         <li>
           <strong>Tem direito à vaga e ainda não tem a credencial?</strong>{{ ' ' }}
-          <NuxtLink to="/multei/credencial" class="inline-link">Veja como pedir a credencial de estacionamento no seu estado</NuxtLink>.
+          <NuxtLink :to="multeiRoute('/multei/credencial')" class="inline-link">Veja como pedir a credencial de estacionamento no seu estado</NuxtLink>.
         </li>
       </ul>
     </section>
@@ -242,7 +242,7 @@
             <span class="sr-only">(abre em nova aba)</span>
           </a>
 
-          <NuxtLink to="/multei" class="btn-return-secondary">
+          <NuxtLink :to="multeiRoute('/multei')" class="btn-return-secondary">
             Voltar para o mapa
           </NuxtLink>
         </div>
@@ -252,6 +252,11 @@
 </template>
 
 <script setup>
+import { resolveMulteiRoutePath } from '~/utils/multeiStandalone';
+
+const route = useRoute();
+const multeiRoute = (target) => resolveMulteiRoutePath(target, route.path);
+
 useHead({
   title: 'Como usar o Multei: guia para registrar ocorrências | Vale PcD',
   meta: [

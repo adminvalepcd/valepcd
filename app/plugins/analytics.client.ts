@@ -16,7 +16,7 @@ const isAdExcludedRoute = (path: string) => {
 }
 
 const isMulteiMapRoute = (path: string) => {
-  return /^(?:\/(?:en|es))?\/multei\/?$/i.test(String(path || '').trim())
+  return /^(?:\/(?:en|es))?\/multei(?:\/app)?\/?$/i.test(String(path || '').trim())
 }
 
 const isInsideIframe = () => {

@@ -25,18 +25,20 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useSitePreferences } from '~/composables/useSitePreferences';
-import { isMulteiStandaloneMode } from '~/utils/multeiStandalone';
+import { isMulteiAppRoute, isMulteiStandaloneMode } from '~/utils/multeiStandalone';
 
 // Garante sincronização de tema (claro/escuro) e tamanho de fonte mesmo quando o AppHeader não é montado no standalone.
 useSitePreferences();
 
-const isStandaloneApp = ref(false);
+const route = useRoute();
+const isStandaloneDisplay = ref(false);
+const isStandaloneApp = computed(() => isStandaloneDisplay.value || isMulteiAppRoute(route.path));
 let mediaQueries: MediaQueryList[] = [];
 
 const syncStandaloneMode = () => {
-  isStandaloneApp.value = isMulteiStandaloneMode();
+  isStandaloneDisplay.value = isMulteiStandaloneMode();
 };
 
 onMounted(() => {

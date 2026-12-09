@@ -1,5 +1,5 @@
 <template>
-  <div class="multei-page-root" :class="{ 'is-modal-open': isAnyModalOpen, 'is-standalone': isStandaloneApp, 'is-list-mode': viewMode === 'list', 'is-dark': currentTheme === 'dark' }">
+  <div class="multei-page-root" :class="{ 'is-modal-open': isAnyModalOpen, 'is-standalone': isStandaloneView, 'is-list-mode': viewMode === 'list', 'is-dark': currentTheme === 'dark' }">
     <div
       class="multei-fullscreen-page"
       :style="fullscreenPageStyle"
@@ -15,7 +15,7 @@
 
         <div class="top-left-controls">
           <NuxtLink
-            v-if="!isStandaloneApp"
+            v-if="!isStandaloneView"
             to="/"
             class="btn-back-home"
             aria-label="Voltar para a página inicial do Vale PcD"
@@ -507,7 +507,17 @@
                 <p class="help-group-label">Saiba mais</p>
                 <ul class="help-menu-list">
                   <li>
+                    <NuxtLink
+                      v-if="isStandaloneView"
+                      :to="multeiRoute('/multei/sobre')"
+                      class="help-menu-item"
+                      @click="handleStandaloneHelpLinkClick"
+                    >
+                      <MulteiIcon name="book" :size="17" />
+                      <span>Sobre o Multei</span>
+                    </NuxtLink>
                     <a
+                      v-else
                       href="/multei/sobre"
                       target="_blank"
                       rel="noopener noreferrer"
@@ -520,7 +530,17 @@
                     </a>
                   </li>
                   <li>
+                    <NuxtLink
+                      v-if="isStandaloneView"
+                      :to="multeiRoute('/multei/orientacoes')"
+                      class="help-menu-item"
+                      @click="handleStandaloneHelpLinkClick"
+                    >
+                      <MulteiIcon name="file-text" :size="17" />
+                      <span>Orientações de uso</span>
+                    </NuxtLink>
                     <a
+                      v-else
                       href="/multei/orientacoes"
                       target="_blank"
                       rel="noopener noreferrer"
@@ -533,7 +553,17 @@
                     </a>
                   </li>
                   <li>
+                    <NuxtLink
+                      v-if="isStandaloneView"
+                      :to="multeiRoute('/multei/credencial')"
+                      class="help-menu-item"
+                      @click="handleStandaloneHelpLinkClick"
+                    >
+                      <MulteiIcon name="card" :size="17" />
+                      <span>Credencial de estacionamento</span>
+                    </NuxtLink>
                     <a
+                      v-else
                       href="/multei/credencial"
                       target="_blank"
                       rel="noopener noreferrer"
@@ -882,7 +912,11 @@
   import { decodeIncidentShareToken } from '~/services/imageProcessor';
   import { disposeRewardedAdSession } from '~/services/rewardedAdService';
   import { maybePreloadRewardedAd, resolveValidationAdUnit } from '~/utils/multeiRewardedGate';
-  import { isMulteiStandaloneMode } from '~/utils/multeiStandalone';
+  import {
+    isMulteiAppRoute,
+    isMulteiStandaloneMode,
+    resolveMulteiRoutePath
+  } from '~/utils/multeiStandalone';
   import { useModalAccessibility } from '~/composables/useModalAccessibility';
   import { useSitePreferences } from '~/composables/useSitePreferences';
   import {
@@ -964,6 +998,8 @@ const appsScriptUrl = ref(config.public.appsScriptUrl || '');
 const detectStandaloneMode = isMulteiStandaloneMode;
 
 const isStandaloneApp = ref(false);
+const isStandaloneView = computed(() => isStandaloneApp.value || isMulteiAppRoute(route.path));
+const multeiRoute = (target) => resolveMulteiRoutePath(target, route.path);
 const handleStandaloneChange = (val) => {
   isStandaloneApp.value = Boolean(val || detectStandaloneMode());
 };
@@ -1562,6 +1598,91 @@ watch(isAnyModalOpen, (open) => {
 });
 
 const selectedIncidentType = ref('all'); // 'all' | 'urbana' | 'transito'
+
+// Preserva posição, zoom, filtros e pinos em memória ao navegar via SPA no app instalado
+// (ex.: Dúvidas? → Sobre o Multei → botão Voltar), evitando recarregar/recentralizar o mapa.
+const MAP_SESSION_SNAPSHOT_TTL_MS = 30 * 60 * 1000;
+const mapSessionSnapshot = useState('multei_map_session_snapshot', () => null);
+const hasExplicitShareQuery = Boolean(
+  route.query?.p ||
+    (route.query?.lat !== undefined && route.query?.lng !== undefined)
+);
+const restoredFromMapSnapshot = ref(false);
+
+const persistMapSessionSnapshot = () => {
+  const center = currentMapCenter.value || initialCenter.value;
+  if (!center || !Number.isFinite(Number(center.latitude)) || !Number.isFinite(Number(center.longitude))) {
+    return;
+  }
+  const zoom = Number(mapBounds.value?.zoom ?? initialCenter.value?.zoom) || 15;
+  mapSessionSnapshot.value = {
+    center: {
+      latitude: Number(center.latitude),
+      longitude: Number(center.longitude),
+      zoom,
+      isSearchResult: true
+    },
+    bounds: mapBounds.value ? { ...mapBounds.value } : null,
+    incidents: Array.isArray(incidents.value) ? [...incidents.value] : [],
+    loadedAreas: Array.isArray(loadedAreas.value) ? [...loadedAreas.value] : [],
+    hasLoadedOnce: Boolean(hasLoadedOnce.value),
+    viewMode: viewMode.value,
+    selectedIncidentType: selectedIncidentType.value,
+    selectedStatusFilter: selectedStatusFilter.value,
+    locationState: locationState.value,
+    lastKnownUserGps: lastKnownUserGps.value ? { ...lastKnownUserGps.value } : null,
+    isUserGpsInBrazil: isUserGpsInBrazil.value,
+    isMapCenterInBrazil: isMapCenterInBrazil.value,
+    savedAt: Date.now()
+  };
+};
+
+const handleStandaloneHelpLinkClick = () => {
+  isHelpMenuOpen.value = false;
+  persistMapSessionSnapshot();
+};
+
+if (
+  !hasExplicitShareQuery &&
+  mapSessionSnapshot.value &&
+  mapSessionSnapshot.value.center &&
+  Date.now() - Number(mapSessionSnapshot.value.savedAt || 0) < MAP_SESSION_SNAPSHOT_TTL_MS
+) {
+  const snap = mapSessionSnapshot.value;
+  initialCenter.value = { ...snap.center };
+  currentMapCenter.value = {
+    latitude: snap.center.latitude,
+    longitude: snap.center.longitude
+  };
+  if (snap.bounds) {
+    mapBounds.value = { ...snap.bounds };
+  }
+  if (Array.isArray(snap.incidents) && snap.incidents.length > 0) {
+    incidents.value = [...snap.incidents];
+  }
+  if (Array.isArray(snap.loadedAreas) && snap.loadedAreas.length > 0) {
+    loadedAreas.value = [...snap.loadedAreas];
+  }
+  hasLoadedOnce.value = Boolean(snap.hasLoadedOnce);
+  if (snap.viewMode === 'map' || snap.viewMode === 'list') {
+    viewMode.value = snap.viewMode;
+  }
+  if (snap.selectedIncidentType) {
+    selectedIncidentType.value = snap.selectedIncidentType;
+  }
+  if (snap.selectedStatusFilter) {
+    selectedStatusFilter.value = snap.selectedStatusFilter;
+  }
+  if (snap.locationState && snap.locationState !== 'requesting') {
+    locationState.value = snap.locationState;
+  }
+  if (snap.lastKnownUserGps) {
+    lastKnownUserGps.value = { ...snap.lastKnownUserGps };
+  }
+  isUserGpsInBrazil.value = Boolean(snap.isUserGpsInBrazil);
+  isMapCenterInBrazil.value = Boolean(snap.isMapCenterInBrazil);
+  restoredFromMapSnapshot.value = true;
+}
 
 const selectedIncidentTypeShortLabel = computed(() => {
   if (selectedIncidentType.value === 'transito') return 'Trânsito';
@@ -2702,6 +2823,12 @@ onMounted(async () => {
     return;
   }
 
+  // Retorno via SPA (ex.: Voltar de Sobre / Orientações / Credencial): preserva exatamente
+  // posição, zoom, filtros e pinos anteriores sem reexibir pedido de GPS ou recentralizar.
+  if (restoredFromMapSnapshot.value) {
+    return;
+  }
+
   // Pré-permissão: o pedido nativo de localização NÃO é disparado ao abrir a página.
   // - permissão já concedida: localiza silenciosamente (sem pop-up do navegador);
   // - bloqueada: mostra instruções para liberar;
@@ -2724,6 +2851,7 @@ onMounted(async () => {
   let unsubscribeMockLiveSync = null;
 
   onBeforeUnmount(() => {
+    persistMapSessionSnapshot();
     cleanupBottomAdObserver();
     disposeRewardedAdSession();
     if (unsubscribeMockLiveSync) {

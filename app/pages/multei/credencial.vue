@@ -3,7 +3,7 @@
     <!-- Caminho de navegação -->
     <nav class="breadcrumb" aria-label="Você está em">
       <ol>
-        <li><NuxtLink to="/multei">Multei</NuxtLink></li>
+        <li><NuxtLink :to="multeiRoute('/multei')">Multei</NuxtLink></li>
         <li><span aria-current="page">Credencial</span></li>
       </ol>
     </nav>
@@ -219,13 +219,14 @@
       <p class="feedback-desc">
         Registre no Multei. As placas e os rostos são desfocados automaticamente e o registro é anônimo.
       </p>
-      <NuxtLink to="/multei" class="btn-feedback-form">Ir para o mapa do Multei</NuxtLink>
+      <NuxtLink :to="multeiRoute('/multei')" class="btn-feedback-form">Ir para o mapa do Multei</NuxtLink>
     </section>
   </div>
 </template>
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue';
+import { resolveMulteiRoutePath } from '~/utils/multeiStandalone';
 
 // Página pública: no menu "Dúvidas?" do Multei e no sitemap.
 useHead({
@@ -477,6 +478,7 @@ for (const estado of estados) {
 
 const route = useRoute();
 const router = useRouter();
+const multeiRoute = (target) => resolveMulteiRoutePath(target, route.path);
 
 const normalizarUf = (v) => {
   const uf = String(Array.isArray(v) ? v[0] : v || '').trim().toUpperCase();

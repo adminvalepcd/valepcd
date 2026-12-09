@@ -2,7 +2,7 @@
   <div class="sobre-page container" :class="{ 'theme-dark': currentTheme === 'dark' }">
     <!-- Barra de Navegação Superior -->
     <div class="top-nav-bar">
-      <NuxtLink to="/multei" class="btn-back-multei" title="Voltar para o mapa interativo do Multei">
+      <NuxtLink :to="multeiRoute('/multei')" class="btn-back-multei" title="Voltar para o mapa interativo do Multei">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
           stroke-linecap="round" stroke-linejoin="round" class="back-icon" aria-hidden="true">
           <line x1="19" y1="12" x2="5" y2="12"></line>
@@ -11,7 +11,7 @@
         <span>Ir para o Mapa Interativo</span>
       </NuxtLink>
 
-      <NuxtLink to="/multei/orientacoes" class="btn-guide-link">
+      <NuxtLink :to="multeiRoute('/multei/orientacoes')" class="btn-guide-link">
         <span><span aria-hidden="true">📖</span> Como usar o Multei</span>
       </NuxtLink>
     </div>
@@ -66,7 +66,7 @@
           </p>
         </div>
         <div class="metric-hero-cta">
-          <NuxtLink to="/multei" class="btn-explore-map">
+          <NuxtLink :to="multeiRoute('/multei')" class="btn-explore-map">
             <span>Explorar Mapa Agora</span>
             <span aria-hidden="true">→</span>
           </NuxtLink>
@@ -218,7 +218,7 @@
               <li><strong>Disponibilidade:</strong> Fornecido no estado em que se encontra, podendo sofrer interrupções ou
                 descontinuação a qualquer momento sem aviso prévio.</li>
             </ul>
-            <NuxtLink to="/multei/termos#termos-de-uso" class="legal-full-link">
+            <NuxtLink :to="multeiRoute('/multei/termos#termos-de-uso')" class="legal-full-link">
               Ler Termos de Uso completos
             </NuxtLink>
           </div>
@@ -250,14 +250,14 @@
                 Vercel). Cookies de medição e publicidade (Google) só são ativados se você escolher “Aceitar todos”, e a escolha pode
                 ser mudada em “Preferências de cookies”.</li>
             </ul>
-            <NuxtLink to="/multei/termos#politica-de-privacidade" class="legal-full-link">
+            <NuxtLink :to="multeiRoute('/multei/termos#politica-de-privacidade')" class="legal-full-link">
               Ler Política de Privacidade completa
             </NuxtLink>
           </div>
         </div>
       </div>
 <div class="legal-section-footer">
-  <NuxtLink to="/multei/termos" class="btn-legal-complete">
+  <NuxtLink :to="multeiRoute('/multei/termos')" class="btn-legal-complete">
     Ler Termos de Uso e Política de Privacidade na íntegra
   </NuxtLink>
 </div>
@@ -270,10 +270,10 @@
         <p class="bottom-cta-desc">Viu uma vaga PcD ocupada irregularmente ou um problema de mobilidade urbana, como calçada esburacada ou falta de rampa? Registre em segundos.</p>
       </div>
       <div class="bottom-cta-buttons">
-        <NuxtLink to="/multei" class="btn-cta-primary">
+        <NuxtLink :to="multeiRoute('/multei')" class="btn-cta-primary">
           Abrir Mapa do Multei
         </NuxtLink>
-        <NuxtLink to="/multei/orientacoes" class="btn-cta-secondary">
+        <NuxtLink :to="multeiRoute('/multei/orientacoes')" class="btn-cta-secondary">
           Ver Guia de Foto Ideal
         </NuxtLink>
       </div>
@@ -283,11 +283,15 @@
 
 <script setup>
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
-  import {
-    fetchMulteiStatsOnce,
-    subscribeToMulteiLiveEvents,
-    subscribeToMulteiStatsDocument
-  } from '~/services/firebaseService';
+import {
+  fetchMulteiStatsOnce,
+  subscribeToMulteiLiveEvents,
+  subscribeToMulteiStatsDocument
+} from '~/services/firebaseService';
+import { resolveMulteiRoutePath } from '~/utils/multeiStandalone';
+
+const route = useRoute();
+const multeiRoute = (target) => resolveMulteiRoutePath(target, route.path);
 
 const themeCookie = useCookie('theme', { default: () => 'light' });
 const currentTheme = useState('theme', () => themeCookie.value || 'light');
