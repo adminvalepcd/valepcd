@@ -875,7 +875,7 @@
                     type="button"
                     class="ig-btn-solid"
                     :disabled="isPublishing"
-                    @click="executeCityPublish"
+                    @click="executeCityPublish()"
                   >
                     <PanelIcon v-if="!isPublishing" name="send" :size="15" />
                     <span>{{ isPublishing ? publishStepLabel : `Confirmar e publicar (${cityPublishTargetShort})` }}</span>
@@ -1390,7 +1390,7 @@
               type="button"
               class="ig-btn-solid"
               :disabled="isPublishing"
-              @click="executeReportPublish"
+              @click="executeReportPublish()"
             >
               <PanelIcon v-if="!isPublishing" name="send" :size="15" />
               <span>{{ isPublishing ? publishStepLabel : `Confirmar e publicar (${reportPublishTargetShort})` }}</span>
@@ -2926,9 +2926,18 @@ async function cancelCityPublishConfirm(): Promise<void> {
   if (el && el.isConnected) el.focus();
 }
 
+function resolveValidPublishTarget(
+  candidate: unknown,
+  fallback: PublishTargetMode
+): PublishTargetMode {
+  return candidate === 'feed' || candidate === 'stories' || candidate === 'both'
+    ? candidate
+    : fallback;
+}
+
 async function executeCityPublish(overrideTarget?: PublishTargetMode): Promise<void> {
   const draft = activeCityDraft.value;
-  const target = overrideTarget || pendingCityPublishTarget.value;
+  const target = resolveValidPublishTarget(overrideTarget, pendingCityPublishTarget.value);
   if (!draft || includedSlidesCount.value < 1 || isPublishing.value) return;
   if ((target === 'feed' || target === 'both') && !cityCaptionText.value.trim()) return;
 
@@ -2937,6 +2946,7 @@ async function executeCityPublish(overrideTarget?: PublishTargetMode): Promise<v
   feedbackBanner.value = null;
   const uploadedStagingPaths: string[] = [];
   let feedSucceeded = false;
+  let storiesSucceeded = false;
   let feedPermalink = 'https://www.instagram.com/pcdvale/';
   let lastPermalink = 'https://www.instagram.com/pcdvale/';
 
@@ -3051,6 +3061,8 @@ async function executeCityPublish(overrideTarget?: PublishTargetMode): Promise<v
         perSlideUserTags
       });
 
+      storiesSucceeded = true;
+
       if (target === 'stories' && storyRes.permalink) {
         lastPermalink = storyRes.permalink;
       }
@@ -3066,6 +3078,10 @@ async function executeCityPublish(overrideTarget?: PublishTargetMode): Promise<v
         caption: '',
         publishedBy: props.adminEmail
       });
+    }
+
+    if (!feedSucceeded && !storiesSucceeded) {
+      throw new Error('instagram-publish-no-target');
     }
 
     confirmingCityPublish.value = false;
@@ -3339,7 +3355,7 @@ async function cancelReportPublishConfirm(): Promise<void> {
 }
 
 async function executeReportPublish(overrideTarget?: PublishTargetMode): Promise<void> {
-  const target = overrideTarget || pendingReportPublishTarget.value;
+  const target = resolveValidPublishTarget(overrideTarget, pendingReportPublishTarget.value);
   if (isPublishing.value || reportStats.value.totalGeral <= 0) return;
   if ((target === 'feed' || target === 'both') && !reportCaptionText.value.trim()) return;
 
@@ -3348,6 +3364,7 @@ async function executeReportPublish(overrideTarget?: PublishTargetMode): Promise
   feedbackBanner.value = null;
   const stagingPaths: string[] = [];
   let feedSucceeded = false;
+  let storiesSucceeded = false;
   let feedPermalink = 'https://www.instagram.com/pcdvale/';
   let lastPermalink = 'https://www.instagram.com/pcdvale/';
 
@@ -3413,6 +3430,8 @@ async function executeReportPublish(overrideTarget?: PublishTargetMode): Promise
         userTags: reportStoryUserTags.value
       });
 
+      storiesSucceeded = true;
+
       if (target === 'stories' && storyRes.permalink) {
         lastPermalink = storyRes.permalink;
       }
@@ -3426,6 +3445,10 @@ async function executeReportPublish(overrideTarget?: PublishTargetMode): Promise
         caption: '',
         publishedBy: props.adminEmail
       });
+    }
+
+    if (!feedSucceeded && !storiesSucceeded) {
+      throw new Error('instagram-publish-no-target');
     }
 
     confirmingReportPublish.value = false;
