@@ -42,10 +42,14 @@ export function useMulteiSeo(options: {
     ],
     meta: [
       { key: 'multei-theme-color', name: 'theme-color', content: '#86007D' },
-      { key: 'multei-mobile-web-app-capable', name: 'mobile-web-app-capable', content: 'yes' },
-      { key: 'multei-apple-mobile-web-app-capable', name: 'apple-mobile-web-app-capable', content: 'yes' },
-      { key: 'multei-apple-mobile-web-app-status-bar-style', name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
-      { key: 'multei-apple-mobile-web-app-title', name: 'apple-mobile-web-app-title', content: 'Multei' }
+      ...(isDefaultMulteiScope.value
+        ? [
+            { key: 'multei-mobile-web-app-capable', name: 'mobile-web-app-capable', content: 'yes' },
+            { key: 'multei-apple-mobile-web-app-capable', name: 'apple-mobile-web-app-capable', content: 'yes' },
+            { key: 'multei-apple-mobile-web-app-status-bar-style', name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
+            { key: 'multei-apple-mobile-web-app-title', name: 'apple-mobile-web-app-title', content: 'Multei' }
+          ]
+        : [])
     ]
   }));
 

@@ -58,7 +58,13 @@ export default defineNuxtConfig({
           '/es/multei/painel',
           '/multei/cancelar-aviso',
           '/en/multei/cancelar-aviso',
-          '/es/multei/cancelar-aviso'
+          '/es/multei/cancelar-aviso',
+          '/guia',
+          '/guia/**',
+          '/en/guia',
+          '/en/guia/**',
+          '/es/guia',
+          '/es/guia/**'
         ]
       },
       blog: {

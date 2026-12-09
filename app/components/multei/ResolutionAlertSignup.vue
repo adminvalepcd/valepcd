@@ -50,7 +50,7 @@
           />
           <span>
             Quero receber um único e-mail quando esta ocorrência for resolvida. Li a
-            <a href="/multei/termos#aviso-resolucao-email" target="_blank" rel="noopener noreferrer">Política de Privacidade<span class="sr-only"> (abre em nova aba)</span></a>.
+            <a :href="privacyHref" target="_blank" rel="noopener noreferrer">Política de Privacidade<span class="sr-only"> (abre em nova aba)</span></a>.
           </span>
         </label>
 
@@ -130,11 +130,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue';
 import {
   confirmResolutionAlertCode,
   requestResolutionAlertCode
 } from '~/services/multeiResolutionAlerts';
+import { isMulteiStandaloneMode, resolveMulteiExternalHref } from '~/utils/multeiStandalone';
 import MulteiIcon from './MulteiIcon.vue';
 
 const props = defineProps<{ ocorrenciaId: string }>();
@@ -149,6 +150,14 @@ const errorId = `alert-signup-error-${uid}`;
 
 const config = useRuntimeConfig();
 const turnstileSiteKey = computed(() => String(config.public?.turnstileSiteKey || '').trim());
+const isStandaloneApp = ref(false);
+const privacyHref = computed(() =>
+  resolveMulteiExternalHref('/multei/termos#aviso-resolucao-email', isStandaloneApp.value)
+);
+
+onMounted(() => {
+  isStandaloneApp.value = isMulteiStandaloneMode();
+});
 
 const step = ref<Step>('idle');
 const email = ref('');

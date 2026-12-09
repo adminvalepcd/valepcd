@@ -508,7 +508,7 @@
                 <ul class="help-menu-list">
                   <li>
                     <a
-                      href="/multei/sobre"
+                      :href="resolveMulteiExternalHref('/multei/sobre', isStandaloneApp)"
                       target="_blank"
                       rel="noopener noreferrer"
                       class="help-menu-item"
@@ -521,7 +521,7 @@
                   </li>
                   <li>
                     <a
-                      href="/multei/orientacoes"
+                      :href="resolveMulteiExternalHref('/multei/orientacoes', isStandaloneApp)"
                       target="_blank"
                       rel="noopener noreferrer"
                       class="help-menu-item"
@@ -534,7 +534,7 @@
                   </li>
                   <li>
                     <a
-                      href="/multei/credencial"
+                      :href="resolveMulteiExternalHref('/multei/credencial', isStandaloneApp)"
                       target="_blank"
                       rel="noopener noreferrer"
                       class="help-menu-item"
@@ -882,6 +882,7 @@
   import { decodeIncidentShareToken } from '~/services/imageProcessor';
   import { disposeRewardedAdSession } from '~/services/rewardedAdService';
   import { maybePreloadRewardedAd, resolveValidationAdUnit } from '~/utils/multeiRewardedGate';
+  import { isMulteiStandaloneMode, resolveMulteiExternalHref } from '~/utils/multeiStandalone';
   import { useModalAccessibility } from '~/composables/useModalAccessibility';
   import { useSitePreferences } from '~/composables/useSitePreferences';
   import {
@@ -960,20 +961,7 @@ const config = useRuntimeConfig();
 const route = useRoute();
 const appsScriptUrl = ref(config.public.appsScriptUrl || '');
 
-const detectStandaloneMode = () => {
-  if (typeof window === 'undefined') return false;
-  try {
-    const mediaStandalone =
-      typeof window.matchMedia === 'function' &&
-      (window.matchMedia('(display-mode: standalone)').matches ||
-        window.matchMedia('(display-mode: fullscreen)').matches ||
-        window.matchMedia('(display-mode: minimal-ui)').matches);
-    const iosStandalone = Boolean(window.navigator?.standalone);
-    return Boolean(mediaStandalone || iosStandalone);
-  } catch {
-    return false;
-  }
-};
+const detectStandaloneMode = isMulteiStandaloneMode;
 
 const isStandaloneApp = ref(false);
 const handleStandaloneChange = (val) => {
