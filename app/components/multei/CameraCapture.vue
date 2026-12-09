@@ -174,34 +174,143 @@ const stopStream = () => {
   isTorchOn.value = false;
 };
 
-const requestCameraStream = async (): Promise<MediaStream> => {
-  const isPortraitViewport =
-    typeof window !== 'undefined' && window.innerHeight >= window.innerWidth;
-  // Mantém formato vertical 9:16 evitando receber stream paisagem recortado/esticado em retrato (F23)
-  const preferredConstraints: MediaStreamConstraints = {
-    audio: false,
-    video: isPortraitViewport
-      ? {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: 1080 },
-          height: { ideal: 1920 },
-          aspectRatio: { ideal: 9 / 16 }
-        }
-      : {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
-        }
-  };
+type ExtendedMediaTrackCapabilities = MediaTrackCapabilities & {
+  torch?: boolean;
+  zoom?: { min: number; max: number; step?: number };
+};
+
+type ExtendedMediaTrackSettings = MediaTrackSettings & {
+  zoom?: number;
+};
+
+const TELE_OR_AUX_LENS_RE = /telephoto|\btele\b|\b2x\b|\b3x\b|\b5x\b|macro|ultra[\s-]?wide|depth|tof|ir\b/i;
+const VIRTUAL_MULTI_WIDE_RE = /dual[\s-]?wide|triple/i;
+const FRONT_LENS_RE = /front|user|selfie|frontal|truedepth/i;
+const BACK_LENS_RE = /back|rear|environment|traseira|camera2\s*0/i;
+
+const buildBaseVideoConstraints = (deviceId?: string): MediaTrackConstraints => ({
+  ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }),
+  // Usa orientação natural do sensor (1920x1080) sem forçar aspectRatio 9:16 no driver,
+  // evitando crop digital/zoom automático (~2x) em Android e iOS; o SO já rotaciona em retrato.
+  width: { ideal: 1920 },
+  height: { ideal: 1080 }
+});
+
+const findPrimaryBackCameraId = async (currentDeviceId?: string): Promise<string | null> => {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return null;
   try {
-    return await navigator.mediaDevices.getUserMedia(preferredConstraints);
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const videoInputs = devices.filter((d) => d.kind === 'videoinput' && Boolean(d.deviceId));
+    if (videoInputs.length <= 1) return null;
+
+    const backCandidates = videoInputs.filter(
+      (d) => BACK_LENS_RE.test(d.label || '') && !FRONT_LENS_RE.test(d.label || '')
+    );
+    if (backCandidates.length === 0) return null;
+
+    // 1) Prefere câmera traseira principal dedicada (ex.: "Back Camera", "camera2 0, facing back")
+    const primaryDedicated = backCandidates.find(
+      (d) => !TELE_OR_AUX_LENS_RE.test(d.label || '') && !VIRTUAL_MULTI_WIDE_RE.test(d.label || '')
+    );
+    if (primaryDedicated && primaryDedicated.deviceId !== currentDeviceId) {
+      return primaryDedicated.deviceId;
+    }
+
+    // 2) Fallback: qualquer câmera traseira que não seja telefoto/macro/ultra-wide
+    const nonTele = backCandidates.find((d) => !TELE_OR_AUX_LENS_RE.test(d.label || ''));
+    if (nonTele && nonTele.deviceId !== currentDeviceId) {
+      return nonTele.deviceId;
+    }
   } catch {
-    return navigator.mediaDevices.getUserMedia({
+    // enumerateDevices pode falhar em ambientes restritos; mantém stream atual
+  }
+  return null;
+};
+
+const applyOneXZoom = async (track: MediaStreamTrack): Promise<void> => {
+  if (typeof track.getCapabilities !== 'function' || typeof track.applyConstraints !== 'function') {
+    return;
+  }
+  try {
+    const caps = track.getCapabilities() as ExtendedMediaTrackCapabilities;
+    if (!caps?.zoom || typeof caps.zoom.min !== 'number' || typeof caps.zoom.max !== 'number') {
+      return;
+    }
+    const { min, max } = caps.zoom;
+    const label = track.label || '';
+    const settings =
+      typeof track.getSettings === 'function'
+        ? (track.getSettings() as ExtendedMediaTrackSettings)
+        : null;
+
+    // Na câmera virtual Dual Wide / Triple do iOS, zoom=1 é a lente 0.5x (ultra-wide) e 1x real é zoom=2.
+    // Em todas as demais câmeras (Android, iOS Back Camera dedicada, webcam), 1x real é zoom=1.
+    const isIosVirtualUltraWideScale = VIRTUAL_MULTI_WIDE_RE.test(label) && min >= 1 && max >= 4;
+    const desiredZoom = isIosVirtualUltraWideScale ? 2 : 1;
+    const targetZoom = Math.max(min, Math.min(desiredZoom, max));
+
+    if (typeof settings?.zoom === 'number' && Math.abs(settings.zoom - targetZoom) < 0.05) {
+      return;
+    }
+
+    await track.applyConstraints({
+      advanced: [{ zoom: targetZoom } as MediaTrackConstraintSet]
+    });
+  } catch {
+    // Alguns navegadores expõem capabilities.zoom mas rejeitam applyConstraints; segue sem quebrar
+  }
+};
+
+const requestCameraStream = async (): Promise<MediaStream> => {
+  let mediaStream: MediaStream;
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: buildBaseVideoConstraints()
+    });
+  } catch {
+    mediaStream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: { facingMode: { ideal: 'environment' } }
     });
   }
+
+  const initialTrack = mediaStream.getVideoTracks()[0];
+  if (initialTrack) {
+    const label = initialTrack.label || '';
+    const settings =
+      typeof initialTrack.getSettings === 'function'
+        ? (initialTrack.getSettings() as ExtendedMediaTrackSettings)
+        : null;
+    const shouldTryPrimaryLens = TELE_OR_AUX_LENS_RE.test(label) || VIRTUAL_MULTI_WIDE_RE.test(label);
+
+    if (shouldTryPrimaryLens) {
+      const primaryId = await findPrimaryBackCameraId(settings?.deviceId);
+      if (primaryId) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        try {
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: buildBaseVideoConstraints(primaryId)
+          });
+        } catch {
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: { ideal: 'environment' } }
+          });
+        }
+      }
+    }
+  }
+
+  const activeTrack = mediaStream.getVideoTracks()[0];
+  if (activeTrack) {
+    await applyOneXZoom(activeTrack);
+  }
+  return mediaStream;
 };
+
+let isUnmounted = false;
 
 const startCamera = async () => {
   stopStream();
@@ -212,13 +321,17 @@ const startCamera = async () => {
       throw new Error('UNSUPPORTED');
     }
     const mediaStream = await requestCameraStream();
+    if (isUnmounted) {
+      mediaStream.getTracks().forEach((t) => t.stop());
+      return;
+    }
     stream.value = mediaStream;
     if (videoRef.value) {
       videoRef.value.srcObject = mediaStream;
     }
     const track = mediaStream.getVideoTracks()[0];
     const caps = track && typeof track.getCapabilities === 'function'
-      ? (track.getCapabilities() as MediaTrackCapabilities & { torch?: boolean })
+      ? (track.getCapabilities() as ExtendedMediaTrackCapabilities)
       : null;
     torchSupported.value = Boolean(caps?.torch);
   } catch (err) {
@@ -259,6 +372,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  isUnmounted = true;
   if (flashTimer) {
     clearTimeout(flashTimer);
     flashTimer = null;
