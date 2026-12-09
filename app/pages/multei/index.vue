@@ -508,7 +508,7 @@
                 <ul class="help-menu-list">
                   <li>
                     <a
-                      :href="resolveMulteiExternalHref('/multei/sobre', isStandaloneApp)"
+                      href="/multei/sobre"
                       target="_blank"
                       rel="noopener noreferrer"
                       class="help-menu-item"
@@ -521,7 +521,7 @@
                   </li>
                   <li>
                     <a
-                      :href="resolveMulteiExternalHref('/multei/orientacoes', isStandaloneApp)"
+                      href="/multei/orientacoes"
                       target="_blank"
                       rel="noopener noreferrer"
                       class="help-menu-item"
@@ -534,7 +534,7 @@
                   </li>
                   <li>
                     <a
-                      :href="resolveMulteiExternalHref('/multei/credencial', isStandaloneApp)"
+                      href="/multei/credencial"
                       target="_blank"
                       rel="noopener noreferrer"
                       class="help-menu-item"
@@ -882,7 +882,7 @@
   import { decodeIncidentShareToken } from '~/services/imageProcessor';
   import { disposeRewardedAdSession } from '~/services/rewardedAdService';
   import { maybePreloadRewardedAd, resolveValidationAdUnit } from '~/utils/multeiRewardedGate';
-  import { isMulteiStandaloneMode, resolveMulteiExternalHref } from '~/utils/multeiStandalone';
+  import { isMulteiStandaloneMode } from '~/utils/multeiStandalone';
   import { useModalAccessibility } from '~/composables/useModalAccessibility';
   import { useSitePreferences } from '~/composables/useSitePreferences';
   import {
