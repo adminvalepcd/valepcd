@@ -25,6 +25,7 @@
 <script setup>
 import { computed, ref, onMounted, useId } from 'vue';
 import MulteiIcon from './MulteiIcon.vue';
+import { isMulteiStandaloneMode } from '~/utils/multeiStandalone';
 
 defineProps({
   title: {
@@ -57,12 +58,7 @@ const detectPlatform = () => {
   const ua = navigator.userAgent || '';
   const isIPadOs = /Macintosh/.test(ua) && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1;
   const isIos = /iPhone|iPad|iPod/.test(ua) || isIPadOs;
-  const isStandalone =
-    typeof window !== 'undefined' &&
-    (navigator.standalone === true ||
-      Boolean(window.matchMedia?.('(display-mode: standalone)').matches) ||
-      Boolean(window.matchMedia?.('(display-mode: fullscreen)').matches) ||
-      Boolean(window.matchMedia?.('(display-mode: minimal-ui)').matches));
+  const isStandalone = isMulteiStandaloneMode();
   if (isIos) {
     if (isStandalone) return 'ios-standalone';
     return /CriOS|FxiOS|EdgiOS/.test(ua) ? 'ios-other' : 'ios-safari';

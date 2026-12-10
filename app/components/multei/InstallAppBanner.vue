@@ -86,6 +86,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { recordMulteiPwaInstallOnce } from '~/utils/multeiPwaInstallMetrics';
+import { isMulteiStandaloneMode } from '~/utils/multeiStandalone';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -120,7 +121,7 @@ const visitCount = ref(0);
 const deferredPrompt = ref<BeforeInstallPromptEvent | null>(null);
 
 let standaloneMediaQuery: MediaQueryList | null = null;
-let fullscreenMediaQuery: MediaQueryList | null = null;
+let minimalUiMediaQuery: MediaQueryList | null = null;
 
 const isDefaultMulteiScope = computed(
   () => route.path === '/multei' || route.path.startsWith('/multei/')
@@ -175,13 +176,7 @@ function persistDismissedState() {
 }
 
 function detectStandalone(): boolean {
-  const nav = window.navigator as Navigator & { standalone?: boolean };
-  return (
-    Boolean(window.matchMedia?.('(display-mode: standalone)').matches) ||
-    Boolean(window.matchMedia?.('(display-mode: fullscreen)').matches) ||
-    Boolean(window.matchMedia?.('(display-mode: minimal-ui)').matches) ||
-    nav.standalone === true
-  );
+  return isMulteiStandaloneMode();
 }
 
 function detectIosSafari(): boolean {
@@ -270,9 +265,9 @@ onMounted(() => {
   }
 
   standaloneMediaQuery = window.matchMedia?.('(display-mode: standalone)') ?? null;
-  fullscreenMediaQuery = window.matchMedia?.('(display-mode: fullscreen)') ?? null;
+  minimalUiMediaQuery = window.matchMedia?.('(display-mode: minimal-ui)') ?? null;
   standaloneMediaQuery?.addEventListener?.('change', syncStandaloneState);
-  fullscreenMediaQuery?.addEventListener?.('change', syncStandaloneState);
+  minimalUiMediaQuery?.addEventListener?.('change', syncStandaloneState);
 
   window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
   window.addEventListener('appinstalled', handleAppInstalled);
@@ -287,7 +282,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
   window.removeEventListener('appinstalled', handleAppInstalled);
   standaloneMediaQuery?.removeEventListener?.('change', syncStandaloneState);
-  fullscreenMediaQuery?.removeEventListener?.('change', syncStandaloneState);
+  minimalUiMediaQuery?.removeEventListener?.('change', syncStandaloneState);
 });
 </script>
 

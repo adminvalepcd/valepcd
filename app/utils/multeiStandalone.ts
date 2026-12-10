@@ -18,6 +18,11 @@ const MULTEI_APP_ROUTE_MAP: Record<string, string> = {
   '/multei/termos': '/multei/app/termos'
 };
 
+export function isMulteiRoute(path: string | null | undefined): boolean {
+  const clean = String(path || '').trim().toLowerCase();
+  return /^\/(?:(?:en|es)\/)?multei(?:\/|$)/.test(clean);
+}
+
 export function isMulteiAppRoute(path: string | null | undefined): boolean {
   const clean = String(path || '').trim().toLowerCase();
   return /^\/(?:(?:en|es)\/)?multei\/app(?:\/|$)/.test(clean);
@@ -26,10 +31,11 @@ export function isMulteiAppRoute(path: string | null | undefined): boolean {
 export function isMulteiStandaloneMode(): boolean {
   if (typeof window === 'undefined') return false;
   try {
+    // Não incluir `(display-mode: fullscreen)`: no desktop (F11 / tela cheia do macOS)
+    // navegadores comuns ativam fullscreen mesmo fora de um PWA instalado.
     const mediaStandalone =
       typeof window.matchMedia === 'function' &&
       (window.matchMedia('(display-mode: standalone)').matches ||
-        window.matchMedia('(display-mode: fullscreen)').matches ||
         window.matchMedia('(display-mode: minimal-ui)').matches ||
         window.matchMedia('(display-mode: window-controls-overlay)').matches);
     const iosStandalone = Boolean(

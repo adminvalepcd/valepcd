@@ -1,5 +1,8 @@
 <template>
-  <div class="app-layout" :class="{ 'is-standalone': isStandaloneApp }">
+  <div
+    class="app-layout"
+    :class="{ 'is-standalone': isStandaloneApp, 'is-multei-route': isMulteiScope }"
+  >
     <!-- Atalho de teclado invisível para pular para o conteúdo direto (Acessibilidade) -->
     <a href="#main-content" class="skip-to-content btn btn-secondary">{{ $t('nav.skipToContent') }}</a>
 
@@ -27,7 +30,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useSitePreferences } from '~/composables/useSitePreferences';
-import { isMulteiAppRoute, isMulteiStandaloneMode } from '~/utils/multeiStandalone';
+import { isMulteiAppRoute, isMulteiRoute, isMulteiStandaloneMode } from '~/utils/multeiStandalone';
 import { recordMulteiPwaInstallOnce } from '~/utils/multeiPwaInstallMetrics';
 
 // Garante sincronização de tema (claro/escuro) e tamanho de fonte mesmo quando o AppHeader não é montado no standalone.
@@ -35,13 +38,16 @@ useSitePreferences();
 
 const route = useRoute();
 const isStandaloneDisplay = ref(false);
-const isStandaloneApp = computed(() => isStandaloneDisplay.value || isMulteiAppRoute(route.path));
+const isMulteiScope = computed(() => isMulteiRoute(route.path));
+const isStandaloneApp = computed(
+  () => isMulteiAppRoute(route.path) || (isMulteiScope.value && isStandaloneDisplay.value)
+);
 let mediaQueries: MediaQueryList[] = [];
 
 const syncStandaloneMode = () => {
   const next = isMulteiStandaloneMode();
   isStandaloneDisplay.value = next;
-  if (next) {
+  if (next && isMulteiScope.value) {
     void recordMulteiPwaInstallOnce('standalone_open');
   }
 };
@@ -51,8 +57,8 @@ onMounted(() => {
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     mediaQueries = [
       window.matchMedia('(display-mode: standalone)'),
-      window.matchMedia('(display-mode: fullscreen)'),
-      window.matchMedia('(display-mode: minimal-ui)')
+      window.matchMedia('(display-mode: minimal-ui)'),
+      window.matchMedia('(display-mode: window-controls-overlay)')
     ];
     for (const mq of mediaQueries) {
       mq.addEventListener?.('change', syncStandaloneMode);
@@ -87,7 +93,7 @@ onBeforeUnmount(() => {
   padding-bottom: 4rem;
 }
 
-/* PWA instalado (standalone / fullscreen / minimal-ui): remove navbar e rodapé do site Vale PcD */
+/* PWA instalado do Multei (standalone / minimal-ui): remove navbar e rodapé do site Vale PcD */
 .app-layout.is-standalone .app-header,
 .app-layout.is-standalone .app-footer {
   display: none !important;
@@ -98,13 +104,13 @@ onBeforeUnmount(() => {
   padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
 }
 
-@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
-  .app-layout .app-header,
-  .app-layout .app-footer {
+@media (display-mode: standalone), (display-mode: minimal-ui) {
+  .app-layout.is-multei-route .app-header,
+  .app-layout.is-multei-route .app-footer {
     display: none !important;
   }
 
-  .app-layout .main-content {
+  .app-layout.is-multei-route .main-content {
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
   }
@@ -142,9 +148,8 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 960px) and (display-mode: standalone),
-  (max-width: 960px) and (display-mode: fullscreen),
   (max-width: 960px) and (display-mode: minimal-ui) {
-  .app-layout .main-content {
+  .app-layout.is-multei-route .main-content {
     padding-top: env(safe-area-inset-top, 0px);
   }
 }

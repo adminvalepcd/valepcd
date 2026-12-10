@@ -4636,7 +4636,7 @@ onMounted(async () => {
   order: 4;
 }
 
-/* PWA instalado (standalone / fullscreen / minimal-ui): oculta Voltar e respeita notch */
+/* PWA instalado (standalone / minimal-ui): oculta Voltar e respeita notch */
 .multei-page-root.is-standalone .btn-back-home {
   display: none;
 }
@@ -4645,7 +4645,7 @@ onMounted(async () => {
   padding-top: calc(10px + env(safe-area-inset-top, 0px));
 }
 
-@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
+@media (display-mode: standalone), (display-mode: minimal-ui) {
   .btn-back-home {
     display: none;
   }
