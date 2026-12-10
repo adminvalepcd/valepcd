@@ -4334,7 +4334,7 @@ onMounted(async () => {
 
 .what-to-report-content {
   width: 100%;
-  max-width: 780px;
+  max-width: 720px;
   margin: 0 auto;
   padding: 0 1rem 2.5rem;
   display: flex;
@@ -4431,7 +4431,7 @@ onMounted(async () => {
 
 .terms-popup-card {
   width: 100%;
-  max-width: 840px;
+  max-width: 720px;
   max-height: min(88dvh, 860px);
   background: var(--mp-surface-alt, #f8fafc);
   color: var(--mp-fg, #0f172a);

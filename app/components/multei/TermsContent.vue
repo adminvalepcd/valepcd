@@ -640,6 +640,16 @@ defineEmits<{
   max-width: 68ch;
 }
 
+/* Dentro do pop-up do mapa (720px), preenche a largura do modal sem espaço vazio à direita */
+.multei-terms-doc:not(.is-theme-aware) .terms-doc-lead,
+.multei-terms-doc:not(.is-theme-aware) .terms-part-intro,
+.multei-terms-doc:not(.is-theme-aware) .terms-doc-meta,
+.multei-terms-doc:not(.is-theme-aware) .terms-clause-item p,
+.multei-terms-doc:not(.is-theme-aware) .terms-subitems li,
+.multei-terms-doc:not(.is-theme-aware) .terms-contact-text {
+  max-width: none;
+}
+
 @media (max-width: 760px) {
   .terms-toc {
     grid-template-columns: minmax(0, 1fr);

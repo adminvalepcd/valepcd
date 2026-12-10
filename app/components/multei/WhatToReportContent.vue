@@ -534,6 +534,13 @@ const faqItems = [
   max-width: 68ch;
 }
 
+/* Dentro do pop-up do mapa (720px), preenche a largura do modal sem sobra à direita */
+.what-to-report-doc:not(.is-expanded-page) .what-to-report-intro,
+.what-to-report-doc:not(.is-expanded-page) .report-summary-body p,
+.what-to-report-doc:not(.is-expanded-page) .what-to-report-section-note {
+  max-width: none;
+}
+
 @media (max-width: 760px) {
   .what-to-report-grid {
     grid-template-columns: minmax(0, 1fr);
