@@ -558,7 +558,9 @@
     "companiesValue": "+80",
     "companiesLabel": "empresas atendidas con mentorías y charlas",
     "partnersTitle": "Quienes ya caminaron con nosotros",
-    "odsCopy": "Nuestras acciones contribuyen directamente a 10 Objetivos de Desarrollo Sostenible (ODS) de la Agenda 2030 de la ONU.",
+    "odsTitle": "Agenda 2030 de la ONU",
+    "odsRatioSr": "10 de 17 Objetivos de Desarrollo Sostenible",
+    "odsCopy": "Nuestras acciones contribuyen directamente a 10 Objetivos de Desarrollo Sostenible (ODS).",
     "odsLink": "Ver compromiso con los ODS"
   },
   "ods": {

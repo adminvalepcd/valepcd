@@ -558,7 +558,9 @@
     "companiesValue": "80+",
     "companiesLabel": "companies served with mentoring and talks",
     "partnersTitle": "Who has walked with us",
-    "odsCopy": "Our work directly contributes to 10 United Nations Sustainable Development Goals (SDGs) under the 2030 Agenda.",
+    "odsTitle": "UN 2030 Agenda",
+    "odsRatioSr": "10 of 17 Sustainable Development Goals",
+    "odsCopy": "Our work directly contributes to 10 United Nations Sustainable Development Goals (SDGs).",
     "odsLink": "See our SDG commitment"
   },
   "ods": {

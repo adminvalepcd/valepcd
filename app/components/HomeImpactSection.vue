@@ -13,25 +13,37 @@
           <span class="impact-label">{{ item.label }}</span>
         </li>
       </ul>
+    </div>
 
-      <!-- Faixa enxuta da Agenda 2030 da ONU (leva à seção completa em Sobre Nós) -->
-      <div class="impact-ods-strip">
-        <div class="impact-ods-header">
-          <p id="impact-ods-heading" class="impact-ods-copy">
+    <!-- Faixa de destaque full-bleed: Compromisso com os 10 ODS da Agenda 2030 -->
+    <div class="impact-ods-band" aria-labelledby="impact-ods-heading">
+      <div class="container impact-ods-inner">
+        <div class="impact-ods-intro">
+          <div class="impact-ods-ratio">
+            <span class="impact-ods-ratio-num" aria-hidden="true">10</span>
+            <span class="impact-ods-ratio-den" aria-hidden="true">/ 17</span>
+            <span class="sr-only">{{ $t('impact.odsRatioSr') }}</span>
+          </div>
+
+          <h3 id="impact-ods-heading" class="impact-ods-title">
+            {{ $t('impact.odsTitle') }}
+          </h3>
+
+          <p class="impact-ods-copy">
             {{ $t('impact.odsCopy') }}
           </p>
 
-          <NuxtLink :to="`${localePath('/institucional/sobre')}#ods`" class="impact-ods-link">
+          <NuxtLink :to="`${localePath('/institucional/sobre')}#ods`" class="impact-ods-cta">
             <span>{{ $t('impact.odsLink') }}</span>
             <svg
               class="impact-ods-arrow"
               xmlns="http://www.w3.org/2000/svg"
-              width="16"
-              height="16"
+              width="17"
+              height="17"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              stroke-width="2.2"
+              stroke-width="2.4"
               stroke-linecap="round"
               stroke-linejoin="round"
               aria-hidden="true"
@@ -43,22 +55,23 @@
           </NuxtLink>
         </div>
 
-        <ul class="impact-ods-list" role="list" aria-labelledby="impact-ods-heading">
-          <li v-for="goal in odsGoals" :key="goal.code" class="impact-ods-item">
-            <span
-              class="impact-ods-chip"
-              :style="{ '--ods-bg': goal.color }"
-              aria-hidden="true"
-            >
-              {{ goal.code }}
-            </span>
-            <span class="impact-ods-name">
+        <ul class="impact-ods-grid" role="list" aria-labelledby="impact-ods-heading">
+          <li
+            v-for="goal in odsGoals"
+            :key="goal.code"
+            class="impact-ods-tile"
+            :style="{ '--ods-bg': goal.color }"
+          >
+            <span class="impact-ods-tile-code" aria-hidden="true">{{ goal.code }}</span>
+            <span class="impact-ods-tile-name">
               <span class="sr-only">{{ $t('ods.goalCode', { number: goal.number }) }}: </span>{{ $t(`ods.goals.${goal.key}.title`) }}
             </span>
           </li>
         </ul>
       </div>
+    </div>
 
+    <div class="container">
       <div class="impact-partners">
         <h3 class="impact-partners-title">{{ $t('impact.partnersTitle') }}</h3>
         <LogoCarousel id-prefix="impacto-parceiros" />
@@ -74,6 +87,7 @@ const { t } = useI18n()
 const localePath = useLocalePath()
 const yearsActive = new Date().getFullYear() - 2020
 
+// Cores da família oficial da Agenda 2030 ajustadas para contraste >= 5.16:1 com texto branco (#FFFFFF)
 const odsGoals = [
   { number: 3, code: '03', key: 'sdg3', color: '#2E7D20' },
   { number: 4, code: '04', key: 'sdg4', color: '#C5192D' },
@@ -172,98 +186,95 @@ const stats = computed(() => [
   line-height: 1.4;
 }
 
-
-
-
-
-.impact-ods-strip {
-  margin-top: 2.25rem;
-  padding: 1.5rem 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 1.15rem;
+/* ==========================================================================
+   FAIXA DE DESTAQUE FULL-BLEED — AGENDA 2030 DA ONU (10 ODS)
+   Ancorada no magenta oficial #86007D do Manual da Marca Vale PCD
+   ========================================================================== */
+.impact-ods-band {
+  margin-top: 3.5rem;
+  padding: 3.5rem 0;
+  background-color: var(--brand-purple, #86007d);
+  color: #ffffff;
 }
 
-.impact-ods-header {
-  display: flex;
-  flex-wrap: wrap;
+.impact-ods-inner {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: 2.5rem;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1.5rem;
+}
+
+.impact-ods-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.9rem;
+}
+
+.impact-ods-ratio {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.impact-ods-ratio-num {
+  font-size: clamp(3.25rem, 5.5vw, 4.5rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #ffffff;
+}
+
+.impact-ods-ratio-den {
+  font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+  font-weight: 700;
+  color: var(--brand-purple-pastel, #f687d4);
+}
+
+.impact-ods-title {
+  margin: 0;
+  font-size: clamp(1.45rem, 2.4vw, 1.85rem);
+  font-weight: 700;
+  line-height: 1.2;
+  color: #ffffff;
+  text-wrap: balance;
 }
 
 .impact-ods-copy {
   margin: 0;
   font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.5;
-  color: var(--text);
-  max-width: 62ch;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.92);
+  max-width: 38ch;
 }
 
-.impact-ods-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.55rem 0.65rem;
-}
-
-.impact-ods-item {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  max-width: 100%;
-  padding: 0.35rem 0.75rem 0.35rem 0.35rem;
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-
-.impact-ods-chip {
-  flex-shrink: 0;
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  background-color: var(--ods-bg);
-  color: #ffffff;
-  font-size: 0.76rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
+.impact-ods-cta {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-
-.impact-ods-name {
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--text);
-  min-width: 0;
-}
-
-.impact-ods-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-height: 44px;
-  font-size: 0.96rem;
+  gap: 0.55rem;
+  margin-top: 0.5rem;
+  min-height: 48px;
+  padding: 0.75rem 1.45rem;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  color: #86007d;
+  font-size: 0.95rem;
   font-weight: 700;
-  color: var(--primary);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-decoration-thickness: 1.5px;
-  white-space: nowrap;
-  flex-shrink: 0;
+  text-decoration: none;
+  transition: transform 0.18s ease, background-color 0.18s ease;
 }
 
-.impact-ods-link:hover {
-  color: var(--primary-hover);
+.impact-ods-cta:hover {
+  background-color: #fdf2fa;
+  transform: translateY(-1px);
+}
+
+.impact-ods-cta:focus-visible {
+  outline: 3px solid var(--brand-yellow-pastel, #ffec8c);
+  outline-offset: 3px;
 }
 
 .impact-ods-arrow {
@@ -271,26 +282,111 @@ const stats = computed(() => [
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.impact-ods-link:hover .impact-ods-arrow {
+.impact-ods-cta:hover .impact-ods-arrow {
   transform: translateX(3px);
 }
 
-:global([data-theme="dark"] .impact-ods-link) {
-  color: #f5b8f0;
+/* Mosaico geométrico 5×2 com os 10 azulejos oficiais coloridos da ONU */
+.impact-ods-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.65rem;
 }
 
-:global([data-theme="dark"] .impact-ods-link:hover) {
+.impact-ods-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 118px;
+  padding: 0.85rem 0.8rem;
+  border-radius: 12px;
+  background-color: var(--ods-bg);
   color: #ffffff;
 }
 
+.impact-ods-tile-code {
+  font-size: 1.45rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+}
+
+.impact-ods-tile-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.28;
+  color: #ffffff;
+  overflow-wrap: break-word;
+}
+
+/* Modo escuro: superfície ameixa profunda derivada do Manual da Marca + CTA rosa terciário AAA */
+:global([data-theme="dark"] .impact-ods-band) {
+  background-color: #1c1026;
+  border-top: 1px solid rgba(246, 135, 212, 0.25);
+  border-bottom: 1px solid rgba(246, 135, 212, 0.25);
+}
+
+:global([data-theme="dark"] .impact-ods-cta) {
+  background-color: #f687d4;
+  color: #0f121a;
+}
+
+:global([data-theme="dark"] .impact-ods-cta:hover) {
+  background-color: #fbb8e6;
+}
+
+@media (max-width: 1080px) {
+  .impact-ods-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+  }
+
+  .impact-ods-copy {
+    max-width: 62ch;
+  }
+}
+
+@media (max-width: 720px) {
+  .impact-ods-band {
+    margin-top: 2.75rem;
+    padding: 2.5rem 0;
+  }
+
+  .impact-ods-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+
+  .impact-ods-tile {
+    min-height: 98px;
+    padding: 0.85rem;
+  }
+
+  .impact-ods-tile-name {
+    font-size: 0.86rem;
+  }
+
+  .impact-ods-cta {
+    width: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .impact-ods-cta,
   .impact-ods-arrow {
     transition: none;
   }
 }
 
 .impact-partners {
-  margin-top: 2.5rem;
+  margin-top: 3rem;
   text-align: center;
 }
 
@@ -299,6 +395,4 @@ const stats = computed(() => [
   font-weight: 700;
   margin-bottom: 1rem;
 }
-
-
 </style>
