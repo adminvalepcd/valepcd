@@ -58,7 +58,8 @@
       "headline": { "displayName": "Headline", "purpose": "Títulos h2 de seções principais." },
       "title": { "displayName": "Title", "purpose": "Títulos h3 de cartões e cláusulas." },
       "body": { "displayName": "Body", "purpose": "Prosa de leitura em 65ch–72ch com escala nativa em rem." },
-      "label": { "displayName": "Label", "purpose": "Botões, abas, rótulos de formulário e navegação." }
+      "label": { "displayName": "Label", "purpose": "Botões, abas, rótulos de formulário e navegação." },
+      "mono": { "displayName": "Mono", "purpose": "Códigos de ocorrência e identificadores copiáveis no painel do Multei." }
     },
     "shadows": [
       { "name": "subtle-surface", "value": "0 2px 8px rgba(0, 0, 0, 0.08)", "purpose": "Elevação sutil de cartões no modo claro." },

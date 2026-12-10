@@ -59,6 +59,12 @@ typography:
     fontWeight: 600
     lineHeight: 1.3
     letterSpacing: "0.01em"
+  mono:
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+    fontSize: "0.82rem"
+    fontWeight: 500
+    lineHeight: 1.4
+    letterSpacing: "0em"
 rounded:
   sm: "6px"
   md: "12px"
@@ -155,6 +161,7 @@ A paleta une autoridade cívica e acolhimento humano, derivando da bandeira LGBT
 
 **Display Font:** Poppins (fallback: `system-ui, -apple-system, sans-serif`)
 **Body Font:** Poppins (fallback: `system-ui, -apple-system, sans-serif`)
+**Mono Font:** `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace` (restrita a códigos de ocorrência e identificadores copiáveis no painel administrativo)
 
 **Character:** Geométrica arredondada, acolhedora e de alta legibilidade, conforme definição oficial do Manual da Marca (p. 6): **Negrito (700) para títulos** e **Regular (400) para textos**, com Semibold (600) reservado a controles e rótulos.
 
@@ -164,6 +171,7 @@ A paleta une autoridade cívica e acolhimento humano, derivando da bandeira LGBT
 - **Title** (700, `1.1rem`–`1.2rem`, line-height `1.35`): Títulos `<h3>` de subseções, cláusulas e cartões.
 - **Body** (400, `1rem`, line-height `1.65`): Prosa contínua em modo `Read`, sempre limitada a `65ch`–`72ch` no desktop.
 - **Label** (600, `0.875rem`–`0.95rem`, line-height `1.3`): Botões, abas, links de navegação e rótulos de formulário.
+- **Mono** (500, `0.8rem`–`0.82rem`, line-height `1.4`): Exclusivamente códigos de ocorrência e identificadores copiáveis no painel do Multei (nunca como decoração).
 
 ### Named Rules
 **The Native-Scale Rule.** Toda tipografia de interface e leitura usa unidades relativas (`rem`/`em`). No mobile e no PWA standalone (`/multei/app/*`), o tamanho da letra acompanha a preferência nativa do aparelho sem controles artificiais redundantes.
