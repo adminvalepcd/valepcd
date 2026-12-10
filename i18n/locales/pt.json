@@ -557,6 +557,63 @@
     "peopleLabel": "pessoas inscritas e acolhidas",
     "companiesValue": "+80",
     "companiesLabel": "empresas atendidas com mentorias e palestras",
-    "partnersTitle": "Quem já caminhou com a gente"
+    "partnersTitle": "Quem já caminhou com a gente",
+    "odsCopy": "Nossas ações contribuem diretamente para 10 Objetivos de Desenvolvimento Sustentável (ODS) da Agenda 2030 da ONU.",
+    "odsLink": "Ver compromisso com os ODS"
+  },
+  "ods": {
+    "title": "Nosso compromisso com os Objetivos de Desenvolvimento Sustentável",
+    "lead": "A atuação do Vale PCD se conecta a 10 dos 17 Objetivos de Desenvolvimento Sustentável (ODS) da Agenda 2030 da ONU — unindo saúde mental acessível, combate ao capacitismo, inclusão produtiva e mobilidade urbana.",
+    "primaryListLabel": "Principais Objetivos de Desenvolvimento Sustentável conectados às frentes do Vale PCD",
+    "goalCode": "ODS {number}",
+    "secondaryTitle": "Outros 6 ODS que também orientam nossa atuação",
+    "boraNote": "Nosso alinhamento à Agenda 2030 está registrado no perfil institucional do Vale PCD na plataforma Bora Impactar.",
+    "boraCta": "Ver perfil no Bora Impactar",
+    "goals": {
+      "sdg3": {
+        "title": "Saúde e Bem-Estar",
+        "desc": "Com o projeto Psicoterapia Acessível, já realizamos mais de 8.000 atendimentos remotos com valor social para pessoas com deficiência LGBTI+, incluindo atendimento em Libras.",
+        "cta": "Conhecer a Psicoterapia Acessível"
+      },
+      "sdg10": {
+        "title": "Redução das Desigualdades",
+        "desc": "Primeira ONG do Brasil dedicada à intersecção entre deficiência e comunidade LGBTI+, promovemos acolhimento, visibilidade, informação acessível e combate ativo ao capacitismo.",
+        "cta": "Ler conteúdos e direitos no Blog"
+      },
+      "sdg8": {
+        "title": "Trabalho Decente e Crescimento Econômico",
+        "desc": "Mais de 80 empresas já caminharam com o Vale PCD em palestras, rodas de conversa, mentorias 360º e consultoria para inclusão e contratação de pessoas com deficiência.",
+        "cta": "Ver soluções para empresas"
+      },
+      "sdg11": {
+        "title": "Cidades e Comunidades Sustentáveis",
+        "desc": "Mapeamos barreiras de acessibilidade e desrespeito a vagas PcD com o Multei e atuamos com consultoria de acessibilidade em festivais, shows e eventos culturais.",
+        "cta": "Explorar o mapa do Multei"
+      },
+      "sdg4": {
+        "title": "Educação de Qualidade",
+        "desc": "Produzimos conteúdos, palestras e rodas de conversa que ampliam o letramento em anticapacitismo, diversidade e acessibilidade."
+      },
+      "sdg5": {
+        "title": "Igualdade de Gênero",
+        "desc": "Atuação interseccional com lideranças diversas, enfrentando desigualdades que atravessam gênero, orientação sexual e deficiência."
+      },
+      "sdg9": {
+        "title": "Indústria, Inovação e Infraestrutura",
+        "desc": "Desenvolvemos tecnologia cívica acessível, como o Multei, e apoiamos equipes a projetar produtos e serviços digitais mais inclusivos."
+      },
+      "sdg12": {
+        "title": "Consumo e Produção Responsáveis",
+        "desc": "Estimulamos práticas corporativas e eventos culturais com responsabilidade social e respeito real às pessoas com deficiência."
+      },
+      "sdg13": {
+        "title": "Ação Contra a Mudança Global do Clima",
+        "desc": "Defendemos justiça climática acessível, reconhecendo o impacto desproporcional de eventos climáticos sobre pessoas com deficiência."
+      },
+      "sdg16": {
+        "title": "Paz, Justiça e Instituições Eficazes",
+        "desc": "Atuamos por direitos humanos, transparência e dados cívicos abertos que subsidiam o poder público na fiscalização de acessibilidade."
+      }
+    }
   }
 }

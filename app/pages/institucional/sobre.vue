@@ -34,6 +34,8 @@
       </div>
     </section>
 
+    <OdsCommitmentSection />
+
     <section class="section team-section" aria-labelledby="team-title">
       <div class="text-center">
         <span class="badge">{{ $t('about.badgeTeam') }}</span>

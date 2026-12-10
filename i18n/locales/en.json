@@ -557,6 +557,63 @@
     "peopleLabel": "people registered and welcomed",
     "companiesValue": "80+",
     "companiesLabel": "companies served with mentoring and talks",
-    "partnersTitle": "Who has walked with us"
+    "partnersTitle": "Who has walked with us",
+    "odsCopy": "Our work directly contributes to 10 United Nations Sustainable Development Goals (SDGs) under the 2030 Agenda.",
+    "odsLink": "See our SDG commitment"
+  },
+  "ods": {
+    "title": "Our commitment to the Sustainable Development Goals",
+    "lead": "Vale PCD's work connects to 10 of the 17 United Nations Sustainable Development Goals (SDGs) in the 2030 Agenda — uniting affordable mental health care, anti-ableism, inclusive employment, and urban accessibility.",
+    "primaryListLabel": "Core Sustainable Development Goals connected to Vale PCD programs",
+    "goalCode": "SDG {number}",
+    "secondaryTitle": "6 additional SDGs that also guide our work",
+    "boraNote": "Our alignment with the 2030 Agenda is documented on Vale PCD's institutional profile on Bora Impactar.",
+    "boraCta": "View profile on Bora Impactar",
+    "goals": {
+      "sdg3": {
+        "title": "Good Health and Well-Being",
+        "desc": "Through Affordable Psychotherapy, we have provided over 8,000 remote social-rate therapy sessions for LGBTI+ people with disabilities, including care in Brazilian Sign Language (Libras).",
+        "cta": "Explore Affordable Psychotherapy"
+      },
+      "sdg10": {
+        "title": "Reduced Inequalities",
+        "desc": "As Brazil's first NGO dedicated to the intersection of disability and LGBTI+ identities, we advance community support, visibility, accessible information, and active anti-ableism.",
+        "cta": "Read stories and rights on the Blog"
+      },
+      "sdg8": {
+        "title": "Decent Work and Economic Growth",
+        "desc": "Over 80 companies have partnered with Vale PCD through talks, dialogue circles, 360º mentoring, and consulting for disability inclusion and inclusive hiring.",
+        "cta": "See solutions for companies"
+      },
+      "sdg11": {
+        "title": "Sustainable Cities and Communities",
+        "desc": "We map urban accessibility barriers and misuse of disabled parking spaces through Multei and deliver accessibility consulting for festivals, concerts, and cultural events.",
+        "cta": "Explore the Multei map"
+      },
+      "sdg4": {
+        "title": "Quality Education",
+        "desc": "We produce educational content, talks, and dialogue circles that build literacy in anti-ableism, diversity, and accessibility."
+      },
+      "sdg5": {
+        "title": "Gender Equality",
+        "desc": "Intersectional leadership addressing overlapping inequalities across gender, sexual orientation, and disability."
+      },
+      "sdg9": {
+        "title": "Industry, Innovation and Infrastructure",
+        "desc": "We build accessible civic technology like Multei and help teams design more inclusive digital products and services."
+      },
+      "sdg12": {
+        "title": "Responsible Consumption and Production",
+        "desc": "We encourage corporate practices and cultural events grounded in social responsibility and genuine inclusion of people with disabilities."
+      },
+      "sdg13": {
+        "title": "Climate Action",
+        "desc": "We advocate for accessible climate justice, recognizing the disproportionate impact of climate events on people with disabilities."
+      },
+      "sdg16": {
+        "title": "Peace, Justice and Strong Institutions",
+        "desc": "We advance human rights, transparency, and open civic data that helps public authorities strengthen accessibility oversight."
+      }
+    }
   }
 }
