@@ -16,43 +16,47 @@
 
       <!-- Faixa enxuta da Agenda 2030 da ONU (leva à seção completa em Sobre Nós) -->
       <div class="impact-ods-strip">
-        <div class="impact-ods-main">
-          <div class="impact-ods-emblems" aria-hidden="true">
-            <span
-              v-for="badge in odsPreviewBadges"
-              :key="badge.code"
-              class="impact-ods-chip"
-              :style="{ '--ods-bg': badge.color }"
-            >
-              {{ badge.code }}
-            </span>
-            <span class="impact-ods-more">+6</span>
-          </div>
-          <p class="impact-ods-copy">
+        <div class="impact-ods-header">
+          <p id="impact-ods-heading" class="impact-ods-copy">
             {{ $t('impact.odsCopy') }}
           </p>
+
+          <NuxtLink :to="`${localePath('/institucional/sobre')}#ods`" class="impact-ods-link">
+            <span>{{ $t('impact.odsLink') }}</span>
+            <svg
+              class="impact-ods-arrow"
+              xmlns="http://www.w3.org/2000/svg"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <line x1="5" y1="12" x2="19" y2="12" />
+              <polyline points="12 5 19 12 12 19" />
+            </svg>
+          </NuxtLink>
         </div>
 
-        <NuxtLink :to="`${localePath('/institucional/sobre')}#ods`" class="impact-ods-link">
-          <span>{{ $t('impact.odsLink') }}</span>
-          <svg
-            class="impact-ods-arrow"
-            xmlns="http://www.w3.org/2000/svg"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-            focusable="false"
-          >
-            <line x1="5" y1="12" x2="19" y2="12" />
-            <polyline points="12 5 19 12 12 19" />
-          </svg>
-        </NuxtLink>
+        <ul class="impact-ods-list" role="list" aria-labelledby="impact-ods-heading">
+          <li v-for="goal in odsGoals" :key="goal.code" class="impact-ods-item">
+            <span
+              class="impact-ods-chip"
+              :style="{ '--ods-bg': goal.color }"
+              aria-hidden="true"
+            >
+              {{ goal.code }}
+            </span>
+            <span class="impact-ods-name">
+              <span class="sr-only">{{ $t('ods.goalCode', { number: goal.number }) }}: </span>{{ $t(`ods.goals.${goal.key}.title`) }}
+            </span>
+          </li>
+        </ul>
       </div>
 
       <div class="impact-partners">
@@ -70,11 +74,17 @@ const { t } = useI18n()
 const localePath = useLocalePath()
 const yearsActive = new Date().getFullYear() - 2020
 
-const odsPreviewBadges = [
-  { code: '03', color: '#2E7D20' },
-  { code: '08', color: '#A21942' },
-  { code: '10', color: '#C8115D' },
-  { code: '11', color: '#9C5700' }
+const odsGoals = [
+  { number: 3, code: '03', key: 'sdg3', color: '#2E7D20' },
+  { number: 4, code: '04', key: 'sdg4', color: '#C5192D' },
+  { number: 5, code: '05', key: 'sdg5', color: '#C72C16' },
+  { number: 8, code: '08', key: 'sdg8', color: '#A21942' },
+  { number: 9, code: '09', key: 'sdg9', color: '#B8430E' },
+  { number: 10, code: '10', key: 'sdg10', color: '#C8115D' },
+  { number: 11, code: '11', key: 'sdg11', color: '#9C5700' },
+  { number: 12, code: '12', key: 'sdg12', color: '#8A6012' },
+  { number: 13, code: '13', key: 'sdg13', color: '#356E3A' },
+  { number: 16, code: '16', key: 'sdg16', color: '#00689D' }
 ]
 
 const stats = computed(() => [
@@ -168,38 +178,60 @@ const stats = computed(() => [
 
 .impact-ods-strip {
   margin-top: 2.25rem;
-  padding: 1.25rem 0;
+  padding: 1.5rem 0;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.impact-ods-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem 1.75rem;
+  gap: 0.5rem 1.5rem;
 }
 
-.impact-ods-main {
+.impact-ods-copy {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text);
+  max-width: 62ch;
+}
+
+.impact-ods-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.85rem 1.15rem;
-  min-width: 0;
-  flex: 1 1 320px;
+  gap: 0.55rem 0.65rem;
 }
 
-.impact-ods-emblems {
+.impact-ods-item {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  flex-shrink: 0;
+  gap: 0.55rem;
+  max-width: 100%;
+  padding: 0.35rem 0.75rem 0.35rem 0.35rem;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
 }
 
-.impact-ods-chip,
-.impact-ods-more {
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  font-size: 0.8rem;
+.impact-ods-chip {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background-color: var(--ods-bg);
+  color: #ffffff;
+  font-size: 0.76rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   display: inline-flex;
@@ -207,23 +239,12 @@ const stats = computed(() => [
   justify-content: center;
 }
 
-.impact-ods-chip {
-  background-color: var(--ods-bg);
-  color: #ffffff;
-}
-
-.impact-ods-more {
-  background-color: var(--surface);
+.impact-ods-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
   color: var(--text);
-  border: 1px solid var(--border-strong);
-}
-
-.impact-ods-copy {
-  margin: 0;
-  font-size: 0.98rem;
-  line-height: 1.5;
-  color: var(--text);
-  max-width: 58ch;
+  min-width: 0;
 }
 
 .impact-ods-link {
