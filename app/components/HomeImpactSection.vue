@@ -229,8 +229,8 @@ const stats = computed(() => [
 
 .impact-ods-ratio-den {
   font-size: clamp(1.35rem, 2.4vw, 1.75rem);
-  font-weight: 700;
-  color: var(--brand-purple-pastel, #f687d4);
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .impact-ods-title {
