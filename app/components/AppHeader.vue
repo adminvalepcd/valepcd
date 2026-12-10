@@ -933,11 +933,31 @@ onMounted(() => {
   }
 }
 
+@media (max-width: 768px) {
+  /* No mobile, o tamanho da fonte acompanha a configuração nativa do aparelho */
+  .btn-font-up,
+  .btn-font-down {
+    display: none;
+  }
+
+  .toolbar-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .lang-select {
+    max-width: none;
+    min-height: 40px;
+    padding: 0.35rem 0.55rem;
+    font-size: 0.86rem;
+  }
+}
+
 @media (max-width: 420px) {
   .header-container {
     padding-left: 0.75rem;
     padding-right: 0.75rem;
-    gap: 0.35rem;
+    gap: 0.4rem;
   }
 
   .logo-img {
@@ -945,23 +965,13 @@ onMounted(() => {
   }
 
   .toolbar {
-    gap: 0.3rem;
+    gap: 0.4rem;
     min-width: 0;
-  }
-
-  .toolbar-btn {
-    width: 32px;
-    height: 32px;
-  }
-
-  .lang-select {
-    max-width: 5.2rem;
-    min-width: 0;
-    text-overflow: ellipsis;
   }
 
   .mobile-toggle {
-    width: 36px;
+    width: 40px;
+    height: 40px;
   }
 }
 
@@ -969,31 +979,20 @@ onMounted(() => {
   .header-container {
     padding-left: 0.6rem;
     padding-right: 0.6rem;
-    gap: 0.25rem;
+    gap: 0.3rem;
   }
 
   .logo-img {
-    height: 32px;
+    height: 34px;
   }
 
   .toolbar {
-    gap: 0.25rem;
-  }
-
-  .toolbar-btn {
-    width: 30px;
-    height: 30px;
-    font-size: 0.78rem;
+    gap: 0.3rem;
   }
 
   .lang-select {
-    max-width: 4.5rem;
-    font-size: 0.78rem;
-    padding: 0.25rem 0.28rem;
-  }
-
-  .mobile-toggle {
-    width: 34px;
+    font-size: 0.82rem;
+    padding: 0.3rem 0.45rem;
   }
 }
 </style>

@@ -22,14 +22,27 @@
   --primary-lightness: 26%; /* #86007D */
   
   --primary: var(--brand-purple);
+  --primary-ink: var(--brand-purple);
   --primary-hover: hsl(var(--primary-hue), var(--primary-saturation), calc(var(--primary-lightness) + 10%));
   --primary-muted: hsla(var(--primary-hue), var(--primary-saturation), var(--primary-lightness), 0.15);
-  
+  --focus-ring: var(--brand-purple);
+
   --secondary: var(--brand-blue-dark);
   --secondary-hover: hsl(215, 47%, 50%);
-  
+
   --accent: var(--brand-orange); /* #C87844 */
   --accent-hover: hsl(23, 54%, 42%);
+
+  /* Semantic inks & surfaces (Brand Manual + WCAG AA/AAA) */
+  --surface-elevated: #F1F5F9;
+  --success-ink: #166534;
+  --danger-ink: #991B1B;
+  --info-ink: #1E40AF;
+  --warning-bg: #FFFBEB;
+  --warning-border: #D97706;
+  --warning-title: #92400E;
+  --warning-text: #78350F;
+  --warning-link: #7C2D12;
   
   /* Theme neutral colors (Default Light Theme for premium aesthetics) */
   --bg: hsl(210, 30%, 98%);
@@ -67,20 +80,32 @@
   --space-6: 4.5rem;   /* 72px */
 }
 
-/* Dark Theme Support (Premium Aesthetics) */
+/* Dark Theme Support (Brand Manual negative white + tertiary pastels AAA) */
 [data-theme="dark"] {
   --bg: hsl(224, 25%, 8%);
   --surface: hsl(224, 25%, 12%);
-  --surface-glass: rgba(18, 22, 33, 0.8);
-  --border: rgba(255, 255, 255, 0.08);
-  --border-hover: rgba(255, 255, 255, 0.18);
-  --border-strong: rgba(255, 255, 255, 0.28);
-  
+  --surface-elevated: #1E2534;
+  --surface-glass: rgba(18, 22, 33, 0.92);
+  --border: rgba(255, 255, 255, 0.12);
+  --border-hover: rgba(255, 255, 255, 0.22);
+  --border-strong: rgba(255, 255, 255, 0.3);
+
   --primary: hsl(var(--primary-hue), var(--primary-saturation), 36%);
-    --primary-hover: hsl(var(--primary-hue), var(--primary-saturation), 46%);
+  --primary-ink: var(--brand-purple-pastel);
+  --primary-hover: hsl(var(--primary-hue), var(--primary-saturation), 46%);
+  --focus-ring: var(--brand-purple-pastel);
   --text: hsl(210, 40%, 98%);
-  --text-muted: hsl(215deg 9.84% 91.05%);
-  
+  --text-muted: #E2E8F0;
+
+  --success-ink: var(--brand-green-pastel);
+  --danger-ink: var(--brand-red-pastel);
+  --info-ink: var(--brand-blue-pastel);
+  --warning-bg: #2B2108;
+  --warning-border: #D97706;
+  --warning-title: var(--brand-yellow-pastel);
+  --warning-text: #FEF3C7;
+  --warning-link: var(--brand-orange-pastel);
+
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4);
   --shadow-glow: 0 0 20px hsla(var(--primary-hue), var(--primary-saturation), var(--primary-lightness), 0.35);
@@ -102,7 +127,7 @@
 
 html {
   scroll-behavior: smooth;
-  font-size: 16px;
+  font-size: 100%;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   max-width: 100%;
@@ -181,8 +206,8 @@ img {
 
 /* Accessible Focus Ring */
 *:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 4px;
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
 }
 
 /* Glassmorphism container */
@@ -246,12 +271,12 @@ img {
   border: 1px solid rgba(var(--primary-hue), var(--primary-saturation), var(--primary-lightness), 0.3);
 }
 
-/* Brand Highlight - Solid Purple (Pages 10 & 13 of Manual) */
+/* Brand Highlight - Solid Purple on Light, Brand Pastel Pink (AAA) on Dark */
 .gradient-text {
-  color: var(--primary) !important;
-  background: none !important;
-  -webkit-text-fill-color: initial !important;
-  -webkit-background-clip: initial !important;
+  color: var(--primary-ink);
+  background: none;
+  -webkit-text-fill-color: initial;
+  -webkit-background-clip: initial;
 }
 
 /* Micro-animations */

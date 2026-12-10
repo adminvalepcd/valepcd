@@ -92,9 +92,6 @@
             <NuxtLink :to="localePath('/privacidade')" class="footer-link">{{ $t('footer.privacy') }}</NuxtLink>
           </li>
           <li>
-            <NuxtLink :to="localePath('/multei/termos')" class="footer-link">{{ $t('footer.multeiTerms') }}</NuxtLink>
-          </li>
-          <li>
             <button type="button" class="footer-link footer-link-button" @click="openCookiePreferences">
               {{ $t('cookieConsent.preferences') }}
             </button>
@@ -213,7 +210,7 @@ const openCookiePreferences = () => {
 }
 
 .footer-link:hover {
-  color: var(--primary);
+  color: var(--primary-ink);
   padding-left: 4px;
   transition: all var(--transition-fast);
 }
@@ -247,7 +244,7 @@ const openCookiePreferences = () => {
 }
 
 .footer-sub-link:hover {
-  color: var(--primary);
+  color: var(--primary-ink);
   padding-left: 4px;
 }
 
@@ -291,6 +288,6 @@ const openCookiePreferences = () => {
 }
 
 .social-link:hover {
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 </style>

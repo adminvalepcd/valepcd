@@ -38,4 +38,13 @@ onMounted(() => {
 .enabled__vlibras {
   z-index: 99999 !important;
 }
+
+/* Mobile: desloca o gatilho para a faixa inferior direita evitando cobrir títulos e selects no centro da tela */
+@media (max-width: 768px) {
+  html body div[vw].enabled {
+    top: auto !important;
+    bottom: 84px !important;
+    transform: none !important;
+  }
+}
 </style>

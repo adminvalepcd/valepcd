@@ -1,232 +1,277 @@
 <template>
-  <div class="credencial-page container">
-    <!-- Caminho de navegação -->
-    <nav class="breadcrumb" aria-label="Você está em">
-      <ol>
-        <li><NuxtLink :to="multeiRoute('/multei')">Multei</NuxtLink></li>
-        <li><span aria-current="page">Credencial</span></li>
-      </ol>
-    </nav>
+  <MulteiInfoShell active="credencial">
+    <div class="credencial-body">
+      <!-- Cabeçalho -->
+      <header class="hero-header">
+        <h1 class="page-title">
+          Credencial de estacionamento para <span class="brand-accent">pessoa com deficiência</span>
+        </h1>
+        <p class="page-subtitle">Veja onde e como pedir no seu estado.</p>
+        <p class="page-updated">Atualizado em {{ dataAtualizacao }}</p>
+      </header>
 
-    <!-- Cabeçalho -->
-    <MulteiBrandLogo />
-    <header class="hero-header">
-      <h1 class="page-title">
-        Credencial de estacionamento para <span class="gradient-text">pessoa com deficiência</span>
-      </h1>
-      <p class="page-subtitle">Veja onde e como pedir no seu estado.</p>
-      <p class="page-updated">Atualizado em {{ dataAtualizacao }}</p>
-    </header>
-
-    <!-- Seletor de estado (ação principal) -->
-    <section class="selector-card" aria-labelledby="sec-estado">
-      <h2 id="sec-estado" class="selector-title">Seu estado</h2>
-      <label for="uf-select" class="selector-label">Escolha o estado onde você mora</label>
-      <select
-        id="uf-select"
-        class="selector-input"
-        :value="ufSelecionada"
-        aria-describedby="uf-select-hint"
-        @change="onChangeEstado"
-      >
-        <option value="">Selecione…</option>
-        <option v-for="estado in estadosPorNome" :key="estado.uf" :value="estado.uf">
-          {{ estado.nome }} ({{ estado.uf }})
-        </option>
-      </select>
-      <p id="uf-select-hint" class="selector-hint">
-        As informações abaixo mudam conforme o estado escolhido.
-      </p>
-
-      <!-- Anúncio para leitores de tela -->
-      <p class="sr-only" role="status" aria-live="polite">{{ anuncio }}</p>
-
-      <!-- Resultado: somente o estado escolhido -->
-      <article
-        v-if="estadoAtual"
-        class="state-card"
-        aria-labelledby="estado-titulo"
-      >
-        <header class="state-card-header">
-          <span class="state-uf" aria-hidden="true">{{ estadoAtual.uf }}</span>
-          <h3 id="estado-titulo" ref="estadoTituloRef" tabindex="-1" class="state-name">
-            {{ estadoAtual.nome }}
-          </h3>
-        </header>
-
-        <dl class="state-details">
-          <div class="state-detail-row">
-            <dt>Na capital ({{ estadoAtual.capital }}), quem emite</dt>
-            <dd>{{ estadoAtual.orgao }}</dd>
-          </div>
-          <div class="state-detail-row">
-            <dt>Como pedir</dt>
-            <dd>
-              <ul class="state-how-list">
-                <li v-for="(passo, idx) in estadoAtual.como" :key="idx">{{ passo }}</li>
-              </ul>
-            </dd>
-          </div>
-          <div v-if="estadoAtual.obs" class="state-detail-row">
-            <dt>Atenção</dt>
-            <dd>{{ estadoAtual.obs }}</dd>
-          </div>
-        </dl>
-
-        <a
-          v-if="estadoAtual.link"
-          :href="estadoAtual.link"
-          class="btn-official"
-          target="_blank"
-          rel="noopener noreferrer"
+      <!-- Seletor de estado (ação principal) -->
+      <section class="selector-card" aria-labelledby="sec-estado">
+        <h2 id="sec-estado" class="selector-title">Seu estado</h2>
+        <label for="uf-select" class="selector-label">Escolha o estado onde você mora</label>
+        <select
+          id="uf-select"
+          class="selector-input"
+          :value="ufSelecionada"
+          aria-describedby="uf-select-hint"
+          @change="onChangeEstado"
         >
-          <span>{{ estadoAtual.linkLabel || 'Abrir site oficial' }}</span>
-          <span aria-hidden="true">↗</span>
-          <span class="sr-only"> (abre em nova aba)</span>
-        </a>
-        <p v-if="estadoAtual.link && estadoAtual.linkDica" class="link-hint">
-          No site, procure por “credencial de estacionamento” ou “vaga especial”.
+          <option value="">Selecione…</option>
+          <option v-for="estado in estadosPorNome" :key="estado.uf" :value="estado.uf">
+            {{ estado.nome }} ({{ estado.uf }})
+          </option>
+        </select>
+        <p id="uf-select-hint" class="selector-hint">
+          As informações abaixo mudam conforme o estado escolhido.
         </p>
 
-        <div class="other-city">
-          <h4 class="other-city-title">Mora em outra cidade de {{ estadoAtual.nome }}?</h4>
-          <p v-if="estadoAtual.uf === 'DF'">O DETRAN-DF atende todo o Distrito Federal.</p>
-          <template v-else>
+        <!-- Anúncio para leitores de tela -->
+        <p class="sr-only" role="status" aria-live="polite">{{ anuncio }}</p>
+
+        <!-- Resultado: somente o estado escolhido -->
+        <article
+          v-if="estadoAtual"
+          class="state-card"
+          aria-labelledby="estado-titulo"
+        >
+          <header class="state-card-header">
+            <span class="state-uf" aria-hidden="true">{{ estadoAtual.uf }}</span>
+            <h3 id="estado-titulo" class="state-name">
+              {{ estadoAtual.nome }}
+            </h3>
+          </header>
+
+          <!-- Seletor rápido Capital vs. Outra cidade (evita morador do interior clicar no portal da capital) -->
+          <div
+            v-if="estadoAtual.uf !== 'DF'"
+            class="city-scope-bar"
+            role="group"
+            :aria-label="`Onde você mora em ${estadoAtual.nome}`"
+          >
+            <button
+              type="button"
+              class="city-scope-btn"
+              :class="{ 'is-active': cityScope === 'capital' }"
+              :aria-pressed="cityScope === 'capital'"
+              @click="cityScope = 'capital'"
+            >
+              Capital ({{ estadoAtual.capital }})
+            </button>
+            <button
+              type="button"
+              class="city-scope-btn"
+              :class="{ 'is-active': cityScope === 'interior' }"
+              :aria-pressed="cityScope === 'interior'"
+              @click="cityScope = 'interior'"
+            >
+              Outra cidade de {{ estadoAtual.nome }}
+            </button>
+          </div>
+
+          <div v-if="estadoAtual.uf !== 'DF' && cityScope === 'interior'" class="other-city">
+            <h4 class="other-city-title">Mora em outra cidade de {{ estadoAtual.nome }}?</h4>
             <p>
               Procure o órgão de trânsito da <strong>prefeitura da sua cidade</strong> (no site da prefeitura ou na central de atendimento ao cidadão).
             </p>
             <p>
               Se a sua cidade não tiver órgão de trânsito próprio, quem emite é o <strong>{{ estadoAtual.detran }}</strong>.{{ estadoAtual.demaisExtra ? ` ${estadoAtual.demaisExtra}` : '' }}
             </p>
+          </div>
+
+          <template v-else>
+            <dl class="state-details">
+              <div class="state-detail-row">
+                <dt>Na capital ({{ estadoAtual.capital }}), quem emite</dt>
+                <dd>{{ estadoAtual.orgao }}</dd>
+              </div>
+              <div class="state-detail-row">
+                <dt>Como pedir</dt>
+                <dd>
+                  <ul class="state-how-list">
+                    <li v-for="(passo, idx) in estadoAtual.como" :key="idx">{{ passo }}</li>
+                  </ul>
+                </dd>
+              </div>
+              <div v-if="estadoAtual.obs" class="state-detail-row">
+                <dt>Atenção</dt>
+                <dd>{{ estadoAtual.obs }}</dd>
+              </div>
+            </dl>
+
+            <a
+              v-if="estadoAtual.link"
+              :href="estadoAtual.link"
+              class="btn-official"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>{{ estadoAtual.linkLabel || 'Abrir site oficial' }}</span>
+              <NewWindowIcon />
+            </a>
+            <p v-if="estadoAtual.link && estadoAtual.linkDica" class="link-hint">
+              No site, procure por “credencial de estacionamento” ou “vaga especial”.
+            </p>
+
+            <div class="other-city">
+              <h4 class="other-city-title">Mora em outra cidade de {{ estadoAtual.nome }}?</h4>
+              <p v-if="estadoAtual.uf === 'DF'">O DETRAN-DF atende todo o Distrito Federal.</p>
+              <template v-else>
+                <p>
+                  Procure o órgão de trânsito da <strong>prefeitura da sua cidade</strong> (no site da prefeitura ou na central de atendimento ao cidadão).
+                </p>
+                <p>
+                  Se a sua cidade não tiver órgão de trânsito próprio, quem emite é o <strong>{{ estadoAtual.detran }}</strong>.{{ estadoAtual.demaisExtra ? ` ${estadoAtual.demaisExtra}` : '' }}
+                </p>
+              </template>
+            </div>
           </template>
-        </div>
 
-        <div class="state-actions">
-          <button type="button" class="btn-secondary" @click="trocarEstado">Trocar estado</button>
-          <button type="button" class="btn-secondary" @click="copiarLink">Copiar link deste estado</button>
-          <span class="copy-feedback" role="status" aria-live="polite">{{ copyFeedback }}</span>
-        </div>
-      </article>
-
-      <p v-else class="state-empty">
-        <span aria-hidden="true">👆</span> Escolha seu estado para ver quem emite a credencial e como pedir.
-      </p>
-    </section>
-
-    <!-- Índice -->
-    <nav class="page-index" aria-label="Nesta página">
-      <span class="page-index-label">Nesta página:</span>
-      <ul>
-        <li><a href="#sec-direito">Quem tem direito</a></li>
-        <li><a href="#sec-como-pedir">Como pedir</a></li>
-        <li><a href="#sec-regras">Regras de uso</a></li>
-        <li><a href="#sec-base-legal">Base legal</a></li>
-      </ul>
-    </nav>
-
-    <!-- Quem tem direito -->
-    <section class="info-card" aria-labelledby="sec-direito">
-      <h2 id="sec-direito" class="card-title">Quem tem direito</h2>
-      <p class="card-text">
-        <strong>Pessoas com deficiência</strong>, sejam motoristas ou passageiras. A credencial é da <strong>pessoa</strong>, não do carro, e <strong>vale em todo o Brasil</strong>.
-      </p>
-      <ul class="card-list">
-        <li><strong>Autismo (TEA):</strong> várias cidades também emitem a credencial para pessoas com Transtorno do Espectro Autista. Confirme no órgão da sua cidade.</li>
-        <li><strong>Pessoas idosas (60 anos ou mais)</strong> têm outra credencial, própria para as vagas de idosos.</li>
-      </ul>
-    </section>
-
-    <!-- Como pedir -->
-    <section class="guide-section" aria-labelledby="sec-como-pedir">
-      <h2 id="sec-como-pedir" class="section-title">Como pedir, em qualquer cidade</h2>
-      <ol class="steps-list">
-        <li class="step-card">
-          <span class="step-number" aria-hidden="true">1</span>
-          <div>
-            <h3 class="step-title">Consiga o laudo médico</h3>
-            <p class="step-text">
-              Peça ao seu médico um laudo que descreva a condição, com o <strong>CID</strong> (código da doença) e o <strong>CRM</strong> (registro do médico). Algumas cidades têm modelo próprio de laudo ou fazem perícia.
-            </p>
+          <div class="state-actions">
+            <button type="button" class="btn-secondary" @click="trocarEstado">Trocar estado</button>
+            <button type="button" class="btn-secondary" @click="copiarLink">
+              <MulteiIcon name="copy" :size="16" />
+              <span>Copiar link deste estado</span>
+            </button>
+            <span class="copy-feedback" role="status" aria-live="polite">{{ copyFeedback }}</span>
           </div>
-        </li>
-        <li class="step-card">
-          <span class="step-number" aria-hidden="true">2</span>
-          <div>
-            <h3 class="step-title">Separe os documentos</h3>
-            <p class="step-text">Documento com foto, CPF, comprovante de residência e o laudo.</p>
-            <details class="docs-details">
-              <summary>Ver a lista completa de documentos</summary>
-              <ul class="card-list">
-                <li>Documento oficial com foto (RG, CIN ou CNH) e CPF. Para menores de idade, certidão de nascimento ou documento com foto.</li>
-                <li>Comprovante de residência recente na cidade (em geral, dos últimos 3 meses).</li>
-                <li>Laudo ou atestado médico recente, com CID, descrição da condição, carimbo, assinatura e CRM do médico.</li>
-                <li>Se outra pessoa fizer o pedido: documento com foto dela e procuração, termo de guarda, tutela ou curatela.</li>
-                <li>Para 2ª via por perda, furto ou roubo: boletim de ocorrência, em muitas cidades.</li>
-              </ul>
-              <p class="card-note">Cada cidade pode pedir algo a mais (formulário próprio, foto 3x4 ou perícia). Confira no site oficial antes de ir.</p>
-            </details>
-          </div>
-        </li>
-        <li class="step-card">
-          <span class="step-number" aria-hidden="true">3</span>
-          <div>
-            <h3 class="step-title">Faça o pedido</h3>
-            <p class="step-text">
-              No órgão de trânsito da sua cidade (veja <a href="#sec-estado">Seu estado</a>), pelo site, aplicativo ou atendimento presencial.
-            </p>
-          </div>
-        </li>
-        <li class="step-card">
-          <span class="step-number" aria-hidden="true">4</span>
-          <div>
-            <h3 class="step-title">Receba e use corretamente</h3>
-            <p class="step-text">Deixe a credencial original sobre o painel, com a frente visível pelo para-brisa, sempre que usar a vaga. Fique atento à validade.</p>
-          </div>
-        </li>
-      </ol>
-    </section>
+        </article>
 
-    <!-- Regras de uso -->
-    <section class="warning-banner" aria-labelledby="sec-regras">
-      <h2 id="sec-regras" class="warning-title"><span aria-hidden="true">⚠️</span> Regras de uso da credencial</h2>
-      <ul class="warning-list">
-        <li><strong>É pessoal e intransferível.</strong> Só vale quando a pessoa com deficiência é a motorista ou está sendo transportada no veículo.</li>
-        <li><strong>Deve ficar visível:</strong> a credencial original fica sobre o painel, com a frente voltada para cima.</li>
-        <li><strong>Estacionar na vaga reservada sem a credencial</strong> é infração gravíssima: multa, pontos na CNH e possível remoção do veículo. O mesmo vale para credencial de outra pessoa ou vencida.</li>
-        <li><strong>A validade</strong> vem impressa na credencial. Peça a renovação antes de vencer.</li>
-        <li><strong>Zona Azul e estacionamento rotativo:</strong> a gratuidade depende da regra de cada cidade.</li>
-      </ul>
-    </section>
-
-    <!-- Base legal (recolhida) -->
-    <section class="legal-section" aria-labelledby="sec-base-legal">
-      <h2 id="sec-base-legal" class="sr-only">Base legal</h2>
-      <details class="legal-details">
-        <summary>Base legal e aviso sobre as informações</summary>
-        <ul class="card-list">
-          <li><strong>Lei Brasileira de Inclusão</strong> (Lei nº 13.146/2015, art. 47): pelo menos 2% das vagas em vias públicas e estacionamentos de uso coletivo devem ser reservadas, e a credencial vale em todo o território nacional.</li>
-          <li><strong>Resolução CONTRAN nº 965/2022</strong>: define quem tem direito, o modelo nacional da credencial e quem emite (órgão de trânsito do município ou, onde não houver, o DETRAN do estado).</li>
-        </ul>
-        <p class="card-note">
-          As informações desta página foram reunidas em {{ dataAtualizacao }} a partir de fontes públicas e servem como orientação. Canais, documentos e prazos podem mudar. Confirme sempre no site oficial da prefeitura ou do DETRAN antes de fazer o pedido.
+        <p v-else class="state-empty">
+          <MulteiIcon name="map-pin" :size="18" class="state-empty-icon" />
+          <span>Escolha seu estado acima para ver quem emite a credencial e como pedir.</span>
         </p>
-      </details>
-    </section>
+      </section>
 
-    <!-- Chamada para o Multei -->
-    <section class="feedback-cta-card" aria-labelledby="sec-cta">
-      <h2 id="sec-cta" class="feedback-title">Viu uma vaga reservada ocupada sem credencial?</h2>
-      <p class="feedback-desc">
-        Registre no Multei. As placas e os rostos são desfocados automaticamente e o registro é anônimo.
-      </p>
-      <NuxtLink :to="multeiRoute('/multei')" class="btn-feedback-form">Ir para o mapa do Multei</NuxtLink>
-    </section>
-  </div>
+      <!-- Índice -->
+      <nav class="page-index" aria-label="Nesta página">
+        <span class="page-index-label">Nesta página:</span>
+        <ul>
+          <li><a href="#sec-direito">Quem tem direito</a></li>
+          <li><a href="#sec-como-pedir">Como pedir</a></li>
+          <li><a href="#sec-regras">Regras de uso</a></li>
+          <li><a href="#sec-base-legal" @click="openBaseLegal">Base legal</a></li>
+        </ul>
+      </nav>
+
+      <!-- Quem tem direito -->
+      <section class="info-card" aria-labelledby="sec-direito">
+        <h2 id="sec-direito" class="card-title">Quem tem direito</h2>
+        <p class="card-text">
+          <strong>Pessoas com deficiência</strong>, sejam motoristas ou passageiras. A credencial é da <strong>pessoa</strong>, não do carro, e <strong>vale em todo o Brasil</strong>.
+        </p>
+        <ul class="card-list">
+          <li><strong>Autismo (TEA):</strong> várias cidades também emitem a credencial para pessoas com Transtorno do Espectro Autista. Confirme no órgão da sua cidade.</li>
+          <li><strong>Pessoas idosas (60 anos ou mais)</strong> têm outra credencial, própria para as vagas de idosos.</li>
+        </ul>
+      </section>
+
+      <!-- Como pedir -->
+      <section class="guide-section" aria-labelledby="sec-como-pedir">
+        <h2 id="sec-como-pedir" class="section-title">Como pedir, em qualquer cidade</h2>
+        <ol class="steps-list">
+          <li class="step-card">
+            <span class="step-number" aria-hidden="true">1</span>
+            <div>
+              <h3 class="step-title">Consiga o laudo médico</h3>
+              <p class="step-text">
+                Peça ao seu médico um laudo que descreva a condição, com o <strong>CID</strong> (código da doença) e o <strong>CRM</strong> (registro do médico). Algumas cidades têm modelo próprio de laudo ou fazem perícia.
+              </p>
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-number" aria-hidden="true">2</span>
+            <div>
+              <h3 class="step-title">Separe os documentos</h3>
+              <p class="step-text">Documento com foto, CPF, comprovante de residência e o laudo.</p>
+              <details class="docs-details">
+                <summary>Ver a lista completa de documentos</summary>
+                <ul class="card-list">
+                  <li>Documento oficial com foto (RG, CIN ou CNH) e CPF. Para menores de idade, certidão de nascimento ou documento com foto.</li>
+                  <li>Comprovante de residência recente na cidade (em geral, dos últimos 3 meses).</li>
+                  <li>Laudo ou atestado médico recente, com CID, descrição da condição, carimbo, assinatura e CRM do médico.</li>
+                  <li>Se outra pessoa fizer o pedido: documento com foto dela e procuração, termo de guarda, tutela ou curatela.</li>
+                  <li>Para 2ª via por perda, furto ou roubo: boletim de ocorrência, em muitas cidades.</li>
+                </ul>
+                <p class="card-note">Cada cidade pode pedir algo a mais (formulário próprio, foto 3x4 ou perícia). Confira no site oficial antes de ir.</p>
+              </details>
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-number" aria-hidden="true">3</span>
+            <div>
+              <h3 class="step-title">Faça o pedido</h3>
+              <p class="step-text">
+                No órgão de trânsito da sua cidade (veja <a href="#sec-estado">Seu estado</a>), pelo site, aplicativo ou atendimento presencial.
+              </p>
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-number" aria-hidden="true">4</span>
+            <div>
+              <h3 class="step-title">Receba e use corretamente</h3>
+              <p class="step-text">Deixe a credencial original sobre o painel, com a frente visível pelo para-brisa, sempre que usar a vaga. Fique atento à validade.</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <!-- Regras de uso -->
+      <section class="warning-banner" aria-labelledby="sec-regras">
+        <div class="warning-header">
+          <MulteiIcon name="alert-triangle" :size="22" class="warning-icon" />
+          <h2 id="sec-regras" class="warning-title">Regras de uso da credencial</h2>
+        </div>
+        <ul class="warning-list">
+          <li><strong>É pessoal e intransferível.</strong> Só vale quando a pessoa com deficiência é a motorista ou está sendo transportada no veículo.</li>
+          <li><strong>Deve ficar visível:</strong> a credencial original fica sobre o painel, com a frente voltada para cima.</li>
+          <li><strong>Estacionar na vaga reservada sem a credencial</strong> é infração gravíssima: multa, pontos na CNH e possível remoção do veículo. O mesmo vale para credencial de outra pessoa ou vencida.</li>
+          <li><strong>A validade</strong> vem impressa na credencial. Peça a renovação antes de vencer.</li>
+          <li><strong>Zona Azul e estacionamento rotativo:</strong> a gratuidade depende da regra de cada cidade.</li>
+        </ul>
+      </section>
+
+      <!-- Base legal (abre automaticamente ao clicar em "Base legal" no índice) -->
+      <section class="legal-section" aria-labelledby="sec-base-legal">
+        <h2 id="sec-base-legal" class="sr-only">Base legal</h2>
+        <details
+          class="legal-details"
+          :open="legalDetailsOpen"
+          @toggle="onToggleLegalDetails"
+        >
+          <summary>Base legal e aviso sobre as informações</summary>
+          <ul class="card-list">
+            <li><strong>Lei Brasileira de Inclusão</strong> (Lei nº 13.146/2015, art. 47): pelo menos 2% das vagas em vias públicas e estacionamentos de uso coletivo devem ser reservadas, e a credencial vale em todo o território nacional.</li>
+            <li><strong>Resolução CONTRAN nº 965/2022</strong>: define quem tem direito, o modelo nacional da credencial e quem emite (órgão de trânsito do município ou, onde não houver, o DETRAN do estado).</li>
+          </ul>
+          <p class="card-note">
+            As informações desta página foram reunidas em {{ dataAtualizacao }} a partir de fontes públicas e servem como orientação. Canais, documentos e prazos podem mudar. Confirme sempre no site oficial da prefeitura ou do DETRAN antes de fazer o pedido.
+          </p>
+        </details>
+      </section>
+
+      <!-- Chamada para o Multei -->
+      <section class="action-cta-card" aria-labelledby="sec-cta">
+        <h2 id="sec-cta" class="action-cta-title">Viu uma vaga reservada ocupada sem credencial?</h2>
+        <p class="action-cta-desc">
+          Registre no Multei. As placas e os rostos são desfocados automaticamente e o registro é anônimo.
+        </p>
+        <NuxtLink :to="multeiRoute('/multei')" class="btn-cta-primary">
+          <MulteiIcon name="map" :size="18" />
+          <span>Ir para o mapa do Multei</span>
+        </NuxtLink>
+      </section>
+    </div>
+  </MulteiInfoShell>
 </template>
 
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue';
-import { resolveMulteiRoutePath } from '~/utils/multeiStandalone';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { isMulteiAppRoute, resolveMulteiRoutePath } from '~/utils/multeiStandalone';
 
 // Página pública: no menu "Dúvidas?" do Multei e no sitemap.
 useHead({
@@ -478,7 +523,14 @@ for (const estado of estados) {
 
 const route = useRoute();
 const router = useRouter();
-const multeiRoute = (target) => resolveMulteiRoutePath(target, route.path);
+const localePath = useLocalePath();
+
+const multeiRoute = (target) => {
+  if (isMulteiAppRoute(route.path)) {
+    return resolveMulteiRoutePath(target, route.path);
+  }
+  return localePath(target);
+};
 
 const normalizarUf = (v) => {
   const uf = String(Array.isArray(v) ? v[0] : v || '').trim().toUpperCase();
@@ -488,8 +540,9 @@ const normalizarUf = (v) => {
 // Estado vem da URL (?uf=SP): funciona no SSR, no botão "voltar" e em links compartilhados
 const ufSelecionada = ref(normalizarUf(route.query.uf));
 const estadoAtual = computed(() => estados.find((e) => e.uf === ufSelecionada.value) || null);
+const cityScope = ref('capital');
+const legalDetailsOpen = ref(false);
 
-const estadoTituloRef = ref(null);
 const anuncio = ref('');
 const copyFeedback = ref('');
 let copyTimer = null;
@@ -498,12 +551,28 @@ watch(
   () => route.query.uf,
   (v) => {
     ufSelecionada.value = normalizarUf(v);
+    cityScope.value = 'capital';
   }
 );
+
+onMounted(() => {
+  if (typeof window !== 'undefined' && window.location.hash === '#sec-base-legal') {
+    legalDetailsOpen.value = true;
+  }
+});
+
+const openBaseLegal = () => {
+  legalDetailsOpen.value = true;
+};
+
+const onToggleLegalDetails = (event) => {
+  legalDetailsOpen.value = Boolean(event?.target?.open);
+};
 
 const onChangeEstado = async (event) => {
   const uf = normalizarUf(event.target.value);
   ufSelecionada.value = uf;
+  cityScope.value = 'capital';
   copyFeedback.value = '';
   await router.replace({ query: { ...route.query, uf: uf || undefined } });
   if (uf) {
@@ -513,7 +582,9 @@ const onChangeEstado = async (event) => {
 
 const trocarEstado = async () => {
   await nextTick();
-  document.getElementById('uf-select')?.focus();
+  const select = document.getElementById('uf-select');
+  select?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  select?.focus();
 };
 
 const copiarLink = async () => {
@@ -533,93 +604,64 @@ const copiarLink = async () => {
 </script>
 
 <style scoped>
-.credencial-page {
-  max-width: 820px;
-  margin: 0 auto;
-  padding: 1.5rem 1.25rem 4.5rem;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-/* Caminho de navegação */
-.breadcrumb ol {
-  list-style: none;
-  margin: 0 0 1.5rem;
-  padding: 0;
+.credencial-body {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  font-size: 0.9rem;
-  color: var(--text-muted, #475569);
-}
-
-.breadcrumb li + li::before {
-  content: '›';
-  margin-right: 0.35rem;
-  color: var(--text-muted, #64748b);
-}
-
-.breadcrumb a {
-  color: var(--primary, #86007D);
-  font-weight: 700;
+  flex-direction: column;
 }
 
 /* Cabeçalho */
 .hero-header {
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.75rem;
 }
 
 .page-title {
-  font-size: clamp(1.7rem, 4vw, 2.3rem);
-  font-weight: 800;
-  color: var(--text, #1e293b);
-  line-height: 1.2;
-  margin: 0 0 0.6rem;
+  font-size: clamp(1.75rem, 4vw, 2.45rem);
+  font-weight: 700;
+  color: var(--text, #171c26);
+  line-height: 1.18;
+  margin: 0 0 0.65rem;
+  text-wrap: balance;
 }
 
-.gradient-text {
-  background: linear-gradient(135deg, var(--primary, #86007D), #a3365f);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+.brand-accent {
+  color: var(--primary-ink, #86007d);
 }
 
 .page-subtitle {
-  font-size: 1.08rem;
+  font-size: 1.06rem;
   color: var(--text-muted, #475466);
   margin: 0 0 0.35rem;
+  max-width: 68ch;
 }
 
 .page-updated {
-  font-size: 0.85rem;
-  color: var(--text-muted, #475569);
+  font-size: 0.86rem;
+  color: var(--text-muted, #475466);
   margin: 0;
+}
+
+/* Ancoragem segura sob header fixo (81px desktop) */
+#sec-estado,
+#sec-direito,
+#sec-como-pedir,
+#sec-regras,
+#sec-base-legal {
+  scroll-margin-top: 104px;
 }
 
 /* Seletor + resultado */
 .selector-card {
   background: var(--surface, #ffffff);
-  border: 2px solid rgba(134, 0, 125, 0.22);
+  border: 1.5px solid var(--border-strong, rgba(0, 0, 0, 0.18));
   border-radius: 18px;
   padding: 1.5rem;
   margin-bottom: 1.75rem;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04);
 }
 
 .selector-title {
   font-size: 1.3rem;
-  font-weight: 800;
-  color: var(--text, #1e293b);
+  font-weight: 700;
+  color: var(--text, #171c26);
   margin: 0 0 0.35rem;
 }
 
@@ -627,8 +669,8 @@ const copiarLink = async () => {
   display: block;
   font-size: 0.95rem;
   font-weight: 700;
-  color: var(--text, #1e293b);
-  margin-bottom: 0.4rem;
+  color: var(--text, #171c26);
+  margin-bottom: 0.45rem;
 }
 
 .selector-input {
@@ -637,37 +679,44 @@ const copiarLink = async () => {
   min-height: 48px;
   padding: 0.6rem 0.9rem;
   border-radius: 12px;
-  border: 2px solid #94a3b8;
-  background: #ffffff;
-  color: #1e293b;
+  border: 1.5px solid var(--border-strong, rgba(0, 0, 0, 0.28));
+  background: var(--surface, #ffffff);
+  color: var(--text, #171c26);
   font-size: 1rem;
   font-family: inherit;
-}
-
-.selector-input:focus-visible {
-  outline: 3px solid var(--primary, #86007D);
-  outline-offset: 2px;
+  font-weight: 600;
 }
 
 .selector-hint {
   margin: 0.45rem 0 0;
-  font-size: 0.85rem;
-  color: var(--text-muted, #475569);
+  font-size: 0.86rem;
+  color: var(--text-muted, #475466);
+  max-width: 68ch;
 }
 
 .state-empty {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
   margin: 1.25rem 0 0;
-  padding: 1rem;
+  padding: 0.95rem 1.05rem;
   border-radius: 12px;
-  background: rgba(134, 0, 125, 0.05);
-  color: var(--text, #334155);
+  background: var(--surface-elevated, #f1f5f9);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  color: var(--text, #171c26);
   font-size: 0.95rem;
+  max-width: 68ch;
+}
+
+.state-empty-icon {
+  color: var(--primary-ink, #86007d);
+  flex-shrink: 0;
 }
 
 .state-card {
-  margin-top: 1.25rem;
-  padding-top: 1.25rem;
-  border-top: 1.5px solid rgba(134, 0, 125, 0.15);
+  margin-top: 1.35rem;
+  padding-top: 1.35rem;
+  border-top: 1px solid var(--border, rgba(0, 0, 0, 0.12));
 }
 
 .state-card-header {
@@ -681,53 +730,81 @@ const copiarLink = async () => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 46px;
-  height: 46px;
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--primary, #86007D), #a3365f);
+  background: var(--primary, #86007d);
   color: #ffffff;
-  font-weight: 900;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
 .state-name {
   font-size: 1.3rem;
-  font-weight: 800;
-  color: var(--text, #1e293b);
+  font-weight: 700;
+  color: var(--text, #171c26);
   margin: 0;
 }
 
-.state-name:focus {
-  outline: none;
+/* Alternador Capital / Outra cidade */
+.city-scope-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.15rem;
 }
 
-.state-name:focus-visible {
-  outline: 3px solid var(--primary, #86007D);
-  outline-offset: 3px;
-  border-radius: 4px;
+.city-scope-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border-radius: 9999px;
+  border: 1.5px solid var(--border-strong, rgba(0, 0, 0, 0.2));
+  background: var(--surface, #ffffff);
+  color: var(--text, #171c26);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.city-scope-btn:hover {
+  border-color: var(--primary-ink, #86007d);
+  color: var(--primary-ink, #86007d);
+}
+
+.city-scope-btn.is-active {
+  background: var(--primary, #86007d);
+  border-color: var(--primary, #86007d);
+  color: #ffffff;
 }
 
 .state-details {
-  margin: 0 0 1rem;
+  margin: 0 0 1.15rem;
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.9rem;
 }
 
 .state-detail-row dt {
-  font-size: 0.78rem;
-  font-weight: 800;
+  font-size: 0.8rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.4px;
-  color: var(--primary, #86007D);
-  margin-bottom: 0.2rem;
+  letter-spacing: 0.04em;
+  color: var(--primary-ink, #86007d);
+  margin-bottom: 0.25rem;
 }
 
 .state-detail-row dd {
   margin: 0;
   font-size: 0.98rem;
-  color: var(--text, #334155);
-  line-height: 1.55;
+  color: var(--text, #171c26);
+  line-height: 1.6;
+  max-width: 68ch;
 }
 
 .state-how-list {
@@ -735,103 +812,116 @@ const copiarLink = async () => {
   padding-left: 1.15rem;
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.35rem;
 }
 
 .btn-official {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  min-height: 44px;
-  padding: 0.65rem 1.2rem;
+  min-height: 46px;
+  padding: 0.65rem 1.3rem;
   border-radius: 9999px;
-  background: var(--primary, #86007D);
+  background: var(--primary, #86007d);
   color: #ffffff;
-  font-weight: 800;
+  font-weight: 700;
   text-decoration: none;
   margin-bottom: 1rem;
+  transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
 .btn-official:hover {
-  filter: brightness(1.08);
+  background: var(--primary-hover, #a8009d);
+  transform: translateY(-1px);
 }
 
 .link-hint {
-  margin: -0.5rem 0 1rem;
-  font-size: 0.86rem;
-  color: var(--text-muted, #475569);
+  margin: -0.45rem 0 1.1rem;
+  font-size: 0.88rem;
+  color: var(--text-muted, #475466);
+  max-width: 68ch;
 }
 
+/* Bloco Outra cidade (corrigido para modo claro + escuro AAA) */
 .other-city {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 0.9rem 1rem;
-  margin-bottom: 1rem;
+  background: var(--surface-elevated, #f1f5f9);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+  border-radius: 14px;
+  padding: 1.05rem 1.15rem;
+  margin-bottom: 1.15rem;
 }
 
 .other-city-title {
   font-size: 1rem;
-  font-weight: 800;
-  color: var(--text, #1e293b);
-  margin: 0 0 0.35rem;
+  font-weight: 700;
+  color: var(--text, #171c26);
+  margin: 0 0 0.4rem;
 }
 
 .other-city p {
-  margin: 0 0 0.35rem;
-  font-size: 0.94rem;
-  color: var(--text, #334155);
-  line-height: 1.55;
+  margin: 0 0 0.45rem;
+  font-size: 0.95rem;
+  color: var(--text-muted, #475466);
+  line-height: 1.6;
+  max-width: 68ch;
 }
 
 .other-city p:last-child {
   margin-bottom: 0;
 }
 
+.other-city strong {
+  color: var(--text, #171c26);
+}
+
 .state-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.65rem;
 }
 
 .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
   min-height: 44px;
   padding: 0.55rem 1.1rem;
   border-radius: 9999px;
-  border: 1.5px solid rgba(134, 0, 125, 0.4);
-  background: #ffffff;
-  color: var(--primary, #86007D);
+  border: 1.5px solid var(--primary-ink, #86007d);
+  background: var(--surface, #ffffff);
+  color: var(--primary-ink, #86007d);
   font-weight: 700;
   font-size: 0.92rem;
   font-family: inherit;
   cursor: pointer;
+  transition: background-color 0.15s ease;
 }
 
 .btn-secondary:hover {
-  background: rgba(134, 0, 125, 0.06);
+  background: rgba(134, 0, 125, 0.08);
 }
 
 .copy-feedback {
-  font-size: 0.88rem;
+  font-size: 0.9rem;
   font-weight: 700;
-  color: #166534;
+  color: var(--success-ink, #166534);
   overflow-wrap: anywhere;
 }
 
-/* Índice */
+/* Índice interno (alvos >= 44px) */
 .page-index {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 1.75rem;
+  gap: 0.55rem;
+  margin-bottom: 2rem;
   font-size: 0.92rem;
 }
 
 .page-index-label {
   font-weight: 700;
-  color: var(--text, #1e293b);
+  color: var(--text, #171c26);
 }
 
 .page-index ul {
@@ -840,47 +930,49 @@ const copiarLink = async () => {
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 
 .page-index a {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
-  padding: 0.3rem 0.8rem;
+  min-height: 44px;
+  padding: 0.45rem 0.95rem;
   border-radius: 9999px;
   background: rgba(134, 0, 125, 0.08);
-  color: var(--primary, #86007D);
+  color: var(--primary-ink, #86007d);
   font-weight: 700;
   text-decoration: none;
+  transition: background-color 0.15s ease;
 }
 
 .page-index a:hover {
-  background: rgba(134, 0, 125, 0.15);
+  background: rgba(134, 0, 125, 0.16);
 }
 
 /* Conteúdo */
 .info-card {
   background: var(--surface, #ffffff);
-  border: 1px solid rgba(134, 0, 125, 0.16);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
   border-radius: 18px;
   padding: 1.5rem 1.75rem;
   margin-bottom: 2rem;
-  scroll-margin-top: 1rem;
 }
 
 .card-title,
 .section-title {
-  font-size: 1.35rem;
-  font-weight: 800;
-  color: var(--text, #1e293b);
+  font-size: 1.38rem;
+  font-weight: 700;
+  color: var(--text, #171c26);
   margin: 0 0 0.75rem;
+  text-wrap: balance;
 }
 
 .card-text {
   font-size: 1rem;
-  color: var(--text-muted, #475569);
+  color: var(--text-muted, #475466);
   line-height: 1.65;
+  max-width: 68ch;
   margin: 0 0 0.75rem;
 }
 
@@ -890,15 +982,20 @@ const copiarLink = async () => {
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
-  color: var(--text-muted, #475569);
+  color: var(--text-muted, #475466);
   font-size: 0.96rem;
   line-height: 1.6;
+}
+
+.card-list li {
+  max-width: 68ch;
 }
 
 .card-note {
   margin: 0.85rem 0 0;
   font-size: 0.9rem;
-  color: var(--text-muted, #475569);
+  color: var(--text-muted, #475466);
+  max-width: 68ch;
 }
 
 .guide-section {
@@ -916,11 +1013,11 @@ const copiarLink = async () => {
 
 .step-card {
   display: flex;
-  gap: 0.9rem;
+  gap: 0.95rem;
   background: var(--surface, #ffffff);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 14px;
-  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border-radius: 16px;
+  padding: 1.2rem 1.3rem;
 }
 
 .step-number {
@@ -929,30 +1026,34 @@ const copiarLink = async () => {
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: 50%;
+  border-radius: 9999px;
   background: rgba(134, 0, 125, 0.12);
-  color: var(--primary, #86007D);
-  font-weight: 800;
+  color: var(--primary-ink, #86007d);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
 .step-title {
   font-size: 1.05rem;
   font-weight: 700;
-  color: var(--text, #1e293b);
-  margin: 0.2rem 0 0.35rem;
+  color: var(--text, #171c26);
+  margin: 0.15rem 0 0.35rem;
 }
 
 .step-text {
   font-size: 0.95rem;
   color: var(--text-muted, #475466);
-  line-height: 1.55;
+  line-height: 1.6;
+  max-width: 68ch;
   margin: 0;
 }
 
 .step-text a {
-  color: var(--primary, #86007D);
+  color: var(--primary-ink, #86007d);
   font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .docs-details,
@@ -964,15 +1065,15 @@ const copiarLink = async () => {
 .legal-details summary {
   cursor: pointer;
   font-weight: 700;
-  color: var(--primary, #86007D);
-  min-height: 36px;
+  color: var(--primary-ink, #86007d);
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 0.5rem;
   list-style: none;
   text-decoration: underline;
   text-underline-offset: 3px;
-  text-decoration-thickness: 1px;
+  text-decoration-thickness: 1.5px;
 }
 
 .docs-details summary::-webkit-details-marker,
@@ -980,7 +1081,6 @@ const copiarLink = async () => {
   display: none;
 }
 
-/* Seta: ▸ fechado (aponta para a direita) / ▾ aberto (aponta para baixo) */
 .docs-details summary::before,
 .legal-details summary::before {
   content: '';
@@ -999,130 +1099,164 @@ const copiarLink = async () => {
   transform: rotate(45deg);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .docs-details summary::before,
-  .legal-details summary::before {
-    transition: none;
-  }
-}
-
-.docs-details summary:hover,
-.legal-details summary:hover {
-  text-decoration-thickness: 2px;
-}
-
-.docs-details[open] summary {
+.docs-details[open] summary,
+.legal-details[open] summary {
   margin-bottom: 0.6rem;
 }
 
-/* Regras de uso */
+/* Regras de uso (adaptado claro + escuro) */
 .warning-banner {
-  background: #fffbeb;
-  border: 1.5px solid #fde68a;
+  background: var(--warning-bg, #fffbeb);
+  border: 1.5px solid var(--warning-border, #d97706);
   border-radius: 18px;
   padding: 1.5rem 1.75rem;
   margin-bottom: 2rem;
-  scroll-margin-top: 1rem;
+}
+
+.warning-header {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.9rem;
+}
+
+.warning-icon {
+  color: var(--warning-title, #92400e);
+  flex-shrink: 0;
 }
 
 .warning-title {
   font-size: 1.3rem;
-  font-weight: 800;
-  color: #92400e;
-  margin: 0 0 0.85rem;
+  font-weight: 700;
+  color: var(--warning-title, #92400e);
+  margin: 0;
 }
 
 .warning-list {
   margin: 0;
   padding-left: 1.25rem;
-  color: #78350f;
+  color: var(--warning-text, #78350f);
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.65rem;
 }
 
 .warning-list li {
   font-size: 0.96rem;
   line-height: 1.6;
+  max-width: 68ch;
 }
 
 /* Base legal */
 .legal-section {
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 0.6rem 1.1rem 0.9rem;
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+  border-radius: 16px;
+  padding: 0.65rem 1.25rem 0.95rem;
   margin-bottom: 2rem;
   background: var(--surface, #ffffff);
-  scroll-margin-top: 1rem;
-}
-
-.legal-details[open] summary {
-  margin-bottom: 0.6rem;
 }
 
 /* Chamada para o Multei */
-.feedback-cta-card {
-  background: linear-gradient(135deg, #1e293b, #0f172a);
-  color: #ffffff;
+.action-cta-card {
+  background: var(--surface, #ffffff);
+  border: 1.5px solid var(--border-strong, rgba(0, 0, 0, 0.16));
   border-radius: 20px;
   padding: 2rem 1.75rem;
-  text-align: center;
 }
 
-.feedback-title {
-  font-size: clamp(1.3rem, 3vw, 1.65rem);
-  font-weight: 800;
-  color: #ffffff;
+.action-cta-title {
+  font-size: clamp(1.3rem, 2.8vw, 1.65rem);
+  font-weight: 700;
+  color: var(--text, #171c26);
   margin: 0 0 0.6rem;
 }
 
-.feedback-desc {
+.action-cta-desc {
   font-size: 1rem;
-  color: #cbd5e1;
-  max-width: 560px;
-  margin: 0 auto 1.4rem;
+  color: var(--text-muted, #475466);
+  max-width: 64ch;
+  margin: 0 0 1.35rem;
   line-height: 1.6;
 }
 
-.btn-feedback-form {
+.btn-cta-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 48px;
-  background: linear-gradient(135deg, var(--primary, #86007D), #a3365f);
-  color: #ffffff;
-  font-weight: 800;
-  padding: 0.85rem 1.5rem;
+  gap: 0.55rem;
+  min-height: 46px;
+  padding: 0.75rem 1.5rem;
   border-radius: 9999px;
+  background: var(--primary, #86007d);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.96rem;
   text-decoration: none;
+  transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
-.breadcrumb a:focus-visible,
-.btn-official:focus-visible,
-.btn-secondary:focus-visible,
-.page-index a:focus-visible,
-.step-text a:focus-visible,
-.docs-details summary:focus-visible,
-.legal-details summary:focus-visible,
-.btn-feedback-form:focus-visible {
-  outline: 3px solid var(--primary, #86007D);
-  outline-offset: 2px;
+.btn-cta-primary:hover {
+  background: var(--primary-hover, #a8009d);
+  transform: translateY(-1px);
 }
 
-.feedback-cta-card .btn-feedback-form:focus-visible {
-  outline-color: #ffffff;
+/* Modo escuro — Manual da Marca AAA */
+:global([data-theme="dark"] .selector-input) {
+  color-scheme: dark;
+  background: #0f121a;
+  color: #f8fafc;
+}
+
+:global([data-theme="dark"] .state-uf) {
+  background: #f687d4;
+  color: #0f121a;
+}
+
+:global([data-theme="dark"] .city-scope-btn.is-active),
+:global([data-theme="dark"] .btn-official),
+:global([data-theme="dark"] .btn-cta-primary) {
+  background: #f687d4;
+  border-color: #f687d4;
+  color: #0f121a;
+}
+
+:global([data-theme="dark"] .btn-official:hover),
+:global([data-theme="dark"] .btn-cta-primary:hover) {
+  background: #fbb8e6;
+}
+
+:global([data-theme="dark"] .btn-secondary:hover) {
+  background: rgba(246, 135, 212, 0.14);
+}
+
+:global([data-theme="dark"] .page-index a) {
+  background: rgba(246, 135, 212, 0.14);
+}
+
+:global([data-theme="dark"] .page-index a:hover) {
+  background: rgba(246, 135, 212, 0.24);
+}
+
+:global([data-theme="dark"] .step-number) {
+  background: rgba(246, 135, 212, 0.16);
+}
+
+@media (max-width: 960px) {
+  #sec-estado,
+  #sec-direito,
+  #sec-como-pedir,
+  #sec-regras,
+  #sec-base-legal {
+    scroll-margin-top: 84px;
+  }
 }
 
 @media (max-width: 640px) {
-  .credencial-page {
-    padding: 1rem 1rem 3rem;
-  }
-
   .selector-card,
   .info-card,
   .warning-banner,
-  .feedback-cta-card {
-    padding: 1.2rem 1.05rem;
+  .action-cta-card {
+    padding: 1.25rem 1.1rem;
   }
 
   .selector-input {
@@ -1130,9 +1264,19 @@ const copiarLink = async () => {
   }
 
   .btn-official,
-  .btn-feedback-form {
+  .btn-cta-primary {
     width: 100%;
     justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-details summary::before,
+  .legal-details summary::before,
+  .city-scope-btn,
+  .btn-official,
+  .btn-cta-primary {
+    transition: none;
   }
 }
 </style>

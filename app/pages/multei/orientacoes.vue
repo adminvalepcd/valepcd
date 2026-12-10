@@ -1,52 +1,34 @@
 <template>
-  <div class="orientacoes-page container">
-    <!-- Botão Voltar para o Mapa Multei no topo da tela -->
-    <div class="top-nav-bar">
-      <NuxtLink :to="multeiRoute('/multei')" class="btn-back-multei" title="Voltar para o mapa interativo do Multei">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-          stroke-linecap="round" stroke-linejoin="round" class="back-icon" aria-hidden="true">
-          <line x1="19" y1="12" x2="5" y2="12"></line>
-          <polyline points="12 19 5 12 12 5"></polyline>
-        </svg>
-        <span>Voltar para a página Multei</span>
-      </NuxtLink>
-    </div>
-
-    <!-- Cabeçalho da página de orientações -->
-    <MulteiBrandLogo />
+  <MulteiInfoShell active="orientacoes">
     <header class="hero-header">
-      <div class="badge-group">
-        <span class="badge-pill">Guia de uso</span>
-        <span class="badge-pill">Anônimo e gratuito</span>
-      </div>
       <h1 class="page-title">
-        Como usar o <span class="gradient-text">Multei</span>
+        Como usar o <span class="brand-accent">Multei</span>
       </h1>
       <p class="page-subtitle">
-        Registre em poucos passos uma vaga PcD ocupada sem direito ou problemas de mobilidade urbana (calçadas esburacadas, falta de rampas etc.).
-        Veja como tirar a foto certa e acompanhar o que acontece depois. O registro é anônimo e a sua privacidade é protegida.
+        Registre em poucos passos uma vaga PcD ou de pessoa idosa ocupada sem direito, ou problemas de mobilidade
+        urbana (calçadas esburacadas, falta de rampas etc.). O registro é gratuito, anônimo e protege sua privacidade.
       </p>
     </header>
 
     <!-- 1. O que é o Multei -->
     <section class="info-card" aria-labelledby="sec-about">
       <div class="info-card-header">
-        <span class="info-icon" aria-hidden="true">🛡️</span>
-        <div>
-          <span class="section-tag">O projeto</span>
-          <h2 id="sec-about" class="card-title">O que é o Multei?</h2>
-        </div>
+        <span class="icon-circle" aria-hidden="true">
+          <MulteiIcon name="shield-check" :size="22" />
+        </span>
+        <h2 id="sec-about" class="card-title">O que é o Multei?</h2>
       </div>
       <p class="card-text">
-        O <strong>Multei</strong> é um mapa colaborativo da ONG <strong>Vale PcD</strong>. Qualquer pessoa pode registrar
-        o uso irregular de vagas exclusivas e os problemas de mobilidade urbana (calçadas esburacadas, falta de rampas etc.). Os registros viram dados públicos
-        que ajudam a cobrar fiscalização e melhorias, <strong>sem expor ninguém</strong>.
+        O <strong>Multei</strong> é um mapa colaborativo da ONG <strong>Vale PcD</strong>. Qualquer pessoa pode
+        registrar o uso irregular de vagas exclusivas e problemas de mobilidade urbana (calçadas esburacadas, falta de
+        rampas etc.). Os registros viram dados públicos que ajudam a cobrar fiscalização e melhorias,
+        <strong>sem expor ninguém</strong>.
       </p>
       <p class="card-text">
-        Antes de qualquer foto aparecer no mapa, a nossa Inteligência Artificial <strong>desfoca automaticamente placas de
-        veículos e rostos de pessoas</strong>. Você não precisa criar conta nem informar seus dados.
+        Antes de qualquer foto aparecer no mapa, o sistema <strong>desfoca automaticamente placas de veículos e rostos
+        de pessoas</strong>. Você não precisa criar conta nem informar seus dados.
       </p>
-      <p class="card-text">
+      <p class="card-text is-notice">
         <strong>Importante:</strong> o Multei não aplica multas e não substitui a fiscalização oficial. Para pedir
         fiscalização na hora, procure o órgão de trânsito da sua cidade.
       </p>
@@ -55,150 +37,148 @@
     <!-- 2. O que dá para registrar -->
     <section class="guide-section" aria-labelledby="sec-types">
       <div class="section-heading">
-        <span class="section-tag">Tipos de ocorrência</span>
         <h2 id="sec-types" class="section-title">O que dá para registrar</h2>
+        <p class="section-lead">
+          O mapa recebe dois grandes grupos de ocorrências ligadas à acessibilidade e ao direito de ir e vir.
+        </p>
       </div>
+
       <div class="category-grid">
-        <div class="category-card">
-          <span class="category-card-icon" aria-hidden="true">♿</span>
+        <article class="category-card">
+          <span class="icon-circle is-purple" aria-hidden="true">
+            <MulteiIcon name="car" :size="22" />
+          </span>
           <h3 class="step-title">Infração de trânsito</h3>
           <p class="step-text">
             Carro sem credencial em vaga exclusiva para pessoa com deficiência ou pessoa idosa, carro parado em área
             zebrada ou sobre a faixa de pedestres.
           </p>
-        </div>
-        <div class="category-card">
-          <span class="category-card-icon" aria-hidden="true">🚧</span>
+        </article>
+
+        <article class="category-card">
+          <span class="icon-circle is-orange" aria-hidden="true">
+            <MulteiIcon name="alert-triangle" :size="22" />
+          </span>
           <h3 class="step-title">Mobilidade urbana</h3>
           <p class="step-text">
-            Calçada irregular ou quebrada, obstáculos no caminho, obras sem passagem segura, falta de rampa ou de outros
-            itens de acessibilidade.
+            Calçada irregular ou quebrada, obstáculos no caminho, obras sem passagem segura, falta de rampa ou de
+            outros itens de acessibilidade.
           </p>
-        </div>
+        </article>
+      </div>
+
+      <div class="cross-link-row">
+        <NuxtLink :to="multeiRoute('/multei/o-que-registrar')" class="cross-link">
+          <span>Ver todos os casos aceitos, regra de shoppings e base legal</span>
+          <MulteiIcon name="arrow-right" :size="16" />
+        </NuxtLink>
       </div>
     </section>
 
-    <!-- 3. Passo a passo e foto ideal -->
+    <!-- 3. Passo a passo -->
     <section class="guide-section" aria-labelledby="sec-how-to">
       <div class="section-heading">
-        <span class="section-tag">Passo a passo</span>
         <h2 id="sec-how-to" class="section-title">Como registrar uma ocorrência</h2>
       </div>
 
-      <div class="steps-grid">
-        <div class="step-card">
-          <span class="step-number">1</span>
+      <ol class="steps-grid">
+        <li class="step-card">
+          <span class="step-number" aria-hidden="true">1</span>
           <h3 class="step-title">Toque em “Registrar”</h3>
           <p class="step-text">
-            No mapa, toque no botão roxo “Registrar” e escolha o tipo de ocorrência. A localização (GPS) só é pedida
-            quando você toca em “Registrar” ou em “Ativar GPS”, nunca ao abrir a página.
+            No mapa, toque no botão “Registrar” e escolha o tipo de ocorrência. A localização (GPS) só é pedida quando
+            você toca em “Registrar” ou em “Ativar GPS”, nunca ao abrir a página.
           </p>
-        </div>
+        </li>
 
-        <div class="step-card">
-          <span class="step-number">2</span>
+        <li class="step-card">
+          <span class="step-number" aria-hidden="true">2</span>
           <h3 class="step-title">Tire ou envie a foto</h3>
-          <p class="step-text">Use a câmera na hora ou escolha uma foto da galeria. Veja abaixo como fazer a foto ideal.</p>
-        </div>
+          <p class="step-text">
+            Use a câmera na hora ou escolha uma foto da galeria. Confira abaixo os exemplos visuais de enquadramento.
+          </p>
+        </li>
 
-        <div class="step-card">
-          <span class="step-number">3</span>
+        <li class="step-card">
+          <span class="step-number" aria-hidden="true">3</span>
           <h3 class="step-title">Aguarde a análise</h3>
-          <p class="step-text">Em poucos segundos, a IA confere a foto e desfoca placas e rostos.</p>
-        </div>
+          <p class="step-text">
+            Em poucos segundos, a validação automática confere a foto e desfoca placas e rostos.
+          </p>
+        </li>
 
-        <div class="step-card">
-          <span class="step-number">4</span>
+        <li class="step-card">
+          <span class="step-number" aria-hidden="true">4</span>
           <h3 class="step-title">Confira o local e conclua</h3>
           <p class="step-text">
             Veja se o pino está no lugar certo (com o GPS ativo, ele já vem preenchido) e conclua. A ocorrência aparece
             no mapa.
           </p>
-        </div>
-      </div>
+        </li>
+      </ol>
     </section>
 
+    <!-- 4. Foto ideal com ilustrações acessíveis -->
     <section class="guide-section" aria-labelledby="sec-photo">
-      <div class="photo-tip-box">
-        <div class="photo-tip-badge"><span aria-hidden="true">📸</span> Dica de ouro</div>
-        <h2 id="sec-photo" class="photo-tip-title">O que deve aparecer na foto?</h2>
-        <p class="photo-tip-desc">
-          A melhor foto mostra <strong>o problema e o contexto ao mesmo tempo</strong>. Em vagas, por exemplo, mostre o
-          veículo estacionado <strong>junto com a placa de sinalização PcD ou a pintura no chão</strong>.
+      <div class="section-heading">
+        <h2 id="sec-photo" class="section-title">O que deve aparecer na foto?</h2>
+        <p class="section-lead">
+          A melhor foto mostra <strong>o problema e o contexto ao mesmo tempo</strong>. Em vagas, mostre o veículo
+          estacionado <strong>junto com a placa de sinalização PcD ou a pintura no chão</strong>.
         </p>
-        <div class="photo-comparison-grid">
-          <div class="comparison-item is-good">
-            <div class="comparison-status"><span aria-hidden="true">✅</span> Foto recomendada</div>
-            <p>
-              Mostra o carro ocupando a vaga <strong>e</strong> o símbolo de acessibilidade, no asfalto ou na placa ao
-              fundo. Em mobilidade urbana, mostre o obstáculo e um pouco da rua em volta.
-            </p>
-          </div>
-          <div class="comparison-item is-bad">
-            <div class="comparison-status"><span aria-hidden="true">⚠️</span> Foto que pode ser recusada</div>
-            <p>
-              Foto muito fechada, só no para-choque ou no vidro, sem mostrar que o local é uma vaga reservada. Fotos
-              escuras ou tremidas também dificultam a análise.
-            </p>
-          </div>
-        </div>
-        <div class="second-photo-tip-card">
-          <div class="comparison-status"><span aria-hidden="true">➕</span> Segunda foto (infração de trânsito)</div>
-          <p>
-            Se a 1ª foto mostra só a <strong>traseira do carro</strong> (exceto motos), toque em
-            <strong>“<span aria-hidden="true">➕</span> Adicionar outra”</strong> e fotografe a <strong>frente, mostrando o
-            painel sem a credencial</strong>. Isso dá mais credibilidade à ocorrência.
-          </p>
-          <p class="mt-2">
-            As duas fotos precisam ser de <strong>ângulos diferentes</strong> e mostrar a <strong>placa legível</strong>.
-            A IA confere se é o mesmo veículo e depois desfoca placas e rostos. Esses dados <strong>não são salvos</strong>.
-          </p>
-        </div>
       </div>
+
+      <MulteiPhotoFramingGuides />
     </section>
 
-    <!-- 4. Depois do registro -->
+    <!-- 5. Depois do registro -->
     <section class="guide-section" aria-labelledby="sec-after">
       <div class="section-heading">
-        <span class="section-tag">Depois do registro</span>
         <h2 id="sec-after" class="section-title">Acompanhe e ajude a manter o mapa certo</h2>
       </div>
-      <div class="steps-grid">
-        <div class="step-card">
-          <span class="category-card-icon" aria-hidden="true">✅</span>
+
+      <div class="after-grid">
+        <article class="step-card">
+          <span class="icon-circle is-green" aria-hidden="true">
+            <MulteiIcon name="check-circle" :size="20" />
+          </span>
           <h3 class="step-title">Problema resolvido</h3>
           <p class="step-text">
             Passou por um problema de mobilidade urbana que já foi consertado? Abra a ocorrência, toque em “Problema
-            resolvido” e envie uma foto atual do local. A correção é confirmada pelo órgão responsável ou pela moderação.
+            resolvido” e envie uma foto atual do local. A correção é confirmada pelo órgão responsável ou pela
+            moderação.
           </p>
-        </div>
-        <div class="step-card">
-          <span class="category-card-icon" aria-hidden="true">📬</span>
+        </article>
+
+        <article class="step-card">
+          <span class="icon-circle is-blue" aria-hidden="true">
+            <MulteiIcon name="bell" :size="20" />
+          </span>
           <h3 class="step-title">Me avise quando resolver</h3>
           <p class="step-text">
             Nas ocorrências de mobilidade urbana, deixe seu e-mail e receba <strong>um único aviso</strong> quando o
             problema for resolvido. O e-mail é guardado de forma protegida e apagado logo depois do aviso.
           </p>
-        </div>
-        <div class="step-card">
-          <span class="category-card-icon" aria-hidden="true">🚩</span>
+        </article>
+
+        <article class="step-card">
+          <span class="icon-circle is-orange" aria-hidden="true">
+            <MulteiIcon name="flag" :size="20" />
+          </span>
           <h3 class="step-title">Reportar ocorrência</h3>
           <p class="step-text">
             Viu uma placa ou um rosto sem desfoque, um registro duplicado ou um endereço errado? Abra a ocorrência e
             toque em “Reportar ocorrência”. Em casos de privacidade, a foto fica oculta até a moderação revisar.
           </p>
-        </div>
+        </article>
       </div>
     </section>
 
-    <!-- 5. Bom saber -->
+    <!-- 6. Segurança e funcionamento -->
     <section class="warning-banner" aria-labelledby="sec-limits">
       <div class="warning-header">
-        <span class="warning-icon" aria-hidden="true">💡</span>
-        <div>
-          <span class="warning-tag">Bom saber</span>
-          <h2 id="sec-limits" class="warning-title">Segurança e funcionamento</h2>
-        </div>
+        <MulteiIcon name="info" :size="22" class="warning-icon" />
+        <h2 id="sec-limits" class="warning-title">Segurança e funcionamento</h2>
       </div>
 
       <ul class="warning-list">
@@ -207,12 +187,12 @@
           para tirar a foto. Fotografe de um lugar seguro.
         </li>
         <li>
-          <strong>A IA pode errar:</strong> às vezes uma foto válida é recusada ou a análise demora um pouco mais. Se
-          isso acontecer, tente de outro ângulo, com mais luz e mostrando a sinalização.
+          <strong>A validação automática pode errar:</strong> às vezes uma foto válida é recusada ou a análise demora
+          um pouco mais. Se isso acontecer, tente de outro ângulo, com mais luz e mostrando a sinalização.
         </li>
         <li>
-          <strong>Por que aparece anúncio:</strong> a análise das fotos por IA tem custo. Para manter o Multei gratuito,
-          um anúncio curto pode aparecer entre um registro e outro, nunca no meio de um registro comum.
+          <strong>Por que aparece anúncio:</strong> a análise automática das fotos tem custo. Para manter o Multei
+          gratuito, um anúncio curto pode aparecer entre um registro e outro, nunca no meio de um registro comum.
         </li>
         <li>
           <strong>Tem direito à vaga e ainda não tem a credencial?</strong>{{ ' ' }}
@@ -221,41 +201,46 @@
       </ul>
     </section>
 
-    <!-- 6. Fale com a gente -->
-    <section class="feedback-cta-card" aria-labelledby="sec-feedback">
-      <div class="feedback-content">
-        <span class="feedback-badge"><span aria-hidden="true">💬</span> Sua opinião constrói o Multei</span>
-        <h2 id="sec-feedback" class="feedback-title">Encontrou um erro ou tem uma sugestão?</h2>
-        <p class="feedback-desc">
-          Conte para a gente o que funcionou, o que deu errado e o que podemos melhorar. O formulário é rápido e
-          <strong>100% anônimo</strong>.
-        </p>
-        <div class="feedback-actions">
-          <a
-            href="https://forms.gle/NiC1PMVnJEdXajjs8"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="btn-feedback-form"
-          >
-            <span><span aria-hidden="true">📝</span> Enviar sugestão anônima</span>
-            <NewWindowIcon />
-            <span class="sr-only">(abre em nova aba)</span>
-          </a>
+    <!-- 7. Próximo passo: Mapa em destaque + feedback secundário -->
+    <section class="action-cta-card" aria-labelledby="sec-cta">
+      <h2 id="sec-cta" class="action-cta-title">Pronto para registrar no mapa?</h2>
+      <p class="action-cta-desc">
+        Abra o mapa interativo para consultar barreiras perto de você ou fazer um registro anônimo. Encontrou um erro
+        ou tem uma sugestão? Você também pode enviar um feedback rápido sem se identificar.
+      </p>
+      <div class="action-cta-buttons">
+        <NuxtLink :to="multeiRoute('/multei')" class="btn-cta-primary">
+          <MulteiIcon name="map" :size="18" />
+          <span>Abrir mapa e registrar</span>
+        </NuxtLink>
 
-          <NuxtLink :to="multeiRoute('/multei')" class="btn-return-secondary">
-            Voltar para o mapa
-          </NuxtLink>
-        </div>
+        <a
+          href="https://forms.gle/NiC1PMVnJEdXajjs8"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn-cta-secondary"
+        >
+          <MulteiIcon name="message-square" :size="18" />
+          <span>Enviar sugestão anônima</span>
+          <NewWindowIcon />
+        </a>
       </div>
     </section>
-  </div>
+  </MulteiInfoShell>
 </template>
 
-<script setup>
-import { resolveMulteiRoutePath } from '~/utils/multeiStandalone';
+<script setup lang="ts">
+import { isMulteiAppRoute, resolveMulteiRoutePath } from '~/utils/multeiStandalone';
 
 const route = useRoute();
-const multeiRoute = (target) => resolveMulteiRoutePath(target, route.path);
+const localePath = useLocalePath();
+
+const multeiRoute = (target: string) => {
+  if (isMulteiAppRoute(route.path)) {
+    return resolveMulteiRoutePath(target, route.path);
+  }
+  return localePath(target);
+};
 
 useHead({
   title: 'Como usar o Multei: guia para registrar ocorrências | Vale PcD',
@@ -278,371 +263,252 @@ useMulteiSeo({
 </script>
 
 <style scoped>
-.orientacoes-page {
-  max-width: 920px;
-  margin: 0 auto;
-  padding: 2rem 1.25rem 4.5rem;
-}
-
-.top-nav-bar {
-  margin-bottom: 2rem;
-}
-
-.btn-back-multei {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  background: var(--surface, #ffffff);
-  color: var(--primary, #86007D);
-  font-weight: 700;
-  font-size: 0.95rem;
-  padding: 0.65rem 1.25rem;
-  border-radius: 9999px;
-  text-decoration: none;
-  border: 1.5px solid rgba(134, 0, 125, 0.25);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
-  transition: all 0.2s ease;
-}
-
-.btn-back-multei:hover {
-  background: var(--primary, #86007D);
-  color: #ffffff;
-  transform: translateX(-3px);
-  box-shadow: 0 6px 16px rgba(134, 0, 125, 0.25);
-}
-
-.back-icon {
-  width: 18px;
-  height: 18px;
-}
-
 .hero-header {
-  text-align: center;
-  margin-bottom: 2.5rem;
-}
-
-.badge-group {
-  display: flex;
-  justify-content: center;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-  margin-bottom: 1rem;
-}
-
-.badge-pill {
-  display: inline-block;
-  background: rgba(134, 0, 125, 0.1);
-  color: var(--primary, #86007D);
-  font-weight: 700;
-  font-size: 0.78rem;
-  padding: 0.35rem 0.9rem;
-  border-radius: 9999px;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-}
-
-/* Tipos de ocorrência */
-.category-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1rem;
-}
-
-.category-card {
-  background: var(--surface, #ffffff);
-  border: 1px solid rgba(134, 0, 125, 0.16);
-  border-left: 5px solid var(--primary, #86007D);
-  border-radius: 14px;
-  padding: 1.25rem 1.3rem;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
-}
-
-.category-card-icon {
-  display: block;
-  font-size: 1.7rem;
-  line-height: 1;
-  margin-bottom: 0.6rem;
-}
-
-.inline-link {
-  color: #78350f;
-  font-weight: 800;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.inline-link:hover {
-  text-decoration-thickness: 2px;
+  margin-bottom: 2.25rem;
 }
 
 .page-title {
-  font-size: clamp(1.9rem, 4vw, 2.65rem);
-  font-weight: 800;
-  color: var(--text, #1e293b);
-  line-height: 1.2;
-  margin-bottom: 1rem;
+  font-size: clamp(1.85rem, 4vw, 2.55rem);
+  font-weight: 700;
+  color: var(--text, #171c26);
+  line-height: 1.18;
+  margin: 0 0 0.85rem;
+  text-wrap: balance;
 }
 
-.gradient-text {
-  background: linear-gradient(135deg, var(--primary, #86007D), #bf4848);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+.brand-accent {
+  color: var(--primary-ink, #86007d);
 }
 
 .page-subtitle {
-  font-size: 1.08rem;
+  font-size: 1.05rem;
   color: var(--text-muted, #475466);
-  max-width: 720px;
-  margin: 0 auto;
+  max-width: 68ch;
+  margin: 0;
   line-height: 1.65;
 }
 
-/* Card Sobre o Multei */
+/* Card "O que é o Multei" */
 .info-card {
   background: var(--surface, #ffffff);
-  border: 1px solid rgba(134, 0, 125, 0.16);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
   border-radius: 18px;
-  padding: 1.75rem 2rem;
-  margin-bottom: 3rem;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04);
+  padding: 1.75rem;
+  margin-bottom: 2.75rem;
 }
 
 .info-card-header {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 0.85rem;
   margin-bottom: 1rem;
 }
 
-.info-icon {
-  font-size: 2.2rem;
-  line-height: 1;
+.icon-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(134, 0, 125, 0.1);
+  color: var(--primary-ink, #86007d);
+  flex-shrink: 0;
 }
 
-.section-tag {
-  display: block;
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
-  color: var(--primary, #86007D);
-  margin-bottom: 0.15rem;
+.icon-circle.is-purple {
+  background: rgba(134, 0, 125, 0.12);
+  color: var(--primary-ink, #86007d);
+}
+
+.icon-circle.is-orange {
+  background: rgba(200, 120, 68, 0.16);
+  color: #9a3412;
+}
+
+.icon-circle.is-green {
+  background: rgba(80, 164, 86, 0.15);
+  color: var(--success-ink, #166534);
+}
+
+.icon-circle.is-blue {
+  background: rgba(107, 146, 200, 0.18);
+  color: var(--info-ink, #1e40af);
 }
 
 .card-title {
-  font-size: 1.45rem;
-  font-weight: 800;
-  color: var(--text, #1e293b);
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--text, #171c26);
   margin: 0;
 }
 
 .card-text {
   font-size: 1rem;
-  color: var(--text-muted, #475569);
+  color: var(--text-muted, #475466);
   line-height: 1.65;
-  margin-bottom: 0.85rem;
+  max-width: 68ch;
+  margin: 0 0 0.85rem;
 }
 
 .card-text:last-child {
   margin-bottom: 0;
 }
 
-/* Seção Como Utilizar & Foto Ideal */
+.card-text.is-notice {
+  color: var(--text, #171c26);
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+}
+
+/* Seções de guia */
 .guide-section {
-  margin-bottom: 3rem;
+  margin-bottom: 2.75rem;
 }
 
 .section-heading {
-  margin-bottom: 1.5rem;
-}
-
-.section-title {
-  font-size: 1.55rem;
-  font-weight: 800;
-  color: var(--text, #1e293b);
-  margin-bottom: 0.45rem;
-}
-
-.section-desc {
-  font-size: 1rem;
-  color: var(--text-muted, #475466);
-  line-height: 1.55;
-}
-
-.photo-tip-box {
-  background: linear-gradient(135deg, rgba(134, 0, 125, 0.05), rgba(191, 72, 72, 0.05));
-  border: 2px solid rgba(134, 0, 125, 0.25);
-  border-radius: 18px;
-  padding: 1.75rem;
-  margin-bottom: 2rem;
-}
-
-.photo-tip-badge {
-  display: inline-block;
-  background: var(--primary, #86007D);
-  color: #ffffff;
-  font-weight: 700;
-  font-size: 0.78rem;
-  padding: 0.3rem 0.85rem;
-  border-radius: 9999px;
-  margin-bottom: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.photo-tip-title {
-  font-size: 1.3rem;
-  font-weight: 800;
-  color: var(--text, #1e293b);
-  margin-bottom: 0.5rem;
-}
-
-.photo-tip-desc {
-  font-size: 1.02rem;
-  color: var(--text, #334155);
-  line-height: 1.6;
   margin-bottom: 1.25rem;
 }
 
-.photo-comparison-grid {
+.section-title {
+  font-size: clamp(1.35rem, 2.6vw, 1.65rem);
+  font-weight: 700;
+  color: var(--text, #171c26);
+  margin: 0 0 0.45rem;
+  scroll-margin-top: 104px;
+}
+
+.section-lead {
+  font-size: 1rem;
+  color: var(--text-muted, #475466);
+  line-height: 1.6;
+  max-width: 68ch;
+  margin: 0;
+}
+
+.category-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem;
+}
+
+.category-card {
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border-radius: 16px;
+  padding: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.cross-link-row {
+  margin-top: 1rem;
+}
+
+.cross-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--primary-ink, #86007d);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
+}
+
+.cross-link:hover {
+  opacity: 0.85;
+}
+
+/* Passos */
+.steps-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
 
-.comparison-item {
-  padding: 1.1rem 1.25rem;
-  border-radius: 14px;
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-}
-
-.comparison-item.is-good {
-  border-left: 5px solid #16a34a;
-}
-
-.comparison-item.is-bad {
-  border-left: 5px solid #f59e0b;
-}
-
-.comparison-status {
-  font-weight: 800;
-  font-size: 0.92rem;
-  margin-bottom: 0.4rem;
-  color: var(--text, #1e293b);
-}
-
-.comparison-item p {
-  font-size: 0.92rem;
-  color: var(--text-muted, #475569);
-  line-height: 1.5;
-  margin: 0;
-}
-
-.second-photo-tip-card {
-  margin-top: 1rem;
-  padding: 1.15rem 1.25rem;
-  border-radius: 14px;
-  background: #ffffff;
-  border: 1px solid rgba(134, 0, 125, 0.16);
-  border-left: 5px solid var(--primary, #86007D);
-}
-
-.second-photo-tip-card p {
-  font-size: 0.92rem;
-  color: var(--text-muted, #475569);
-  line-height: 1.55;
-  margin: 0;
-}
-
-.second-photo-tip-card p.mt-2 {
-  margin-top: 0.55rem;
-}
-
-/* Passos em Cards */
-.steps-grid {
+.after-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
 }
 
 .step-card {
   background: var(--surface, #ffffff);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 14px;
-  padding: 1.35rem 1.2rem;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border-radius: 16px;
+  padding: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
 }
 
 .step-number {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
   background: rgba(134, 0, 125, 0.12);
-  color: var(--primary, #86007D);
-  font-weight: 800;
+  color: var(--primary-ink, #86007d);
+  font-weight: 700;
   font-size: 0.95rem;
-  margin-bottom: 0.75rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .step-title {
-  font-size: 1.05rem;
+  font-size: 1.06rem;
   font-weight: 700;
-  color: var(--text, #1e293b);
-  margin-bottom: 0.4rem;
-}
-
-.step-text {
-  font-size: 0.9rem;
-  color: var(--text-muted, #475466);
-  line-height: 1.5;
+  color: var(--text, #171c26);
   margin: 0;
 }
 
-/* Quadro "Bom saber" (segurança e funcionamento) */
+.step-text {
+  font-size: 0.94rem;
+  color: var(--text-muted, #475466);
+  line-height: 1.55;
+  margin: 0;
+  max-width: 65ch;
+}
+
+/* Segurança e funcionamento (adaptado claro + escuro) */
 .warning-banner {
-  background: #fffbeb;
-  border: 1.5px solid #fde68a;
+  background: var(--warning-bg, #fffbeb);
+  border: 1.5px solid var(--warning-border, #d97706);
   border-radius: 18px;
-  padding: 1.75rem 2rem;
-  margin-bottom: 3rem;
+  padding: 1.6rem 1.75rem;
+  margin-bottom: 2.75rem;
 }
 
 .warning-header {
   display: flex;
   align-items: center;
-  gap: 0.9rem;
-  margin-bottom: 1.1rem;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
 }
 
 .warning-icon {
-  font-size: 2rem;
-  line-height: 1;
-}
-
-.warning-tag {
-  display: block;
-  font-size: 0.75rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  color: #b45309;
+  color: var(--warning-title, #92400e);
 }
 
 .warning-title {
-  font-size: 1.35rem;
-  font-weight: 800;
-  color: #92400e;
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--warning-title, #92400e);
   margin: 0;
 }
 
 .warning-list {
   margin: 0;
   padding-left: 1.25rem;
-  color: #78350f;
+  color: var(--warning-text, #78350f);
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -651,111 +517,148 @@ useMulteiSeo({
 .warning-list li {
   font-size: 0.96rem;
   line-height: 1.6;
+  max-width: 68ch;
 }
 
-/* Card de Feedback Anônimo */
-.feedback-cta-card {
-  background: linear-gradient(135deg, #1e293b, #0f172a);
-  color: #ffffff;
-  border-radius: 20px;
-  padding: 2.5rem 2rem;
-  text-align: center;
-  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.22);
-}
-
-.feedback-badge {
-  display: inline-block;
-  background: rgba(255, 255, 255, 0.14);
-  color: #f8fafc;
+.inline-link {
+  color: var(--warning-link, #7c2d12);
   font-weight: 700;
-  font-size: 0.8rem;
-  padding: 0.35rem 0.95rem;
-  border-radius: 9999px;
-  margin-bottom: 1rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.feedback-title {
-  font-size: clamp(1.45rem, 3vw, 1.85rem);
-  font-weight: 800;
-  color: #ffffff;
-  margin-bottom: 0.75rem;
+/* CTA final: Mapa primário + sugestão secundária */
+.action-cta-card {
+  background: var(--surface, #ffffff);
+  border: 1.5px solid var(--border-strong, rgba(0, 0, 0, 0.16));
+  border-radius: 20px;
+  padding: 2rem 1.75rem;
 }
 
-.feedback-desc {
-  font-size: 1.02rem;
-  color: #cbd5e1;
-  max-width: 640px;
-  margin: 0 auto 1.85rem;
-  line-height: 1.65;
+.action-cta-title {
+  font-size: clamp(1.35rem, 2.8vw, 1.7rem);
+  font-weight: 700;
+  color: var(--text, #171c26);
+  margin: 0 0 0.65rem;
 }
 
-.feedback-actions {
+.action-cta-desc {
+  font-size: 1rem;
+  color: var(--text-muted, #475466);
+  max-width: 65ch;
+  margin: 0 0 1.4rem;
+  line-height: 1.6;
+}
+
+.action-cta-buttons {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 1rem;
+  gap: 0.85rem;
   flex-wrap: wrap;
 }
 
-.btn-feedback-form {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  background: linear-gradient(135deg, var(--primary, #86007D), #bf4848);
-  color: #ffffff;
-  font-weight: 800;
-  font-size: 1rem;
-  padding: 0.95rem 1.6rem;
-  border-radius: 9999px;
-  text-decoration: none;
-  box-shadow: 0 10px 25px rgba(134, 0, 125, 0.45);
-  transition: all 0.25s ease;
-}
-
-.btn-feedback-form:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 14px 30px rgba(134, 0, 125, 0.6);
-  filter: brightness(1.06);
-}
-
-.external-icon {
-  width: 18px;
-  height: 18px;
-}
-
-.btn-return-secondary {
+.btn-cta-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.1);
+  gap: 0.55rem;
+  min-height: 46px;
+  padding: 0.75rem 1.5rem;
+  border-radius: 9999px;
+  background: var(--primary, #86007d);
   color: #ffffff;
   font-weight: 700;
-  font-size: 0.95rem;
-  padding: 0.95rem 1.4rem;
-  border-radius: 9999px;
+  font-size: 0.96rem;
   text-decoration: none;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  transition: all 0.2s ease;
+  transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
-.btn-return-secondary:hover {
-  background: rgba(255, 255, 255, 0.2);
+.btn-cta-primary:hover {
+  background: var(--primary-hover, #a8009d);
+  transform: translateY(-1px);
+}
+
+.btn-cta-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 46px;
+  padding: 0.75rem 1.35rem;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--primary-ink, #86007d);
+  border: 1.5px solid var(--primary-ink, #86007d);
+  font-weight: 700;
+  font-size: 0.94rem;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-cta-secondary:hover {
+  background: rgba(134, 0, 125, 0.08);
+}
+
+/* Modo escuro: tintas terciárias oficiais do Manual da Marca */
+:global([data-theme="dark"] .icon-circle) {
+  background: rgba(246, 135, 212, 0.14);
+}
+
+:global([data-theme="dark"] .icon-circle.is-orange) {
+  background: rgba(255, 217, 167, 0.14);
+  color: #ffd9a7;
+}
+
+:global([data-theme="dark"] .icon-circle.is-green) {
+  background: rgba(202, 248, 206, 0.14);
+}
+
+:global([data-theme="dark"] .icon-circle.is-blue) {
+  background: rgba(208, 228, 255, 0.14);
+}
+
+:global([data-theme="dark"] .step-number) {
+  background: rgba(246, 135, 212, 0.16);
+}
+
+:global([data-theme="dark"] .btn-cta-primary) {
+  background: #f687d4;
+  color: #0f121a;
+}
+
+:global([data-theme="dark"] .btn-cta-primary:hover) {
+  background: #fbb8e6;
+}
+
+:global([data-theme="dark"] .btn-cta-secondary:hover) {
+  background: rgba(246, 135, 212, 0.14);
+}
+
+@media (max-width: 760px) {
+  .category-grid,
+  .steps-grid,
+  .after-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 640px) {
-  .orientacoes-page {
-    padding: 1.25rem 1rem 3rem;
-  }
   .info-card,
-  .photo-tip-box,
   .warning-banner,
-  .feedback-cta-card {
+  .action-cta-card {
     padding: 1.35rem 1.15rem;
   }
-  .btn-feedback-form,
-  .btn-return-secondary {
+
+  .btn-cta-primary,
+  .btn-cta-secondary {
     width: 100%;
-    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-cta-primary,
+  .btn-cta-secondary {
+    transition: none;
   }
 }
 </style>

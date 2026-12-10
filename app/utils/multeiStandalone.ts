@@ -13,6 +13,7 @@ const MULTEI_APP_ROUTE_MAP: Record<string, string> = {
   '/multei': '/multei/app',
   '/multei/sobre': '/multei/app/sobre',
   '/multei/orientacoes': '/multei/app/orientacoes',
+  '/multei/o-que-registrar': '/multei/app/o-que-registrar',
   '/multei/credencial': '/multei/app/credencial',
   '/multei/termos': '/multei/app/termos'
 };

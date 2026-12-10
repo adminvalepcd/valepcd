@@ -212,6 +212,48 @@
       <line x1="11" y1="8" x2="11" y2="14" />
       <line x1="8" y1="11" x2="14" y2="11" />
     </template>
+    <template v-else-if="name === 'arrow-up'">
+      <line x1="12" y1="19" x2="12" y2="5" />
+      <polyline points="5 12 12 5 19 12" />
+    </template>
+    <template v-else-if="name === 'accessibility'">
+      <circle cx="12" cy="4.5" r="2" />
+      <path d="M5 9h14" />
+      <path d="M12 9v5" />
+      <path d="M9 21l3-7 3 7" />
+    </template>
+    <template v-else-if="name === 'building'">
+      <rect x="4" y="2" width="16" height="20" rx="2" />
+      <path d="M9 22v-4h6v4" />
+      <line x1="8" y1="6" x2="8.01" y2="6" />
+      <line x1="12" y1="6" x2="12.01" y2="6" />
+      <line x1="16" y1="6" x2="16.01" y2="6" />
+      <line x1="8" y1="10" x2="8.01" y2="10" />
+      <line x1="12" y1="10" x2="12.01" y2="10" />
+      <line x1="16" y1="10" x2="16.01" y2="10" />
+      <line x1="8" y1="14" x2="8.01" y2="14" />
+      <line x1="12" y1="14" x2="12.01" y2="14" />
+      <line x1="16" y1="14" x2="16.01" y2="14" />
+    </template>
+    <template v-else-if="name === 'eye-off'">
+      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+      <line x1="1" y1="1" x2="23" y2="23" />
+    </template>
+    <template v-else-if="name === 'sparkles'">
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+      <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" />
+    </template>
+    <template v-else-if="name === 'scale'">
+      <line x1="12" y1="3" x2="12" y2="21" />
+      <path d="M5 7h14" />
+      <path d="M5 7l-3 6a3 3 0 0 0 6 0l-3-6z" />
+      <path d="M19 7l-3 6a3 3 0 0 0 6 0l-3-6z" />
+      <line x1="8" y1="21" x2="16" y2="21" />
+    </template>
+    <template v-else-if="name === 'message-square'">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </template>
   </svg>
 </template>
 

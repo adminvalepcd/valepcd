@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T15:12:00-03:00",
+  "title": "Design System: Vale PCD & Multei",
+  "extensions": {
+    "colorMeta": {
+      "primary-magenta": {
+        "role": "primary",
+        "displayName": "Magenta Vale PCD",
+        "canonical": "#86007D",
+        "tonalRamp": ["#2A0027", "#4A0045", "#6B0064", "#86007D", "#A8009D", "#D14AC4", "#F687D4", "#FCE7F6"]
+      },
+      "primary-ink-dark": {
+        "role": "primary",
+        "displayName": "Rosa Terciário Acessível (Dark Ink)",
+        "canonical": "#F687D4",
+        "tonalRamp": ["#3D0F31", "#691B55", "#9B2C7F", "#C94BA9", "#E569C2", "#F687D4", "#FBB8E6", "#FEE8F7"]
+      },
+      "aux-red": {
+        "role": "secondary",
+        "displayName": "Vermelho Suavizado",
+        "canonical": "#BF4848",
+        "tonalRamp": ["#3B1212", "#632020", "#8F3131", "#BF4848", "#D66B6B", "#EB8B8B", "#FFA3A3", "#FFE5E5"]
+      },
+      "aux-orange": {
+        "role": "secondary",
+        "displayName": "Laranja Energia",
+        "canonical": "#C87844",
+        "tonalRamp": ["#3E210F", "#693A1C", "#98582E", "#C87844", "#DD9767", "#F0B889", "#FFD9A7", "#FFF1DF"]
+      },
+      "aux-green": {
+        "role": "secondary",
+        "displayName": "Verde Perseverança",
+        "canonical": "#50A456",
+        "tonalRamp": ["#112B13", "#1F4B22", "#347539", "#50A456", "#74BE79", "#9EDB9F", "#CAF8CE", "#ECFDF0"]
+      },
+      "aux-blue": {
+        "role": "secondary",
+        "displayName": "Azul Calma",
+        "canonical": "#6B92C8",
+        "tonalRamp": ["#15243A", "#243C5E", "#395780", "#5173A3", "#6B92C8", "#94B3DD", "#D0E4FF", "#EEF5FF"]
+      },
+      "light-bg": {
+        "role": "neutral",
+        "displayName": "Fundo Claro",
+        "canonical": "#F8FAFC",
+        "tonalRamp": ["#0F121A", "#171C26", "#2A3344", "#475466", "#848484", "#CBD5E1", "#E2E8F0", "#F8FAFC"]
+      },
+      "dark-bg": {
+        "role": "neutral",
+        "displayName": "Fundo Escuro Ardósia",
+        "canonical": "#0F121A",
+        "tonalRamp": ["#090B10", "#0F121A", "#171C26", "#1E2534", "#334155", "#64748B", "#CBD5E1", "#F8FAFC"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Títulos h1 de páginas institucionais e informativas." },
+      "headline": { "displayName": "Headline", "purpose": "Títulos h2 de seções principais." },
+      "title": { "displayName": "Title", "purpose": "Títulos h3 de cartões e cláusulas." },
+      "body": { "displayName": "Body", "purpose": "Prosa de leitura em 65ch–72ch com escala nativa em rem." },
+      "label": { "displayName": "Label", "purpose": "Botões, abas, rótulos de formulário e navegação." }
+    },
+    "shadows": [
+      { "name": "subtle-surface", "value": "0 2px 8px rgba(0, 0, 0, 0.08)", "purpose": "Elevação sutil de cartões no modo claro." },
+      { "name": "elevated-hover", "value": "0 8px 24px rgba(0, 0, 0, 0.12)", "purpose": "Resposta de hover em superfícies clicáveis." },
+      { "name": "dark-surface", "value": "0 4px 16px rgba(0, 0, 0, 0.35)", "purpose": "Separação discreta em superfícies escuras com borda nítida." }
+    ],
+    "motion": [
+      { "name": "ease-fast", "value": "0.15s ease", "purpose": "Hover, foco e troca de estado em controles." },
+      { "name": "ease-smooth", "value": "0.25s cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Abertura de painéis e micro-transições de seta." }
+    ],
+    "breakpoints": [
+      { "name": "mobile", "value": "640px" },
+      { "name": "tablet", "value": "960px" },
+      { "name": "editorial-max", "value": "920px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Pill Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ação principal de alto contraste em pílula com alvo mínimo de 44px.",
+      "html": "<a class=\"ds-btn-primary\" href=\"#\">Abrir mapa e registrar</a>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 44px; padding: 0.75rem 1.5rem; border-radius: 9999px; background: #86007D; color: #FFFFFF; font-family: Poppins, sans-serif; font-size: 0.95rem; font-weight: 700; text-decoration: none; transition: background 0.15s ease, transform 0.15s ease; } .ds-btn-primary:hover { background: #A8009D; transform: translateY(-1px); } .ds-btn-primary:focus-visible { outline: 3px solid #C87844; outline-offset: 3px; }"
+    },
+    {
+      "name": "Secondary Pill Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Ação secundária ou retorno ao mapa com contorno limpo.",
+      "html": "<a class=\"ds-btn-secondary\" href=\"#\">Voltar ao Mapa</a>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 44px; padding: 0.65rem 1.25rem; border-radius: 9999px; background: #FFFFFF; color: #86007D; border: 1.5px solid #86007D; font-family: Poppins, sans-serif; font-size: 0.92rem; font-weight: 700; text-decoration: none; transition: background 0.15s ease, color 0.15s ease; } .ds-btn-secondary:hover { background: #86007D; color: #FFFFFF; } .ds-btn-secondary:focus-visible { outline: 3px solid #C87844; outline-offset: 3px; }"
+    },
+    {
+      "name": "Multei Info Nav Tab",
+      "kind": "nav",
+      "refersTo": "nav-tab",
+      "description": "Aba horizontal de navegação entre as 5 páginas informativas do Multei.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-tab ds-tab-active\" aria-current=\"page\" href=\"#\">Sobre</a><a class=\"ds-tab\" href=\"#\">Como usar</a><a class=\"ds-tab\" href=\"#\">O que registrar</a></nav>",
+      "css": ".ds-nav { display: flex; flex-wrap: wrap; gap: 0.5rem; } .ds-tab { display: inline-flex; align-items: center; min-height: 44px; padding: 0.5rem 1rem; border-radius: 9999px; background: #FFFFFF; color: #475466; border: 1px solid rgba(0,0,0,0.14); font-family: Poppins, sans-serif; font-size: 0.9rem; font-weight: 600; text-decoration: none; transition: border-color 0.15s ease, color 0.15s ease; } .ds-tab:hover { border-color: #86007D; color: #86007D; } .ds-tab-active { background: #86007D; border-color: #86007D; color: #FFFFFF; } .ds-tab:focus-visible { outline: 3px solid #C87844; outline-offset: 2px; }"
+    },
+    {
+      "name": "Editorial Surface Card",
+      "kind": "card",
+      "refersTo": "card-surface",
+      "description": "Cartão plano de nível único sem borda unilateral grossa ou aninhamento.",
+      "html": "<section class=\"ds-card\"><h3>Saúde e acessibilidade</h3><p>Conteúdo claro com medida máxima de 68ch.</p></section>",
+      "css": ".ds-card { background: #FFFFFF; color: #171C26; border: 1px solid rgba(0,0,0,0.1); border-radius: 20px; padding: 1.5rem; font-family: Poppins, sans-serif; } .ds-card h3 { margin: 0 0 0.5rem; font-size: 1.15rem; font-weight: 700; } .ds-card p { margin: 0; color: #475466; max-width: 68ch; line-height: 1.65; }"
+    },
+    {
+      "name": "Select Field",
+      "kind": "input",
+      "refersTo": "card-surface",
+      "description": "Campo seletor acessível (ex.: escolha de estado em Credencial) com mínimo de 48px.",
+      "html": "<select class=\"ds-select\"><option>São Paulo (SP)</option></select>",
+      "css": ".ds-select { min-height: 48px; padding: 0.65rem 1rem; border-radius: 12px; border: 1.5px solid rgba(0,0,0,0.24); background: #FFFFFF; color: #171C26; font-family: Poppins, sans-serif; font-size: 1rem; font-weight: 600; } .ds-select:focus-visible { outline: 3px solid #86007D; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Acolhimento Cívico Acessível",
+    "overview": "O sistema visual do Vale PCD e da plataforma Multei nasce diretamente do Manual da Marca oficial da ONG: formas arredondadas e amigáveis, cor magenta institucional firme sobre superfícies limpas e uma família tipográfica única (Poppins) escolhida por conforto visual e acessibilidade. Na web e no aplicativo Multei, a estética serve primeiro à leitura clara, ao protagonismo de pessoas com deficiência LGBTI+ e à credibilidade cívica diante de cidadãos, empresas e poder público.\n\nEm vez de efeitos decorativos de marketing — como gradientes índigo genéricos, halos difusos ou emojis de sistema soltos — o sistema aposta em blocos chapados bem definidos, ícones SVG padronizados (MulteiIcon), contraste mínimo WCAG AA (meta AAA em leitura e modo escuro) e codificação semântica por cor herdada da bandeira LGBTQIA+ suavizada no manual.",
+    "keyCharacteristics": [
+      "Paleta institucional ancorada no magenta #86007D com cores auxiliares suavizadas para conforto visual.",
+      "Modo escuro acessível sem inversão artificial, usando a versão negativa branca da marca e a paleta terciária pastel oficial (#F687D4, #CAF8CE, #FFD9A7, #D0E4FF, #FFEC8C) com contraste AAA.",
+      "Tipografia 100% em Poppins com medidas escaláveis em rem/em que respeitam a configuração de fonte do aparelho no mobile.",
+      "Navegação editorial limpa, previsível e sem cards aninhados para páginas de leitura (Read mode) e ferramentas (Operate mode)."
+    ],
+    "rules": [
+      { "name": "The Brand Manual Dark-Ink Rule", "body": "Nunca aplicar #86007D ou #B800AB como cor de texto sobre fundos escuros. Textos, links e ícones de acento no modo escuro usam obrigatoriamente a paleta terciária pastel oficial (#F687D4, #CAF8CE, #FFD9A7, #D0E4FF, #FFEC8C) ou branco #FFFFFF.", "section": "colors" },
+      { "name": "The No-Unfriendly-Overlap Rule", "body": "Conforme a página 16 do Manual da Marca, nunca sobrepor duas cores auxiliares saturadas diretamente entre si; sobre superfícies coloridas saturadas, usar apenas branco #FFFFFF ou preto #000000 com contraste >=4.5:1.", "section": "colors" },
+      { "name": "The Native-Scale Rule", "body": "Toda tipografia de interface e leitura usa unidades relativas (rem/em). No mobile e no PWA standalone (/multei/app/*), o tamanho da letra acompanha a preferência nativa do aparelho sem controles artificiais redundantes.", "section": "typography" },
+      { "name": "The 70ch Reading Measure Rule", "body": "Parágrafos e listas de leitura em páginas informativas (Read mode) nunca ultrapassam 72ch de largura, reduzindo fadiga ocular para pessoas com dislexia, TDAH ou baixa visão.", "section": "typography" },
+      { "name": "The Flat-Hierarchy Rule", "body": "Nunca aninhar cartões com borda/sombra dentro de outro cartão com borda/sombra. Seções longas usam fundo da página + divisórias finas ou um único nível de cartão limpo.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do usar Poppins (700 em títulos, 400 em textos) e medidas relativas (rem/em) respeitando a fonte do sistema operacional.",
+      "Do usar a versão negativa branca (#FFFFFF) da logo e a paleta terciária pastel oficial (#F687D4, #CAF8CE, #FFD9A7, #D0E4FF, #FFEC8C) para textos e ícones sobre superfícies escuras.",
+      "Do usar ícones SVG consistentes (<MulteiIcon />) e figuras acessíveis (<figure> + <figcaption> + <title>/<desc>).",
+      "Do respeitar prefers-color-scheme como padrão quando não há preferência salva e prefers-reduced-motion: reduce em todas as animações.",
+      "Do manter WhatToReportContent.vue e TermsContent.vue compatíveis tanto com suas páginas dedicadas quanto com os pop-ups do mapa."
+    ],
+    "donts": [
+      "Don't usar texto com gradiente (gradient-text), halos difusos (radial-spotlight-glow), gradientes índigo-violeta fora do manual (#1e1b4b -> #3b0764) ou fundos brancos fixos (#ffffff / #f8fafc) sem adaptação ao modo escuro.",
+      "Don't usar emojis de sistema como sistema de ícones estruturais ou repetir dois emojis no mesmo card.",
+      "Don't colocar rótulos eyebrow/kicker acima de títulos h1–h3 ou bordas grossas unilaterais (border-left: 5px / border-top: 6px) em caixas arredondadas.",
+      "Don't aninhar cartões dentro de cartões ou aninhar <main> dentro do <main> do layout global.",
+      "Don't adicionar controles artificiais de A+/A- no mobile/PWA standalone onde a configuração de fonte do aparelho deve prevalecer."
+    ]
+  }
+}

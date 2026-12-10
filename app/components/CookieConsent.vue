@@ -13,8 +13,8 @@
             {{ $t('cookieConsent.currentChoice') }}
             <strong>{{ currentChoice === 'all' ? $t('cookieConsent.acceptAll') : $t('cookieConsent.essentialsOnly') }}</strong>.
           </span>
-          {{ $t('cookieConsent.message') }}
-          <NuxtLink :to="localePath('/privacidade')" class="cookie-link">
+          {{ cookieMessage }}
+          <NuxtLink :to="privacyLinkTo" class="cookie-link">
             {{ $t('cookieConsent.linkText') }}
           </NuxtLink>.
         </p>
@@ -22,7 +22,7 @@
           <button
             ref="firstButtonRef"
             type="button"
-            class="btn btn-secondary btn-cookie"
+            class="btn-cookie btn-cookie-symmetric"
             :aria-pressed="currentChoice ? String(currentChoice === 'essentials') : undefined"
             @click="choose('essentials')"
           >
@@ -31,7 +31,7 @@
           <button
             id="btn-accept-cookies"
             type="button"
-            class="btn btn-primary btn-cookie"
+            class="btn-cookie btn-cookie-symmetric"
             :aria-pressed="currentChoice ? String(currentChoice === 'all') : undefined"
             @click="choose('all')"
           >
@@ -44,8 +44,9 @@
 </template>
 
 <script setup>
-import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { getMulteiConsent, setMulteiConsent } from '~/plugins/analytics.client'
+import { isMulteiAppRoute } from '~/utils/multeiStandalone'
 
 /*
  * Consentimento de cookies do site inteiro (LGPD).
@@ -59,11 +60,26 @@ import { getMulteiConsent, setMulteiConsent } from '~/plugins/analytics.client'
 const OPEN_COOKIE_PREFERENCES_EVENT = 'vale:open-cookie-preferences'
 const LEGACY_COOKIE = 'cookie-consent-granted=true'
 
+const route = useRoute()
+const { t } = useI18n()
 const localePath = useLocalePath()
 const isVisible = ref(false)
 const currentChoice = ref(null)
 const firstButtonRef = ref(null)
 let returnFocusEl = null
+
+const isAppScope = computed(() => isMulteiAppRoute(route.path))
+const privacyLinkTo = computed(() =>
+  isAppScope.value ? '/multei/app/termos#politica-de-privacidade' : localePath('/privacidade')
+)
+const cookieMessage = computed(() => {
+  const msg = t('cookieConsent.message')
+  if (!isAppScope.value) return msg
+  return msg
+    .replace(/no rodapé/gi, 'no menu “Dúvidas?” do mapa')
+    .replace(/in the footer/gi, 'in the map “Help?” menu')
+    .replace(/en el pie de página/gi, 'en el menú “Dudas?” del mapa')
+})
 
 const updateGoogleConsent = (granted) => {
   const value = granted ? 'granted' : 'denied'
@@ -139,20 +155,18 @@ onBeforeUnmount(() => {
 <style scoped>
 .cookie-consent-banner {
   position: fixed;
-  bottom: 24px;
+  bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
-  width: calc(100% - 48px);
-  max-width: 720px;
-  background-color: var(--surface-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  padding: 1.25rem 1.5rem;
+  width: calc(100% - 32px);
+  max-width: 760px;
+  background-color: var(--surface, #ffffff);
+  border: 1.5px solid var(--border-strong, rgba(0, 0, 0, 0.22));
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  padding: 1.15rem 1.4rem;
   z-index: 99998; /* Just below VLibras (99999) */
-  transition: all var(--transition-smooth);
+  transition: transform 0.25s ease, opacity 0.25s ease;
 }
 
 .cookie-content {
@@ -186,18 +200,15 @@ onBeforeUnmount(() => {
 }
 
 .cookie-link {
-  color: var(--primary);
+  color: var(--primary-ink, #86007d);
   text-decoration: underline;
-  font-weight: 500;
-  transition: color var(--transition-fast);
+  text-underline-offset: 3px;
+  font-weight: 700;
+  transition: opacity var(--transition-fast);
 }
 
 .cookie-link:hover {
-  color: var(--primary-hover);
-}
-
-:global([data-theme="dark"]) .cookie-link {
-  color: #f5b8f0;
+  opacity: 0.85;
 }
 
 .cookie-actions {
@@ -209,15 +220,39 @@ onBeforeUnmount(() => {
 }
 
 .btn-cookie {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0.6rem 1.15rem;
   font-family: 'Poppins', sans-serif;
-  font-size: 0.85rem;
-  font-weight: 600;
-  border-radius: var(--radius-sm);
+  font-size: 0.86rem;
+  font-weight: 700;
+  border-radius: 9999px;
   cursor: pointer;
   white-space: nowrap;
   min-height: 44px;
-  transition: all var(--transition-fast);
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+/* Peso visual simétrico entre "Apenas essenciais" e "Aceitar todos" (LGPD) */
+.btn-cookie-symmetric {
+  background: var(--surface, #ffffff);
+  color: var(--primary-ink, #86007d);
+  border: 1.5px solid var(--primary-ink, #86007d);
+}
+
+.btn-cookie-symmetric:hover,
+.btn-cookie-symmetric[aria-pressed='true'] {
+  background: var(--primary, #86007d);
+  border-color: var(--primary, #86007d);
+  color: #ffffff;
+}
+
+:global([data-theme="dark"] .btn-cookie-symmetric:hover),
+:global([data-theme="dark"] .btn-cookie-symmetric[aria-pressed='true']) {
+  background: #f687d4;
+  border-color: #f687d4;
+  color: #0f121a;
 }
 
 /* Animations */

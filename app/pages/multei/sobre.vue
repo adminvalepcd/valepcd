@@ -1,307 +1,331 @@
 <template>
-  <div class="sobre-page container" :class="{ 'theme-dark': currentTheme === 'dark' }">
-    <!-- Barra de Navegação Superior -->
-    <div class="top-nav-bar">
-      <NuxtLink :to="multeiRoute('/multei')" class="btn-back-multei" title="Voltar para o mapa interativo do Multei">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-          stroke-linecap="round" stroke-linejoin="round" class="back-icon" aria-hidden="true">
-          <line x1="19" y1="12" x2="5" y2="12"></line>
-          <polyline points="12 19 5 12 12 5"></polyline>
-        </svg>
-        <span>Ir para o Mapa Interativo</span>
-      </NuxtLink>
+  <MulteiInfoShell active="sobre">
+    <div class="sobre-body">
+      <!-- Cabeçalho editorial -->
+      <header class="hero-header">
+        <h1 class="page-title">
+          Sobre o <span class="brand-accent">Multei</span>
+        </h1>
+        <p class="page-subtitle">
+          Mapa colaborativo e anônimo mantido pela ONG Vale PcD para registrar desrespeito às vagas reservadas para
+          pessoas com deficiência e pessoas idosas e barreiras de mobilidade urbana nas cidades brasileiras.
+        </p>
+      </header>
 
-      <NuxtLink :to="multeiRoute('/multei/orientacoes')" class="btn-guide-link">
-        <span><span aria-hidden="true">📖</span> Como usar o Multei</span>
-      </NuxtLink>
-    </div>
-
-    <!-- Hero & Painel de Impacto em Tempo Real -->
-    <MulteiBrandLogo />
-    <header class="hero-header">
-      <div class="live-status-pill" role="status" aria-live="polite">
-        <span class="live-dot" aria-hidden="true"></span>
-        <span>Painel em Tempo Real • Dados da Comunidade</span>
-      </div>
-
-      <h1 class="page-title">
-        O Impacto do <span class="gradient-text">Multei</span> nas Cidades
-      </h1>
-      <p class="page-subtitle">
-        Mapeamento cidadão colaborativo com Inteligência Artificial para registrar ocorrências de desrespeito às vagas PcD e de barreiras de acessibilidade urbana — 100% anônimo.
-      </p>
-    </header>
-
-    <!-- Seção Principal de Métricas com Grande Destaque Visual -->
-    <section class="metrics-showcase" aria-labelledby="metrics-heading">
-      <h2 id="metrics-heading" class="sr-only">Indicadores em tempo real do sistema</h2>
-
-      <!-- Camada exclusiva para leitores de tela anunciar novas ocorrências em tempo real -->
-      <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {{ liveSrAnnouncement }}
-      </div>
-
-      <!-- Card Destaque Principal: Total Geral -->
-      <div class="metric-hero-card" :class="{ 'is-live-pulsing': activePulses.totalGeral }">
-        <div class="metric-hero-glow" aria-hidden="true"></div>
-        <div class="metric-hero-content">
-          <div class="metric-hero-tag">
-            <span class="metric-hero-icon" aria-hidden="true">📍</span>
-            <span>Total Geral de Ocorrências Ativas</span>
+      <!-- Painel de ocorrências em tempo real -->
+      <section class="metrics-section" aria-labelledby="metrics-heading">
+        <div class="metrics-header">
+          <div class="metrics-heading-group">
+            <h2 id="metrics-heading" class="section-title">Ocorrências mapeadas em tempo real</h2>
+            <p class="metrics-legend">
+              <strong>Ativas no mapa</strong> = Infrações de trânsito + Mobilidade urbana.
+              <strong>Resolvidos</strong> = histórico de barreiras urbanas já reparadas e confirmadas.
+            </p>
           </div>
-          <div class="metric-hero-value-row">
-            <div class="metric-hero-value" :class="{ 'is-loading': isLoadingStats }">
-              <span aria-hidden="true">{{ formatCompact(animatedStats.totalGeral) }}</span>
-              <span class="sr-only">{{ formatNumber(animatedStats.totalGeral) }}</span>
-            </div>
-            <transition name="plus-one-pop">
-              <span v-if="activeBadges.totalGeral" :key="badgeRenderKeys.totalGeral" class="live-plus-one-badge badge-hero-plus"
-                aria-hidden="true">
-                +1
-              </span>
-            </transition>
-            </div>
-          <p class="metric-hero-caption">
-            Ocorrências validadas por Inteligência Artificial e mapeadas pela comunidade em defesa da acessibilidade
-          </p>
+          <span class="live-indicator" role="status">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span>Atualização ao vivo</span>
+          </span>
         </div>
-        <div class="metric-hero-cta">
-          <NuxtLink :to="multeiRoute('/multei')" class="btn-explore-map">
-            <span>Explorar Mapa Agora</span>
-            <span aria-hidden="true">→</span>
+
+        <!-- Região exclusiva para leitores de tela -->
+        <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {{ liveSrAnnouncement }}
+        </div>
+
+        <!-- Estado de erro com recuperação -->
+        <div v-if="statsError && !hasHydratedRemoteStats" class="stats-error-bar" role="alert">
+          <MulteiIcon name="alert-triangle" :size="18" class="stats-error-icon" />
+          <span>Não foi possível carregar os indicadores atualizados agora.</span>
+          <button type="button" class="btn-retry-stats" @click="loadStatsOnce">
+            <MulteiIcon name="refresh" :size="15" />
+            <span>Tentar novamente</span>
+          </button>
+        </div>
+
+        <div class="metrics-grid" :aria-busy="isLoadingStats ? 'true' : 'false'">
+          <!-- 1. Total Ativas -->
+          <article class="metric-card is-highlight" :class="{ 'is-live-pulsing': activePulses.totalGeral }">
+            <div class="metric-card-head">
+              <span class="metric-icon is-purple" aria-hidden="true">
+                <MulteiIcon name="map-pin" :size="18" />
+              </span>
+              <h3 class="metric-label">Ocorrências ativas</h3>
+            </div>
+            <div class="metric-number-row">
+              <div v-if="isLoadingStats" class="metric-skeleton" aria-label="Carregando indicador">—</div>
+              <div v-else class="metric-number">
+                <span aria-hidden="true">{{ formatCompact(animatedStats.totalGeral) }}</span>
+                <span class="sr-only">{{ formatNumber(animatedStats.totalGeral) }}</span>
+              </div>
+              <transition name="plus-one-pop">
+                <span
+                  v-if="activeBadges.totalGeral"
+                  :key="badgeRenderKeys.totalGeral"
+                  class="live-plus-one-badge"
+                  aria-hidden="true"
+                >
+                  +1
+                </span>
+              </transition>
+            </div>
+            <p class="metric-description">
+              Total de registros validados e visíveis hoje no mapa público.
+            </p>
+          </article>
+
+          <!-- 2. Infrações de Trânsito -->
+          <article class="metric-card" :class="{ 'is-live-pulsing': activePulses.infracoesTransito }">
+            <div class="metric-card-head">
+              <span class="metric-icon is-red" aria-hidden="true">
+                <MulteiIcon name="car" :size="18" />
+              </span>
+              <h3 class="metric-label">Infrações de trânsito</h3>
+            </div>
+            <div class="metric-number-row">
+              <div v-if="isLoadingStats" class="metric-skeleton" aria-label="Carregando indicador">—</div>
+              <div v-else class="metric-number">
+                <span aria-hidden="true">{{ formatCompact(animatedStats.infracoesTransito) }}</span>
+                <span class="sr-only">{{ formatNumber(animatedStats.infracoesTransito) }}</span>
+              </div>
+              <transition name="plus-one-pop">
+                <span
+                  v-if="activeBadges.infracoesTransito"
+                  :key="badgeRenderKeys.infracoesTransito"
+                  class="live-plus-one-badge"
+                  aria-hidden="true"
+                >
+                  +1
+                </span>
+              </transition>
+            </div>
+            <p class="metric-description">
+              Vagas PcD ou de idosos ocupadas sem credencial, rampas e calçadas bloqueadas.
+            </p>
+          </article>
+
+          <!-- 3. Mobilidade Urbana -->
+          <article class="metric-card" :class="{ 'is-live-pulsing': activePulses.mobilidadeUrbana }">
+            <div class="metric-card-head">
+              <span class="metric-icon is-orange" aria-hidden="true">
+                <MulteiIcon name="accessibility" :size="18" />
+              </span>
+              <h3 class="metric-label">Mobilidade urbana</h3>
+            </div>
+            <div class="metric-number-row">
+              <div v-if="isLoadingStats" class="metric-skeleton" aria-label="Carregando indicador">—</div>
+              <div v-else class="metric-number">
+                <span aria-hidden="true">{{ formatCompact(animatedStats.mobilidadeUrbana) }}</span>
+                <span class="sr-only">{{ formatNumber(animatedStats.mobilidadeUrbana) }}</span>
+              </div>
+              <transition name="plus-one-pop">
+                <span
+                  v-if="activeBadges.mobilidadeUrbana"
+                  :key="badgeRenderKeys.mobilidadeUrbana"
+                  class="live-plus-one-badge"
+                  aria-hidden="true"
+                >
+                  +1
+                </span>
+              </transition>
+            </div>
+            <p class="metric-description">
+              Calçadas quebradas, falta de rampas, piso tátil danificado e obstáculos fixos.
+            </p>
+          </article>
+
+          <!-- 4. Problemas Resolvidos -->
+          <article class="metric-card" :class="{ 'is-live-pulsing': activePulses.resolvidos }">
+            <div class="metric-card-head">
+              <span class="metric-icon is-green" aria-hidden="true">
+                <MulteiIcon name="check-circle" :size="18" />
+              </span>
+              <h3 class="metric-label">Problemas resolvidos</h3>
+            </div>
+            <div class="metric-number-row">
+              <div v-if="isLoadingStats" class="metric-skeleton" aria-label="Carregando indicador">—</div>
+              <div v-else class="metric-number">
+                <span aria-hidden="true">{{ formatCompact(animatedStats.resolvidos) }}</span>
+                <span class="sr-only">{{ formatNumber(animatedStats.resolvidos) }}</span>
+              </div>
+              <transition name="plus-one-pop">
+                <span
+                  v-if="activeBadges.resolvidos"
+                  :key="badgeRenderKeys.resolvidos"
+                  class="live-plus-one-badge is-green"
+                  aria-hidden="true"
+                >
+                  +1
+                </span>
+              </transition>
+            </div>
+            <p class="metric-description">
+              Barreiras urbanas reparadas e confirmadas por órgãos parceiros ou pela comunidade.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Como funciona na prática -->
+      <section class="pillars-section" aria-labelledby="pillars-heading">
+        <h2 id="pillars-heading" class="section-title">Como o Multei transforma registros em dados públicos</h2>
+
+        <div class="pillars-grid">
+          <article class="pillar-card">
+            <span class="pillar-icon is-purple" aria-hidden="true">
+              <MulteiIcon name="sparkles" :size="20" />
+            </span>
+            <h3 class="pillar-title">Validação automática das fotos</h3>
+            <p class="pillar-text">
+              Cada imagem enviada passa por análise automatizada para confirmar se retrata uma infração de trânsito ou
+              barreira arquitetônica real antes de ir ao mapa.
+            </p>
+          </article>
+
+          <article class="pillar-card">
+            <span class="pillar-icon is-blue" aria-hidden="true">
+              <MulteiIcon name="eye-off" :size="20" />
+            </span>
+            <h3 class="pillar-title">Privacidade e anonimato</h3>
+            <p class="pillar-text">
+              Rostos de pedestres e placas de veículos são desfocados automaticamente antes do salvamento. Não pedimos
+              conta nem dados pessoais de quem registra.
+            </p>
+          </article>
+
+          <article class="pillar-card">
+            <span class="pillar-icon is-green" aria-hidden="true">
+              <MulteiIcon name="building" :size="20" />
+            </span>
+            <h3 class="pillar-title">Inteligência para políticas públicas</h3>
+            <p class="pillar-text">
+              O mapa evidencia pontos críticos de desrespeito e falta de infraestrutura, ajudando prefeituras e órgãos
+              de trânsito a direcionar fiscalização e obras.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Quem mantém & Parcerias com o Poder Público -->
+      <section id="parcerias" class="partners-section" aria-labelledby="partners-heading">
+        <div class="partners-header">
+          <span class="pillar-icon is-purple" aria-hidden="true">
+            <MulteiIcon name="building" :size="20" />
+          </span>
+          <h2 id="partners-heading" class="section-title">Quem mantém e canal direto para parcerias</h2>
+        </div>
+
+        <p class="partners-text">
+          O Multei é uma iniciativa social sem fins lucrativos criada e mantida pela <strong>ONG Vale PcD</strong>.
+          Não somos órgão autuador e não emitimos multas oficiais — nosso papel é gerar dados cívicos abertos e
+          georreferenciados para apoiar a gestão pública, a imprensa e a sociedade civil.
+        </p>
+        <p class="partners-text">
+          <strong>Representa uma prefeitura, secretaria de mobilidade, órgão de trânsito, universidade ou projeto de pesquisa?</strong>
+          Oferecemos acesso ao painel de acompanhamento municipal para identificar pontos críticos da cidade e marcar
+          barreiras de acessibilidade como resolvidas com transparência.
+        </p>
+
+        <div class="partners-actions">
+          <a
+            href="mailto:multei@valepcd.com.br?subject=Parceria%20Multei%20-%20Vale%20PcD"
+            class="btn-cta-primary"
+          >
+            <MulteiIcon name="mail" :size="18" />
+            <span>Falar sobre parcerias (multei@valepcd.com.br)</span>
+          </a>
+
+          <NuxtLink
+            v-if="!isAppScope"
+            :to="localePath('/institucional/sobre')"
+            class="btn-cta-secondary"
+          >
+            <span>Conhecer a ONG Vale PcD</span>
+            <MulteiIcon name="arrow-right" :size="16" />
           </NuxtLink>
         </div>
-      </div>
+      </section>
 
-      <!-- Grid com as 3 Métricas Detalhadas -->
-      <div class="metrics-grid">
-        <!-- 1. Infrações de Trânsito -->
-        <article class="metric-card card-transito" :class="{ 'is-live-pulsing': activePulses.infracoesTransito }">
-          <div class="metric-card-top">
-            <span class="metric-badge badge-transito"><span aria-hidden="true">🚗</span> Trânsito</span>
-            <span class="metric-icon-circle" aria-hidden="true">🚨</span>
-          </div>
-          <div class="metric-number-row">
-            <div class="metric-number" :class="{ 'is-loading': isLoadingStats }">
-              <span aria-hidden="true">{{ formatCompact(animatedStats.infracoesTransito) }}</span>
-              <span class="sr-only">{{ formatNumber(animatedStats.infracoesTransito) }}</span>
-            </div>
-            <transition name="plus-one-pop">
-              <span v-if="activeBadges.infracoesTransito" :key="badgeRenderKeys.infracoesTransito"
-                class="live-plus-one-badge badge-transito-plus" aria-hidden="true">
-                +1
-              </span>
-            </transition>
-            </div>
-          <h3 class="metric-label">Infrações de Trânsito</h3>
-          <p class="metric-description">
-            Veículos estacionados sem credencial em vagas PcD, bloqueando rampas, calçadas ou faixas de travessia.
-          </p>
-        </article>
-
-        <!-- 2. Mobilidade Urbana -->
-        <article class="metric-card card-urbana" :class="{ 'is-live-pulsing': activePulses.mobilidadeUrbana }">
-          <div class="metric-card-top">
-            <span class="metric-badge badge-urbana"><span aria-hidden="true">♿</span> Acessibilidade</span>
-            <span class="metric-icon-circle" aria-hidden="true">🚧</span>
-          </div>
-          <div class="metric-number-row">
-            <div class="metric-number" :class="{ 'is-loading': isLoadingStats }">
-              <span aria-hidden="true">{{ formatCompact(animatedStats.mobilidadeUrbana) }}</span>
-              <span class="sr-only">{{ formatNumber(animatedStats.mobilidadeUrbana) }}</span>
-            </div>
-            <transition name="plus-one-pop">
-              <span v-if="activeBadges.mobilidadeUrbana" :key="badgeRenderKeys.mobilidadeUrbana"
-                class="live-plus-one-badge badge-urbana-plus" aria-hidden="true">
-                +1
-              </span>
-            </transition>
-            </div>
-          <h3 class="metric-label">Mobilidade Urbana</h3>
-          <p class="metric-description">
-            Calçadas quebradas, ausência de rampas, piso tátil danificado, buracos e obstáculos estruturais nas vias.
-          </p>
-        </article>
-
-        <!-- 3. Resolvidos -->
-        <article class="metric-card card-resolvidos" :class="{ 'is-live-pulsing': activePulses.resolvidos }">
-          <div class="metric-card-top">
-            <span class="metric-badge badge-resolvidos"><span aria-hidden="true">✅</span> Transformação</span>
-            <span class="metric-icon-circle" aria-hidden="true">🎉</span>
-          </div>
-          <div class="metric-number-row">
-            <div class="metric-number" :class="{ 'is-loading': isLoadingStats }">
-              <span aria-hidden="true">{{ formatCompact(animatedStats.resolvidos) }}</span>
-              <span class="sr-only">{{ formatNumber(animatedStats.resolvidos) }}</span>
-            </div>
-            <transition name="plus-one-pop">
-              <span v-if="activeBadges.resolvidos" :key="badgeRenderKeys.resolvidos"
-                class="live-plus-one-badge badge-resolvidos-plus" aria-hidden="true">
-                +1
-              </span>
-            </transition>
-            </div>
-          <h3 class="metric-label">Problemas Resolvidos</h3>
-          <p class="metric-description">
-            Ocorrências de mobilidade urbana solucionadas ou com reparo registrado e comprovado pelos cidadãos.
-          </p>
-        </article>
-      </div>
-    </section>
-
-    <!-- Sobre a Iniciativa e Pilares Tecnológicos -->
-    <section class="about-pillars-section" aria-labelledby="pillars-heading">
-      <div class="section-header-center">
-        <span class="section-tag">Por dentro da plataforma</span>
-        <h2 id="pillars-heading" class="section-title">Como o Multei transforma ocorrências em conscientização</h2>
-      </div>
-
-      <div class="pillars-grid">
-        <div class="pillar-card">
-          <div class="pillar-icon" aria-hidden="true">🤖</div>
-          <h3 class="pillar-title">Validação por IA Gemini</h3>
-          <p class="pillar-text">
-            Cada foto enviada passa por uma análise automatizada de visão computacional que verifica se há de fato uma infração de trânsito ou barreira arquitetônica antes de ir ao ar.
-          </p>
-        </div>
-
-        <div class="pillar-card">
-          <div class="pillar-icon" aria-hidden="true">🛡️</div>
-          <h3 class="pillar-title">Privacidade e Anonimato</h3>
-          <p class="pillar-text">
-            Placas de veículos e rostos de pedestres são detectados e borrados automaticamente. Nenhum dado pessoal de quem registra a ocorrência é coletado ou exibido.
-          </p>
-        </div>
-
-        <div class="pillar-card">
-          <div class="pillar-icon" aria-hidden="true">📊</div>
-          <h3 class="pillar-title">Dados para Políticas Públicas</h3>
-          <p class="pillar-text">
-            Ao mapear os pontos críticos de desrespeito e falta de infraestrutura, criamos um termômetro público para cobrar fiscalização e obras de acessibilidade.
-          </p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Seção de Termos de Uso e Política de Privacidade -->
-    <section id="termos-e-privacidade" class="legal-section" aria-labelledby="legal-heading">
-      <div class="legal-header">
-        <span class="section-tag">Transparência e Governança</span>
-        <h2 id="legal-heading" class="section-title">Termos de Uso e Política de Privacidade</h2>
-        <p class="legal-subtitle">
-          Resumo das diretrizes de uso responsável, moderação por Inteligência Artificial e proteção integral de dados (LGPD) do
-          Multei, mantido pela ONG Vale PcD.
+      <!-- Resumo conciso de transparência e governança (sem duplicar os termos inteiros) -->
+      <section id="termos-e-privacidade" class="governance-section" aria-labelledby="legal-heading">
+        <h2 id="legal-heading" class="section-title">Transparência, LGPD e Termos de Uso</h2>
+        <p class="governance-lead">
+          O Multei foi desenhado com foco em privacidade desde a concepção e uso responsável em vias públicas:
         </p>
-      </div>
 
-      <div class="legal-cards-grid">
-        <div class="legal-card">
-          <div class="legal-card-header">
-            <span class="legal-card-badge">Parte 1</span>
-            <h3 class="legal-card-title">Termos de Uso</h3>
-          </div>
-          <div class="legal-card-body">
-            <p class="legal-paragraph">
-              O <strong>Multei</strong> é um projeto social sem fins lucrativos da <strong>ONG Vale PcD</strong>. Não é órgão
-              autuador, não possui vínculo com departamentos de trânsito e não emite multas oficiais — os dados gerados servem
-              exclusivamente para inteligência e estatística de fiscalização urbana.
-            </p>
-            <ul class="legal-list">
-              <li><strong>Segurança em primeiro lugar:</strong> Nunca se coloque em risco para registrar uma ocorrência. O ato de
-                fotografar em via pública ocorre por conta e risco de quem registra a ocorrência, sem responsabilidade da plataforma por
-                conflitos ou danos.</li>
-              <li><strong>Apenas fotos reais e inalteradas:</strong> É proibido enviar conteúdo falso, discriminatório, pornográfico,
-                imagens geradas total ou parcialmente por IA ou fotos reais manipuladas/retocadas por editores ou IA.</li>
-              <li><strong>Moderação, licença e idade:</strong> Imagens impróprias são bloqueadas automaticamente por IA, os envios
-                concedem licença gratuita para fins estatísticos, reportes que envolvem a foto a deixam oculta com o selo "Em revisão de
-                denúncia" até a revisão humana e o uso é recomendado para maiores de 18 anos.</li>
-              <li><strong>Disponibilidade:</strong> Fornecido no estado em que se encontra, podendo sofrer interrupções ou
-                descontinuação a qualquer momento sem aviso prévio.</li>
-            </ul>
-            <NuxtLink :to="multeiRoute('/multei/termos#termos-de-uso')" class="legal-full-link">
-              Ler Termos de Uso completos
-            </NuxtLink>
-          </div>
-        </div>
+        <ul class="governance-list">
+          <li>
+            <strong>Não emite multas:</strong> os registros geram estatísticas públicas; para fiscalização imediata,
+            acione o órgão de trânsito do município.
+          </li>
+          <li>
+            <strong>Anonimato e desfoque imediato:</strong> a imagem original nunca é armazenada; salvamos apenas a
+            versão com rostos e placas censurados, sem conta de usuário.
+          </li>
+          <li>
+            <strong>Moderação e exclusão pelo mapa:</strong> qualquer pessoa pode reportar fotos com falha de desfoque
+            ou erros diretamente na ocorrência (Art. 12 da LGPD).
+          </li>
+          <li>
+            <strong>Apenas fotos reais e seguras:</strong> é proibido enviar imagens alteradas ou geradas por IA, e sua
+            segurança física deve vir sempre em primeiro lugar.
+          </li>
+        </ul>
 
-        <div class="legal-card">
-          <div class="legal-card-header">
-            <span class="legal-card-badge">Parte 2</span>
-            <h3 class="legal-card-title">Política de Privacidade</h3>
-          </div>
-          <div class="legal-card-body">
-            <p class="legal-paragraph">
-              Desenvolvido com foco em <strong>Privacidade desde a Concepção</strong>, o Multei não armazena dados capazes de
-              identificar pessoas nas fotos, protegendo tanto quem registra uma ocorrência quanto quem é retratado nela:
-            </p>
-            <ul class="legal-list">
-              <li><strong>Censura imediata de rostos e placas:</strong> A IA do Google (Gemini) analisa a foto e localiza rostos e placas,
-                que recebem tarja automática. A foto original é usada só nessa análise (plano pago, sem uso para treinar a IA do Google) e nunca é armazenada; apenas a versão censurada é salva.</li>
-              <li><strong>Envio 100% isolado e anônimo:</strong> Não pedimos conta, nome, e-mail ou telefone (o e-mail só é pedido se você
-                quiser o aviso opcional “Me avise quando resolver”). Capturamos apenas dados técnicos temporários de conexão e, somente se você optar por ativá-lo e autorizar, o GPS da ocorrência — sendo
-                impossível identificar quem a registrou.</li>
-              <li><strong>Direito de exclusão pelo mapa (Art. 12 da LGPD):</strong> Por não haver vínculo com quem enviou, a exclusão
-                é solicitada exclusivamente pelo botão "Reportar ocorrência" no mapa (em reportes sobre a foto, ela fica oculta durante a
-                revisão da moderação), não sendo tecnicamente possível atender pedidos de remoção por e-mail.</li>
-              <li><strong>Infraestrutura e contato:</strong> Usamos serviços do Google, da Vercel e da Cloudflare, que podem processar
-                dados fora do Brasil. Contato institucional: <a href="mailto:multei@valepcd.com.br"
-                  class="legal-inline-mail">multei@valepcd.com.br</a>.</li>
-              <li><strong>Cookies e publicidade:</strong> Usamos cookies essenciais de desempenho e segurança (como a hospedagem
-                Vercel). Cookies de medição e publicidade (Google) só são ativados se você escolher “Aceitar todos”, e a escolha pode
-                ser mudada em “Preferências de cookies”.</li>
-            </ul>
-            <NuxtLink :to="multeiRoute('/multei/termos#politica-de-privacidade')" class="legal-full-link">
-              Ler Política de Privacidade completa
-            </NuxtLink>
-          </div>
-        </div>
-      </div>
-<div class="legal-section-footer">
-  <NuxtLink :to="multeiRoute('/multei/termos')" class="btn-legal-complete">
-    Ler Termos de Uso e Política de Privacidade na íntegra
-  </NuxtLink>
-</div>
-    </section>
-
-    <!-- Banner Final de Chamada para Ação -->
-    <section class="bottom-cta-banner">
-      <div class="bottom-cta-text">
-        <h2 class="bottom-cta-title">Faça parte da mudança na sua cidade</h2>
-        <p class="bottom-cta-desc">Viu uma vaga PcD ocupada irregularmente ou um problema de mobilidade urbana, como calçada esburacada ou falta de rampa? Registre em segundos.</p>
-      </div>
-      <div class="bottom-cta-buttons">
-        <NuxtLink :to="multeiRoute('/multei')" class="btn-cta-primary">
-          Abrir Mapa do Multei
+        <NuxtLink :to="multeiRoute('/multei/termos')" class="governance-link">
+          <span>Ler Termos de Uso e Política de Privacidade na íntegra</span>
+          <MulteiIcon name="arrow-right" :size="16" />
         </NuxtLink>
-        <NuxtLink :to="multeiRoute('/multei/orientacoes')" class="btn-cta-secondary">
-          Ver Guia de Foto Ideal
-        </NuxtLink>
-      </div>
-    </section>
-  </div>
+      </section>
+
+      <!-- Chamada final -->
+      <section class="action-cta-card" aria-labelledby="sobre-cta-title">
+        <h2 id="sobre-cta-title" class="action-cta-title">Faça parte da mudança na sua cidade</h2>
+        <p class="action-cta-desc">
+          Viu uma vaga reservada ocupada sem credencial ou uma barreira de mobilidade urbana na calçada? Registre no
+          mapa em poucos segundos.
+        </p>
+        <div class="action-cta-buttons">
+          <NuxtLink :to="multeiRoute('/multei')" class="btn-cta-primary">
+            <MulteiIcon name="map" :size="18" />
+            <span>Abrir Mapa do Multei</span>
+          </NuxtLink>
+          <NuxtLink :to="multeiRoute('/multei/orientacoes')" class="btn-cta-secondary">
+            <span>Ver guia de como usar e fotografar</span>
+          </NuxtLink>
+        </div>
+      </section>
+    </div>
+  </MulteiInfoShell>
 </template>
 
-<script setup>
-import { ref, reactive, onMounted, onBeforeUnmount } from 'vue';
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import {
   fetchMulteiStatsOnce,
   subscribeToMulteiLiveEvents,
   subscribeToMulteiStatsDocument
 } from '~/services/firebaseService';
-import { resolveMulteiRoutePath } from '~/utils/multeiStandalone';
+import { isMulteiAppRoute, resolveMulteiRoutePath } from '~/utils/multeiStandalone';
 
 const route = useRoute();
-const multeiRoute = (target) => resolveMulteiRoutePath(target, route.path);
+const localePath = useLocalePath();
+const isAppScope = computed(() => isMulteiAppRoute(route.path));
 
-const themeCookie = useCookie('theme', { default: () => 'light' });
-const currentTheme = useState('theme', () => themeCookie.value || 'light');
+const multeiRoute = (target: string) => {
+  if (isAppScope.value) {
+    return resolveMulteiRoutePath(target, route.path);
+  }
+  return localePath(target);
+};
 
 useHead({
   title: 'Sobre o Multei e Estatísticas em Tempo Real | Vale PcD',
   meta: [
     {
       name: 'description',
-      content: 'Acompanhe em tempo real o número de denúncias de vagas PcD, ocorrências de mobilidade urbana e problemas resolvidos no Multei.'
+      content:
+        'Conheça o Multei, acompanhe em tempo real ocorrências de vagas PcD, mobilidade urbana e problemas resolvidos, e saiba como prefeituras podem firmar parceria com a ONG Vale PcD.'
     }
   ],
   link: [
@@ -312,104 +336,108 @@ useHead({
 
 useMulteiSeo({
   shareTitle: 'Multei em números: vagas PcD e acessibilidade em tempo real',
-  shareDescription: 'Veja quantas ocorrências já foram registradas e resolvidas no Multei, o mapa colaborativo por cidades mais acessíveis.'
+  shareDescription:
+    'Veja quantas ocorrências já foram registradas e resolvidas no Multei, o mapa colaborativo da ONG Vale PcD por cidades mais acessíveis.'
 });
+
+type StatKey = 'totalGeral' | 'infracoesTransito' | 'mobilidadeUrbana' | 'resolvidos';
 
 const isLoadingStats = ref(true);
-  const liveSrAnnouncement = ref('');
+const statsError = ref(false);
+const hasHydratedRemoteStats = ref(false);
+const liveSrAnnouncement = ref('');
 
-const stats = ref({
+const stats = ref<Record<StatKey, number>>({
   totalGeral: 0,
   infracoesTransito: 0,
   mobilidadeUrbana: 0,
   resolvidos: 0
 });
 
-const animatedStats = reactive({
+const animatedStats = reactive<Record<StatKey, number>>({
   totalGeral: 0,
   infracoesTransito: 0,
   mobilidadeUrbana: 0,
   resolvidos: 0
 });
 
-  const activeBadges = reactive({
-    totalGeral: false,
-    infracoesTransito: false,
-    mobilidadeUrbana: false,
-    resolvidos: false
-  });
+const activeBadges = reactive<Record<StatKey, boolean>>({
+  totalGeral: false,
+  infracoesTransito: false,
+  mobilidadeUrbana: false,
+  resolvidos: false
+});
 
-  const badgeRenderKeys = reactive({
-    totalGeral: 0,
-    infracoesTransito: 0,
-    mobilidadeUrbana: 0,
-    resolvidos: 0
-  });
+const badgeRenderKeys = reactive<Record<StatKey, number>>({
+  totalGeral: 0,
+  infracoesTransito: 0,
+  mobilidadeUrbana: 0,
+  resolvidos: 0
+});
 
-  const activePulses = reactive({
-    totalGeral: false,
-    infracoesTransito: false,
-    mobilidadeUrbana: false,
-    resolvidos: false
-  });
+const activePulses = reactive<Record<StatKey, boolean>>({
+  totalGeral: false,
+  infracoesTransito: false,
+  mobilidadeUrbana: false,
+  resolvidos: false
+});
 
-  let unsubscribeLiveEvents = null;
-  let unsubscribeStatsDoc = null;
-  let hasHydratedRemoteStats = false;
-let animationFrameIds = {};
-  let badgeTimers = {};
-  let pulseTimers = {};
-  let srAnnounceTimer = null;
+let unsubscribeLiveEvents: (() => void) | null = null;
+let unsubscribeStatsDoc: (() => void) | null = null;
+const animationFrameIds: Partial<Record<StatKey, number>> = {};
+const badgeTimers: Partial<Record<StatKey, ReturnType<typeof setTimeout>>> = {};
+const pulseTimers: Partial<Record<StatKey, ReturnType<typeof setTimeout>>> = {};
+let srAnnounceTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const triggerPlusOneVisual = (key) => {
-    badgeRenderKeys[key] += 1;
-    activeBadges[key] = true;
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const triggerPlusOneVisual = (key: StatKey) => {
+  badgeRenderKeys[key] += 1;
+  activeBadges[key] = true;
+  if (!prefersReducedMotion()) {
     activePulses[key] = true;
+  }
 
-    if (badgeTimers[key]) {
-      clearTimeout(badgeTimers[key]);
-    }
-    badgeTimers[key] = setTimeout(() => {
-      activeBadges[key] = false;
-    }, 1800);
+  if (badgeTimers[key]) clearTimeout(badgeTimers[key]);
+  badgeTimers[key] = setTimeout(() => {
+    activeBadges[key] = false;
+  }, 1800);
 
-    if (pulseTimers[key]) {
-      clearTimeout(pulseTimers[key]);
-    }
-    pulseTimers[key] = setTimeout(() => {
-      activePulses[key] = false;
-    }, 1400);
-  };
+  if (pulseTimers[key]) clearTimeout(pulseTimers[key]);
+  pulseTimers[key] = setTimeout(() => {
+    activePulses[key] = false;
+  }, 1400);
+};
 
-  const announceForScreenReader = (category) => {
-    let message = '';
-    if (category === 'infracoesTransito') {
-      message = '+1 ocorrência de infração de trânsito foi registrada';
-    } else if (category === 'mobilidadeUrbana') {
-      message = '+1 ocorrência de mobilidade urbana foi registrada';
-    } else if (category === 'resolvidos') {
-      message = '+1 ocorrência foi marcada como resolvida';
-    }
-    if (!message) return;
+const announceForScreenReader = (category: string) => {
+  let message = '';
+  if (category === 'infracoesTransito') {
+    message = '+1 ocorrência de infração de trânsito foi registrada';
+  } else if (category === 'mobilidadeUrbana') {
+    message = '+1 ocorrência de mobilidade urbana foi registrada';
+  } else if (category === 'resolvidos') {
+    message = '+1 ocorrência foi marcada como resolvida';
+  }
+  if (!message) return;
 
-    if (srAnnounceTimer) {
-      clearTimeout(srAnnounceTimer);
-    }
-    // Limpa brevemente para garantir que leitores de tela anunciem até mesmo eventos consecutivos idênticos
-    liveSrAnnouncement.value = '';
-    srAnnounceTimer = setTimeout(() => {
-      liveSrAnnouncement.value = message;
-    }, 50);
-  };
+  if (srAnnounceTimer) clearTimeout(srAnnounceTimer);
+  liveSrAnnouncement.value = '';
+  srAnnounceTimer = setTimeout(() => {
+    liveSrAnnouncement.value = message;
+  }, 50);
+};
 
-const animateValue = (key, targetValue) => {
-  if (typeof window === 'undefined') {
+const animateValue = (key: StatKey, targetValue: number) => {
+  if (typeof window === 'undefined' || prefersReducedMotion()) {
     animatedStats[key] = targetValue;
     return;
   }
 
   if (animationFrameIds[key]) {
-    cancelAnimationFrame(animationFrameIds[key]);
+    cancelAnimationFrame(animationFrameIds[key]!);
   }
 
   const startValue = animatedStats[key] || 0;
@@ -419,10 +447,10 @@ const animateValue = (key, targetValue) => {
     return;
   }
 
-  const duration = 650;
+  const duration = 600;
   const startTime = performance.now();
 
-  const step = (now) => {
+  const step = (now: number) => {
     const elapsed = now - startTime;
     const progress = Math.min(elapsed / duration, 1);
     const eased = 1 - Math.pow(1 - progress, 3);
@@ -438,57 +466,59 @@ const animateValue = (key, targetValue) => {
   animationFrameIds[key] = requestAnimationFrame(step);
 };
 
-  const applyIncomingSnapshot = (incoming, options = { notifyDiff: false, isRemote: false }) => {
-    const prev = { ...stats.value };
-    const shouldNotify = Boolean(options?.notifyDiff && hasHydratedRemoteStats);
+const applyIncomingSnapshot = (
+  incoming: Partial<Record<StatKey, number>>,
+  options = { notifyDiff: false, isRemote: false }
+) => {
+  const prev = { ...stats.value };
+  const shouldNotify = Boolean(options?.notifyDiff && hasHydratedRemoteStats.value);
 
-    isLoadingStats.value = false;
-    if (options?.isRemote) {
-      hasHydratedRemoteStats = true;
-    }
+  isLoadingStats.value = false;
+  statsError.value = false;
+  if (options?.isRemote) {
+    hasHydratedRemoteStats.value = true;
+  }
 
-    const nextTotal = Number(incoming.totalGeral || 0);
-    const nextTransito = Number(incoming.infracoesTransito || 0);
-    const nextUrbana = Number(incoming.mobilidadeUrbana || 0);
-    const nextResolvidos = Number(incoming.resolvidos || 0);
+  const nextTotal = Number(incoming.totalGeral || 0);
+  const nextTransito = Number(incoming.infracoesTransito || 0);
+  const nextUrbana = Number(incoming.mobilidadeUrbana || 0);
+  const nextResolvidos = Number(incoming.resolvidos || 0);
 
-    stats.value = {
-      totalGeral: nextTotal,
-      infracoesTransito: nextTransito,
-      mobilidadeUrbana: nextUrbana,
-      resolvidos: nextResolvidos
-    };
-    animateValue('totalGeral', stats.value.totalGeral);
-    animateValue('infracoesTransito', stats.value.infracoesTransito);
-    animateValue('mobilidadeUrbana', stats.value.mobilidadeUrbana);
-    animateValue('resolvidos', stats.value.resolvidos);
-
-    if (shouldNotify) {
-      if (nextResolvidos > prev.resolvidos) {
-        triggerPlusOneVisual('resolvidos');
-        announceForScreenReader('resolvidos');
-      }
-      if (nextTransito > prev.infracoesTransito) {
-        triggerPlusOneVisual('infracoesTransito');
-        triggerPlusOneVisual('totalGeral');
-        announceForScreenReader('infracoesTransito');
-      }
-      if (nextUrbana > prev.mobilidadeUrbana) {
-        triggerPlusOneVisual('mobilidadeUrbana');
-        triggerPlusOneVisual('totalGeral');
-        announceForScreenReader('mobilidadeUrbana');
-      }
-    }
+  stats.value = {
+    totalGeral: nextTotal,
+    infracoesTransito: nextTransito,
+    mobilidadeUrbana: nextUrbana,
+    resolvidos: nextResolvidos
   };
+  animateValue('totalGeral', stats.value.totalGeral);
+  animateValue('infracoesTransito', stats.value.infracoesTransito);
+  animateValue('mobilidadeUrbana', stats.value.mobilidadeUrbana);
+  animateValue('resolvidos', stats.value.resolvidos);
 
-const formatNumber = (val) => {
+  if (shouldNotify) {
+    if (nextResolvidos > prev.resolvidos) {
+      triggerPlusOneVisual('resolvidos');
+      announceForScreenReader('resolvidos');
+    }
+    if (nextTransito > prev.infracoesTransito) {
+      triggerPlusOneVisual('infracoesTransito');
+      triggerPlusOneVisual('totalGeral');
+      announceForScreenReader('infracoesTransito');
+    }
+    if (nextUrbana > prev.mobilidadeUrbana) {
+      triggerPlusOneVisual('mobilidadeUrbana');
+      triggerPlusOneVisual('totalGeral');
+      announceForScreenReader('mobilidadeUrbana');
+    }
+  }
+};
+
+const formatNumber = (val: number) => {
   const num = Number(val) || 0;
   return num.toLocaleString('pt-BR');
 };
 
-// A partir de 1.000 mostra a forma curta (ex.: 1,2k; 3,4M), arredondando para baixo (1.999 → 1,9k).
-// O número completo continua disponível para leitores de tela.
-const formatCompact = (val) => {
+const formatCompact = (val: number) => {
   const n = Math.max(0, Math.floor(Number(val) || 0));
   if (n < 1000) return n.toLocaleString('pt-BR');
   const [div, suffix] = n >= 1_000_000 ? [1_000_000, 'M'] : [1000, 'k'];
@@ -496,10 +526,11 @@ const formatCompact = (val) => {
   return `${short.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}${suffix}`;
 };
 
-onMounted(() => {
-  // 1. Consulta inicial ao Firebase ao abrir ou atualizar (F5) a página
+const loadStatsOnce = () => {
+  isLoadingStats.value = true;
+  statsError.value = false;
   fetchMulteiStatsOnce((cached) => {
-    if (!hasHydratedRemoteStats) {
+    if (!hasHydratedRemoteStats.value) {
       applyIncomingSnapshot(cached, { notifyDiff: false, isRemote: false });
     }
   })
@@ -508,17 +539,23 @@ onMounted(() => {
     })
     .catch(() => {
       isLoadingStats.value = false;
+      if (!hasHydratedRemoteStats.value) {
+        statsError.value = true;
+      }
     });
+};
 
-  // 2. Escuta diretamente o documento `estatisticas/resumo` no Firestore para refletir qualquer incremento imediatamente
+onMounted(() => {
+  loadStatsOnce();
+
   unsubscribeStatsDoc = subscribeToMulteiStatsDocument((remoteStats) => {
     applyIncomingSnapshot(remoteStats, { notifyDiff: true, isRemote: true });
   });
 
-  // 3. Escuta eventos em tempo real (+1 / -1) via SSE / BroadcastChannel / localStorage
   unsubscribeLiveEvents = subscribeToMulteiLiveEvents((evt) => {
     isLoadingStats.value = false;
-    hasHydratedRemoteStats = true;
+    statsError.value = false;
+    hasHydratedRemoteStats.value = true;
     const { category, delta } = evt;
 
     if (category === 'infracoesTransito') {
@@ -562,12 +599,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  if (typeof unsubscribeLiveEvents === 'function') {
-    unsubscribeLiveEvents();
-  }
-  if (typeof unsubscribeStatsDoc === 'function') {
-    unsubscribeStatsDoc();
-  }
+  unsubscribeLiveEvents?.();
+  unsubscribeStatsDoc?.();
   Object.values(animationFrameIds).forEach((id) => {
     if (id) cancelAnimationFrame(id);
   });
@@ -577,882 +610,545 @@ onBeforeUnmount(() => {
   Object.values(pulseTimers).forEach((id) => {
     if (id) clearTimeout(id);
   });
-  if (srAnnounceTimer) {
-    clearTimeout(srAnnounceTimer);
-  }
+  if (srAnnounceTimer) clearTimeout(srAnnounceTimer);
 });
 </script>
 
 <style scoped>
-/* ==========================================================================
-   TOKENS DE CORES WCAG AAA (>= 7:1 EM AMBOS OS TEMAS CLARO E ESCURO)
-   ========================================================================== */
-.sobre-page {
-  /* Modo Claro (Default) */
-  --sp-text-primary: #0f172a;     /* 17.8:1 sobre fundo claro (AAA) */
-  --sp-text-secondary: #1e293b;   /* 13.5:1 sobre fundo claro (AAA) */
-  --sp-accent-text: #580052;      /* 10.5:1 sobre fundo claro (AAA) */
-  --sp-accent-underline: rgba(88, 0, 82, 0.35);
-
-  --sp-surface: #ffffff;
-  --sp-surface-alt: #f8fafc;
-  --sp-border: #cbd5e1;
-  --sp-border-dashed: #64748b;
-
-  --sp-btn-bg: #ffffff;
-  --sp-btn-text: #4a044e;         /* 12.8:1 sobre #fff (AAA) */
-  --sp-btn-border: #4a044e;
-  --sp-btn-hover-bg: #4a044e;
-  --sp-btn-hover-text: #ffffff;
-
-  --sp-guide-bg: #f1f5f9;
-  --sp-guide-text: #0f172a;       /* 16.5:1 sobre #f1f5f9 (AAA) */
-  --sp-guide-border: #64748b;
-
-  --sp-live-bg: #ecfdf5;
-  --sp-live-border: #047857;
-  --sp-live-text: #064e3b;        /* 9.4:1 sobre #ecfdf5 (AAA) */
-  --sp-live-dot: #059669;
-
-  /* Trânsito (Modo Claro) */
-  --sp-transito-top: #b91c1c;
-  --sp-transito-bg: #fef2f2;
-  --sp-transito-border: #991b1b;
-  --sp-transito-text: #7f1d1d;    /* 9.2:1 sobre #fef2f2 (AAA) */
-  --sp-transito-num: #991b1b;     /* 8.1:1 sobre #ffffff (AAA) */
-
-  /* Mobilidade Urbana (Modo Claro) */
-  --sp-urbana-top: #b45309;
-  --sp-urbana-bg: #fffbeb;
-  --sp-urbana-border: #92400e;
-  --sp-urbana-text: #78350f;      /* 9.6:1 sobre #fffbeb (AAA) */
-  --sp-urbana-num: #92400e;       /* 7.2:1 sobre #ffffff (AAA) */
-
-  /* Resolvidos (Modo Claro) */
-  --sp-resolvidos-top: #047857;
-  --sp-resolvidos-bg: #ecfdf5;
-  --sp-resolvidos-border: #065f46;
-  --sp-resolvidos-text: #064e3b;  /* 9.4:1 sobre #ecfdf5 (AAA) */
-  --sp-resolvidos-num: #065f46;   /* 7.7:1 sobre #ffffff (AAA) */
-
-  max-width: 1020px;
-  margin: 0 auto;
-  padding: 2rem 1.25rem 5rem;
-}
-
-/* Modo Escuro — ativado tanto via classe reativa .theme-dark quanto via [data-theme="dark"] */
-.sobre-page.theme-dark,
-:global([data-theme="dark"] .sobre-page) {
-  --sp-text-primary: #ffffff;     /* 19.1:1 sobre #0f131a / 17.4:1 sobre #171c26 (AAA) */
-  --sp-text-secondary: #f1f5f9;   /* 17.2:1 sobre #0f131a / 15.6:1 sobre #171c26 (AAA) */
-  --sp-accent-text: #f5d0fe;      /* 12.5:1 sobre #0f131a / 11.8:1 sobre #171c26 (AAA) */
-  --sp-accent-underline: rgba(245, 208, 254, 0.45);
-
-  --sp-surface: #171c26;
-  --sp-surface-alt: #0f131a;
-  --sp-border: #334155;
-  --sp-border-dashed: #94a3b8;
-
-  --sp-btn-bg: #171c26;
-  --sp-btn-text: #f5d0fe;         /* 11.8:1 sobre #171c26 (AAA) */
-  --sp-btn-border: #f0abfc;
-  --sp-btn-hover-bg: #f0abfc;
-  --sp-btn-hover-text: #0f172a;   /* 11.8:1 sobre #f0abfc (AAA) */
-
-  --sp-guide-bg: #171c26;
-  --sp-guide-text: #ffffff;       /* 17.4:1 sobre #171c26 (AAA) */
-  --sp-guide-border: #64748b;
-
-  --sp-live-bg: #022c22;
-  --sp-live-border: #6ee7b7;
-  --sp-live-text: #ecfdf5;        /* 14.1:1 sobre #022c22 (AAA) */
-  --sp-live-dot: #34d399;
-
-  /* Trânsito (Modo Escuro) */
-  --sp-transito-top: #f87171;
-  --sp-transito-bg: #450a0a;
-  --sp-transito-border: #fca5a5;
-  --sp-transito-text: #fef2f2;    /* 13.2:1 sobre #450a0a (AAA) */
-  --sp-transito-num: #fca5a5;     /* 8.9:1 sobre #171c26 (AAA) */
-
-  /* Mobilidade Urbana (Modo Escuro) */
-  --sp-urbana-top: #fbbf24;
-  --sp-urbana-bg: #451a03;
-  --sp-urbana-border: #fcd34d;
-  --sp-urbana-text: #fffbeb;      /* 13.6:1 sobre #451a03 (AAA) */
-  --sp-urbana-num: #fde68a;       /* 13.4:1 sobre #171c26 (AAA) */
-
-  /* Resolvidos (Modo Escuro) */
-  --sp-resolvidos-top: #34d399;
-  --sp-resolvidos-bg: #022c22;
-  --sp-resolvidos-border: #6ee7b7;
-  --sp-resolvidos-text: #ecfdf5;  /* 14.1:1 sobre #022c22 (AAA) */
-  --sp-resolvidos-num: #6ee7b7;   /* 11.2:1 sobre #171c26 (AAA) */
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-/* Navegação Superior */
-.top-nav-bar {
+.sobre-body {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-bottom: 2.25rem;
+  flex-direction: column;
+  gap: 2.75rem;
 }
 
-.btn-back-multei {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  background: var(--sp-btn-bg);
-  color: var(--sp-btn-text);
-  font-weight: 800;
-  font-size: 0.95rem;
-  padding: 0.65rem 1.25rem;
-  border-radius: 9999px;
-  text-decoration: none;
-  border: 2px solid var(--sp-btn-border);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
-  transition: all 0.2s ease;
-}
-
-.btn-back-multei:hover {
-  background: var(--sp-btn-hover-bg);
-  color: var(--sp-btn-hover-text);
-  transform: translateX(-3px);
-}
-
-.back-icon {
-  width: 18px;
-  height: 18px;
-}
-
-.btn-guide-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  background: var(--sp-guide-bg);
-  color: var(--sp-guide-text);
-  border: 1.5px solid var(--sp-guide-border);
-  font-weight: 700;
-  font-size: 0.9rem;
-  padding: 0.6rem 1.15rem;
-  border-radius: 9999px;
-  text-decoration: none;
-  transition: all 0.2s ease;
-}
-
-.btn-guide-link:hover {
-  background: var(--sp-btn-hover-bg);
-  color: var(--sp-btn-hover-text);
-  border-color: var(--sp-btn-border);
-}
-
-/* Hero */
 .hero-header {
-  text-align: center;
-  margin-bottom: 2.5rem;
-}
-
-.live-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  padding: 0.45rem 1.05rem;
-  border-radius: 9999px;
-  background: var(--sp-live-bg);
-  border: 1.5px solid var(--sp-live-border);
-  color: var(--sp-live-text);
-  font-size: 0.8rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  margin-bottom: 1.1rem;
-}
-
-.live-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--sp-live-dot);
-  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
-  animation: pulse-live 1.8s infinite;
-}
-
-@keyframes pulse-live {
-  0% {
-    transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
-  }
-  70% {
-    transform: scale(1);
-    box-shadow: 0 0 0 9px rgba(16, 185, 129, 0);
-  }
-  100% {
-    transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
-  }
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
 }
 
 .page-title {
-  font-size: clamp(2rem, 4.5vw, 3.1rem);
-  font-weight: 900;
-  line-height: 1.12;
-  margin: 0 0 0.9rem;
-  color: var(--sp-text-primary);
-  letter-spacing: -0.02em;
+  font-size: clamp(1.85rem, 4vw, 2.55rem);
+  font-weight: 700;
+  color: var(--text, #171c26);
+  line-height: 1.18;
+  margin: 0;
+  text-wrap: balance;
 }
 
-.gradient-text {
-  color: var(--sp-accent-text);
-  text-decoration-color: var(--sp-accent-underline);
-  text-underline-offset: 6px;
+.brand-accent {
+  color: var(--primary-ink, #86007d);
 }
 
 .page-subtitle {
-  max-width: 720px;
-  margin: 0 auto;
-  font-size: 1.1rem;
-  line-height: 1.65;
-  color: var(--sp-text-secondary);
-}
-
-/* Destaque de Métricas */
-.metrics-showcase {
-  margin-bottom: 3.5rem;
-}
-
-.metric-hero-card {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(135deg, #2e0231 0%, #4a044e 60%, #580052 100%);
-  color: #ffffff;
-  border-radius: 26px;
-  padding: 2.5rem 2.25rem;
-  margin-bottom: 1.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 2rem;
-  border: 2px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 22px 45px -12px rgba(74, 4, 78, 0.45);
-}
-
-.metric-hero-glow {
-  position: absolute;
-  top: -80px;
-  right: -80px;
-  width: 280px;
-  height: 280px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(240, 171, 252, 0.2) 0%, transparent 70%);
-  pointer-events: none;
-}
-
-.metric-hero-content {
-  position: relative;
-  z-index: 1;
-  max-width: 620px;
-}
-
-.metric-hero-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.38rem 0.95rem;
-  border-radius: 9999px;
-  background: rgba(0, 0, 0, 0.42);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  color: #ffffff;
-  font-size: 0.82rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  margin-bottom: 0.85rem;
-}
-
-.metric-hero-value-row {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.65rem;
-}
-
-.metric-hero-value {
-  font-size: clamp(3.5rem, 8vw, 5.5rem);
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: -0.03em;
-  margin-bottom: 0;
-  color: #ffffff;
-  font-variant-numeric: tabular-nums;
-}
-
-.metric-hero-card.is-live-pulsing {
-  border-color: #6ee7b7;
-  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.35), 0 22px 45px -12px rgba(74, 4, 78, 0.55);
-}
-
-.metric-hero-caption {
-  margin: 0;
   font-size: 1.05rem;
-  line-height: 1.55;
-  color: #ffffff;
-  font-weight: 500;
+  color: var(--text-muted, #475466);
+  line-height: 1.65;
+  max-width: 68ch;
+  margin: 0;
 }
 
-.metric-hero-cta {
-  position: relative;
-  z-index: 1;
-  flex-shrink: 0;
+.section-title {
+  font-size: clamp(1.35rem, 2.6vw, 1.65rem);
+  font-weight: 700;
+  color: var(--text, #171c26);
+  margin: 0;
+  line-height: 1.25;
+  scroll-margin-top: 104px;
 }
 
-.btn-explore-map {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  background: #ffffff;
-  color: #3b0764;
-  font-weight: 800;
-  font-size: 1rem;
-  padding: 1rem 1.65rem;
-  border-radius: 9999px;
-  text-decoration: none;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.28);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.btn-explore-map:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.38);
-}
-
-/* Grid das 3 métricas secundárias */
-.metrics-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+/* Métricas em tempo real */
+.metrics-section {
+  display: flex;
+  flex-direction: column;
   gap: 1.25rem;
 }
 
-.metric-card {
-  position: relative;
-  background: var(--sp-surface);
-  border-radius: 22px;
-  padding: 1.75rem 1.5rem;
-  border: 1.5px solid var(--sp-border);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+.metrics-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.metrics-heading-group {
   display: flex;
   flex-direction: column;
-  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+  gap: 0.4rem;
 }
 
-.metric-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 16px 34px rgba(15, 23, 42, 0.1);
+.metrics-legend {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--text-muted, #475466);
+  max-width: 68ch;
 }
 
-.card-transito {
-  border-top: 6px solid var(--sp-transito-top);
+.metrics-legend strong {
+  color: var(--text, #171c26);
 }
 
-.card-urbana {
-  border-top: 6px solid var(--sp-urbana-top);
+.live-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.8rem;
+  border-radius: 9999px;
+  background: rgba(80, 164, 86, 0.14);
+  color: var(--success-ink, #166534);
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
-.card-resolvidos {
-  border-top: 6px solid var(--sp-resolvidos-top);
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: currentColor;
 }
 
-.card-transito.is-live-pulsing {
-  border-color: var(--sp-transito-border);
-  box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.25), 0 16px 34px rgba(15, 23, 42, 0.12);
+.stats-error-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+  padding: 0.9rem 1.15rem;
+  border-radius: 14px;
+  background: var(--warning-bg, #fffbeb);
+  border: 1.5px solid var(--warning-border, #d97706);
+  color: var(--warning-text, #78350f);
+  font-size: 0.92rem;
 }
 
-.card-urbana.is-live-pulsing {
-  border-color: var(--sp-urbana-border);
-  box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.25), 0 16px 34px rgba(15, 23, 42, 0.12);
+.stats-error-icon {
+  color: var(--warning-title, #92400e);
+  flex-shrink: 0;
 }
 
-.card-resolvidos.is-live-pulsing {
-  border-color: var(--sp-resolvidos-border);
-  box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.25), 0 16px 34px rgba(15, 23, 42, 0.12);
+.btn-retry-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0.45rem 0.95rem;
+  border-radius: 9999px;
+  border: 1.5px solid var(--warning-title, #92400e);
+  background: transparent;
+  color: var(--warning-title, #92400e);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
-.metric-card-top {
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.metric-card {
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border-radius: 16px;
+  padding: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  transition: border-color 0.2s ease;
+}
+
+.metric-card.is-highlight {
+  border-color: rgba(134, 0, 125, 0.35);
+}
+
+.metric-card.is-live-pulsing {
+  border-color: var(--primary-ink, #86007d);
+}
+
+.metric-card-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 1rem;
+  gap: 0.65rem;
 }
 
-/* Pills de Tipo de Infração — Contraste AAA */
-.metric-badge {
-  display: inline-block;
-  padding: 0.35rem 0.85rem;
-  border-radius: 9999px;
-  font-size: 0.78rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.badge-transito {
-  background: var(--sp-transito-bg);
-  border: 1.5px solid var(--sp-transito-border);
-  color: var(--sp-transito-text);
-}
-
-.badge-urbana {
-  background: var(--sp-urbana-bg);
-  border: 1.5px solid var(--sp-urbana-border);
-  color: var(--sp-urbana-text);
-}
-
-.badge-resolvidos {
-  background: var(--sp-resolvidos-bg);
-  border: 1.5px solid var(--sp-resolvidos-border);
-  color: var(--sp-resolvidos-text);
-}
-
-.metric-icon-circle {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  display: flex;
+.metric-icon,
+.pillar-icon {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.3rem;
-  border: 1px solid var(--sp-border);
-  background: var(--sp-surface-alt);
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.metric-icon.is-purple,
+.pillar-icon.is-purple {
+  background: rgba(134, 0, 125, 0.12);
+  color: var(--primary-ink, #86007d);
+}
+
+.metric-icon.is-red {
+  background: rgba(191, 72, 72, 0.14);
+  color: var(--danger-ink, #991b1b);
+}
+
+.metric-icon.is-orange {
+  background: rgba(200, 120, 68, 0.16);
+  color: #9a3412;
+}
+
+.metric-icon.is-green,
+.pillar-icon.is-green {
+  background: rgba(80, 164, 86, 0.15);
+  color: var(--success-ink, #166534);
+}
+
+.pillar-icon.is-blue {
+  background: rgba(107, 146, 200, 0.18);
+  color: var(--info-ink, #1e40af);
+}
+
+.metric-label {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text, #171c26);
+  margin: 0;
 }
 
 .metric-number-row {
   display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.5rem;
+  align-items: baseline;
+  gap: 0.6rem;
 }
 
-.metric-number {
-  font-size: clamp(2.6rem, 5vw, 3.6rem);
-  font-weight: 900;
-  line-height: 1.05;
-  letter-spacing: -0.03em;
+.metric-number,
+.metric-skeleton {
+  font-size: clamp(1.9rem, 4vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text, #171c26);
   font-variant-numeric: tabular-nums;
-  margin-bottom: 0;
 }
 
-.card-transito .metric-number {
-  color: var(--sp-transito-num);
+.metric-skeleton {
+  color: var(--text-muted, #475466);
 }
 
-.card-urbana .metric-number {
-  color: var(--sp-urbana-num);
-}
-
-.card-resolvidos .metric-number {
-  color: var(--sp-resolvidos-num);
-}
-
-/* Selo visual +1 de incremento em tempo real (Contraste AAA) */
 .live-plus-one-badge {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: 0.25rem 0.7rem;
+  padding: 0.15rem 0.55rem;
   border-radius: 9999px;
-  font-size: 0.95rem;
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  line-height: 1.1;
-  user-select: none;
-  pointer-events: none;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
+  background: var(--primary, #86007d);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
-.badge-hero-plus {
-  background: #ecfdf5;
-  color: #064e3b;
-  border: 2px solid #047857;
-  font-size: 1.1rem;
-  padding: 0.32rem 0.85rem;
-}
-
-.badge-transito-plus {
-  background: var(--sp-transito-bg);
-  color: var(--sp-transito-text);
-  border: 2px solid var(--sp-transito-border);
-}
-
-.badge-urbana-plus {
-  background: var(--sp-urbana-bg);
-  color: var(--sp-urbana-text);
-  border: 2px solid var(--sp-urbana-border);
-}
-
-.badge-resolvidos-plus {
-  background: var(--sp-resolvidos-bg);
-  color: var(--sp-resolvidos-text);
-  border: 2px solid var(--sp-resolvidos-border);
-}
-
-.plus-one-pop-enter-active {
-  animation: plus-one-float-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.plus-one-pop-leave-active {
-  animation: plus-one-float-out 0.45s ease-in forwards;
-}
-
-@keyframes plus-one-float-in {
-  0% {
-    opacity: 0;
-    transform: translateY(10px) scale(0.75);
-  }
-  60% {
-    opacity: 1;
-    transform: translateY(-4px) scale(1.08);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes plus-one-float-out {
-  0% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-12px) scale(0.9);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .plus-one-pop-enter-active,
-  .plus-one-pop-leave-active {
-    animation: none;
-    transition: opacity 0.2s ease;
-  }
-}
-
-.is-loading {
-  opacity: 0.7;
-}
-
-.metric-label {
-  font-size: 1.18rem;
-  font-weight: 800;
-  margin: 0 0 0.5rem;
-  color: var(--sp-text-primary);
+.live-plus-one-badge.is-green {
+  background: #166534;
 }
 
 .metric-description {
   margin: 0;
-  font-size: 0.94rem;
+  font-size: 0.9rem;
   line-height: 1.55;
-  color: var(--sp-text-secondary);
+  color: var(--text-muted, #475466);
+  max-width: 52ch;
 }
 
-/* Seção de Pilares */
-.about-pillars-section {
-  margin-bottom: 3.5rem;
-}
-
-.section-header-center {
-  text-align: center;
-  margin-bottom: 2rem;
-}
-
-.section-tag {
-  display: inline-block;
-  font-size: 0.82rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--sp-accent-text);
-  margin-bottom: 0.4rem;
-}
-
-.section-title {
-  font-size: clamp(1.45rem, 3vw, 2rem);
-  font-weight: 800;
-  margin: 0;
-  color: var(--sp-text-primary);
+/* Pilares */
+.pillars-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
 }
 
 .pillars-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1.25rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
 }
 
 .pillar-card {
-  background: var(--sp-surface);
-  border: 1.5px solid var(--sp-border);
-  border-radius: 18px;
-  padding: 1.6rem 1.4rem;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.04);
-}
-
-.pillar-icon {
-  font-size: 2rem;
-  margin-bottom: 0.75rem;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border-radius: 16px;
+  padding: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
 }
 
 .pillar-title {
-  font-size: 1.1rem;
-  font-weight: 800;
-  margin: 0 0 0.5rem;
-  color: var(--sp-text-primary);
+  font-size: 1.04rem;
+  font-weight: 700;
+  color: var(--text, #171c26);
+  margin: 0;
 }
 
 .pillar-text {
-  margin: 0;
-  font-size: 0.94rem;
+  font-size: 0.93rem;
   line-height: 1.6;
-  color: var(--sp-text-secondary);
+  color: var(--text-muted, #475466);
+  margin: 0;
 }
 
-/* Seção Termos de Uso e Política de Privacidade */
-.legal-section {
-  background: var(--sp-surface);
-  border: 1.5px solid var(--sp-border);
-  border-radius: 24px;
-  padding: 2.25rem 2rem;
-  margin-bottom: 3rem;
-  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.04);
-}
-
-.legal-header {
-  margin-bottom: 1.75rem;
-}
-
-.legal-subtitle {
-  margin: 0.5rem 0 0;
-  font-size: 1rem;
-  color: var(--sp-text-secondary);
-  line-height: 1.55;
-}
-
-.legal-cards-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1.5rem;
-}
-
-.legal-card {
-  background: var(--sp-surface-alt);
-  border: 1.5px solid var(--sp-border);
-  border-radius: 18px;
-  padding: 1.6rem;
+/* Parcerias com o Poder Público */
+.partners-section {
+  background: var(--surface, #ffffff);
+  border: 1.5px solid var(--border-strong, rgba(0, 0, 0, 0.16));
+  border-radius: 20px;
+  padding: 1.85rem 1.75rem;
   display: flex;
   flex-direction: column;
+  gap: 0.9rem;
+  scroll-margin-top: 104px;
 }
 
-.legal-card-header {
+.partners-header {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.9rem;
+  gap: 0.75rem;
 }
 
-.legal-card-badge {
-  display: inline-block;
-  font-size: 0.72rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 0.24rem 0.65rem;
-  border-radius: 9999px;
-  border: 1.5px solid var(--sp-btn-border);
-  color: var(--sp-btn-text);
-  background: var(--sp-btn-bg);
-}
-
-.legal-card-title {
-  font-size: 1.18rem;
-  font-weight: 800;
+.partners-text {
   margin: 0;
-  color: var(--sp-text-primary);
+  font-size: 1rem;
+  line-height: 1.65;
+  color: var(--text-muted, #475466);
+  max-width: 68ch;
 }
 
-.legal-card-body {
-  font-size: 0.95rem;
-  line-height: 1.65;
-  color: var(--sp-text-primary);
+.partners-text strong {
+  color: var(--text, #171c26);
+}
+
+.partners-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem;
+  margin-top: 0.35rem;
+}
+
+/* Resumo conciso de governança (sem caixas aninhadas) */
+.governance-section {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  gap: 0.9rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+  scroll-margin-top: 104px;
 }
 
-.legal-paragraph {
-  margin: 0 0 0.9rem;
-  font-size: 0.95rem;
-  line-height: 1.65;
-  color: var(--sp-text-primary);
+.governance-lead {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--text-muted, #475466);
+  max-width: 68ch;
 }
 
-.legal-list {
-  margin: 0 0 1.1rem;
+.governance-list {
+  margin: 0;
   padding-left: 1.25rem;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
-  color: var(--sp-text-primary);
+  gap: 0.65rem;
+  color: var(--text-muted, #475466);
 }
 
-.legal-inline-mail {
-  color: var(--sp-accent-text);
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.governance-list li {
+  font-size: 0.96rem;
+  line-height: 1.6;
+  max-width: 68ch;
 }
 
-.legal-full-link {
-  margin-top: auto;
-  display: inline-block;
-  font-size: 0.88rem;
-  font-weight: 800;
-  color: var(--sp-accent-text);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  padding-top: 0.85rem;
-  border-top: 1px dashed var(--sp-border-dashed);
-  transition: opacity 0.2s ease;
+.governance-list strong {
+  color: var(--text, #171c26);
 }
 
-.legal-full-link:hover {
-  opacity: 0.82;
-}
-
-.legal-section-footer {
-  margin-top: 1.6rem;
-  display: flex;
-  justify-content: center;
-}
-
-.btn-legal-complete {
+.governance-link {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: 0.8rem 1.5rem;
-  border-radius: 9999px;
-  background: var(--sp-btn-bg);
-  color: var(--sp-btn-text);
-  border: 2px solid var(--sp-btn-border);
-  font-weight: 800;
-  font-size: 0.92rem;
-  text-decoration: none;
-  text-align: center;
-  transition: all 0.2s ease;
+  gap: 0.45rem;
+  width: fit-content;
+  min-height: 44px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--primary-ink, #86007d);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
 }
 
-.btn-legal-complete:hover {
-  background: var(--sp-btn-hover-bg);
-  color: var(--sp-btn-hover-text);
+/* Chamada final */
+.action-cta-card {
+  background: var(--surface, #ffffff);
+  border: 1.5px solid var(--border-strong, rgba(0, 0, 0, 0.16));
+  border-radius: 20px;
+  padding: 2rem 1.75rem;
 }
 
-/* CTA Final ("Faça parte da mudança na sua cidade") */
-.bottom-cta-banner {
-  background: linear-gradient(135deg, #1e1b4b 0%, #3b0764 100%);
-  color: #ffffff;
-  border-radius: 22px;
-  padding: 2.25rem 2rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.5rem;
-  flex-wrap: wrap;
-  border: 2px solid rgba(255, 255, 255, 0.22);
+.action-cta-title {
+  font-size: clamp(1.35rem, 2.8vw, 1.7rem);
+  font-weight: 700;
+  color: var(--text, #171c26);
+  margin: 0 0 0.6rem;
 }
 
-.bottom-cta-title {
-  margin: 0 0 0.45rem;
-  font-size: 1.5rem;
-  font-weight: 800;
-  color: #ffffff;
-}
-
-.bottom-cta-desc {
-  margin: 0;
-  color: #f8fafc;
+.action-cta-desc {
   font-size: 1rem;
-  line-height: 1.5;
+  color: var(--text-muted, #475466);
+  max-width: 64ch;
+  margin: 0 0 1.4rem;
+  line-height: 1.6;
 }
 
-.bottom-cta-buttons {
+.action-cta-buttons {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.85rem;
-  flex-wrap: wrap;
 }
 
 .btn-cta-primary {
-  background: #ffffff;
-  color: #3b0764;
-  font-weight: 800;
-  font-size: 0.96rem;
-  padding: 0.9rem 1.55rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 46px;
+  padding: 0.75rem 1.45rem;
   border-radius: 9999px;
+  background: var(--primary, #86007d);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.95rem;
   text-decoration: none;
-  transition: transform 0.2s ease;
+  transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
 .btn-cta-primary:hover {
-  transform: translateY(-2px);
+  background: var(--primary-hover, #a8009d);
+  transform: translateY(-1px);
 }
 
 .btn-cta-secondary {
-  background: rgba(0, 0, 0, 0.38);
-  color: #ffffff;
-  border: 2px solid #ffffff;
-  font-weight: 700;
-  font-size: 0.96rem;
-  padding: 0.88rem 1.45rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 46px;
+  padding: 0.75rem 1.35rem;
   border-radius: 9999px;
+  background: transparent;
+  color: var(--primary-ink, #86007d);
+  border: 1.5px solid var(--primary-ink, #86007d);
+  font-weight: 700;
+  font-size: 0.94rem;
   text-decoration: none;
-  transition: background 0.2s ease;
+  transition: background-color 0.15s ease;
 }
 
 .btn-cta-secondary:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(134, 0, 125, 0.08);
 }
 
-/* Responsividade */
-@media (max-width: 860px) {
-  .metric-hero-card {
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 2rem 1.6rem;
-  }
+.plus-one-pop-enter-active,
+.plus-one-pop-leave-active {
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
 
+.plus-one-pop-enter-from,
+.plus-one-pop-leave-to {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+/* Modo escuro — Manual da Marca AAA */
+:global([data-theme="dark"] .metric-card.is-highlight) {
+  border-color: rgba(246, 135, 212, 0.4);
+}
+
+:global([data-theme="dark"] .metric-icon.is-purple),
+:global([data-theme="dark"] .pillar-icon.is-purple) {
+  background: rgba(246, 135, 212, 0.14);
+}
+
+:global([data-theme="dark"] .metric-icon.is-red) {
+  background: rgba(255, 163, 163, 0.14);
+}
+
+:global([data-theme="dark"] .metric-icon.is-orange) {
+  background: rgba(255, 217, 167, 0.14);
+  color: #ffd9a7;
+}
+
+:global([data-theme="dark"] .metric-icon.is-green),
+:global([data-theme="dark"] .pillar-icon.is-green),
+:global([data-theme="dark"] .live-indicator) {
+  background: rgba(202, 248, 206, 0.14);
+}
+
+:global([data-theme="dark"] .pillar-icon.is-blue) {
+  background: rgba(208, 228, 255, 0.14);
+}
+
+:global([data-theme="dark"] .btn-cta-primary) {
+  background: #f687d4;
+  color: #0f121a;
+}
+
+:global([data-theme="dark"] .btn-cta-primary:hover) {
+  background: #fbb8e6;
+}
+
+:global([data-theme="dark"] .btn-cta-secondary:hover) {
+  background: rgba(246, 135, 212, 0.14);
+}
+
+:global([data-theme="dark"] .live-plus-one-badge) {
+  background: #f687d4;
+  color: #0f121a;
+}
+
+:global([data-theme="dark"] .live-plus-one-badge.is-green) {
+  background: #caf8ce;
+  color: #0f121a;
+}
+
+@media (max-width: 760px) {
   .metrics-grid,
-  .pillars-grid,
-  .legal-cards-grid {
-    grid-template-columns: 1fr;
+  .pillars-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .partners-section,
+  .action-cta-card {
+    padding: 1.4rem 1.15rem;
   }
 
-  .bottom-cta-banner {
-    flex-direction: column;
-    align-items: flex-start;
+  .btn-cta-primary,
+  .btn-cta-secondary {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metric-card,
+  .btn-cta-primary,
+  .btn-cta-secondary,
+  .plus-one-pop-enter-active,
+  .plus-one-pop-leave-active {
+    transition: none;
   }
 }
 </style>

@@ -21,10 +21,10 @@ export function useMulteiSeo(options: {
   shareDescription: string;
 }) {
   const route = useRoute();
-  const url = `${SITE_URL}${route.path === '/' ? '' : route.path}`;
+  const url = computed(() => `${SITE_URL}${route.path === '/' ? '' : route.path}`);
   const imageAlt = `Logo do Multei: pino roxo com o símbolo de acessibilidade e a frase “${MULTEI_TAGLINE}”`;
   const isDefaultMulteiScope = computed(
-    () => route.path === '/multei' || route.path.startsWith('/multei/')
+    () => /^\/(?:(?:en|es)\/)?multei(?:\/|$)/.test(route.path)
   );
 
   // Metadados de PWA (atalho na tela inicial em modo standalone) restritos às páginas do Multei.
