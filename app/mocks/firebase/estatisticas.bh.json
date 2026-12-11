@@ -1,10 +1,10 @@
 {
   "center": {
-    "latitude": -19.9275,
-    "longitude": -43.9385,
+    "latitude": -19.93642,
+    "longitude": -43.93485,
     "cidade": "Belo Horizonte",
     "estado": "MG",
-    "bairro": "Savassi / Centro"
+    "bairro": "Savassi"
   },
   "resumo": {
     "totalGeral": 9,

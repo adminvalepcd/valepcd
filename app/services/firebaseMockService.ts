@@ -65,9 +65,15 @@ import {
   type PanelChangeCollection
 } from './firebaseService';
 
+const MOCK_SHOPPING_SEED = (
+  Array.isArray(estabelecimentosSeedRaw)
+    ? estabelecimentosSeedRaw.find((e) => e?.categoria === 'shopping') || estabelecimentosSeedRaw[0]
+    : null
+) as { latitude?: number; longitude?: number } | null;
+
 export const MOCK_BH_DEFAULT_CENTER = {
-  latitude: Number(estatisticasSeedRaw?.center?.latitude ?? -19.9275),
-  longitude: Number(estatisticasSeedRaw?.center?.longitude ?? -43.9385)
+  latitude: Number(MOCK_SHOPPING_SEED?.latitude ?? estatisticasSeedRaw?.center?.latitude ?? -19.93642),
+  longitude: Number(MOCK_SHOPPING_SEED?.longitude ?? estatisticasSeedRaw?.center?.longitude ?? -43.93485)
 } as const;
 
 const MOCK_STORE_STORAGE_KEY = 'multei_dev_mock_bh_store_v1';

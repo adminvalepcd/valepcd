@@ -7,7 +7,8 @@ const addressCache = new Map<string, string>();
 /**
  * Solicita a geolocalização do navegador de forma resiliente:
  * 1. Em modo mock de desenvolvimento (`localhost` / `import.meta.dev`), retorna imediatamente
- *    o centro de Belo Horizonte - MG para alinhar Mapa + Painel sem depender do GPS físico
+ *    a localização do shopping parceiro mockado (Pátio Savassi, Belo Horizonte - MG) para alinhar
+ *    Mapa + Painel + fluxo de estabelecimento parceiro sem depender do GPS físico
  *    (use `?gps=real` na URL caso deseje testar o hardware de GPS real localmente).
  * 2. Tenta alta precisão (GPS) com timeout curto (6s).
  * 3. Se falhar ou der timeout (comum em notebooks, Wi-Fi ou ambientes fechados),
