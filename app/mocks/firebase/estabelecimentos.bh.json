@@ -1,0 +1,32 @@
+[
+  {
+    "id": "mock-estab-patio-savassi",
+    "nome": "Pátio Savassi",
+    "categoria": "shopping",
+    "endereco": "Rua Pernambuco, 1000",
+    "bairro": "Savassi",
+    "cidade": "Belo Horizonte",
+    "estado": "MG",
+    "latitude": -19.93642,
+    "longitude": -43.93485,
+    "raio_metros": 150,
+    "ativo": true,
+    "createdAt": "2026-10-01T12:00:00.000Z",
+    "updatedAt": "2026-12-01T14:00:00.000Z"
+  },
+  {
+    "id": "mock-estab-mercado-central",
+    "nome": "Mercado Central BH",
+    "categoria": "supermercado",
+    "endereco": "Avenida Augusto de Lima, 785",
+    "bairro": "Centro",
+    "cidade": "Belo Horizonte",
+    "estado": "MG",
+    "latitude": -19.92195,
+    "longitude": -43.94492,
+    "raio_metros": 120,
+    "ativo": true,
+    "createdAt": "2026-10-15T10:30:00.000Z",
+    "updatedAt": "2026-12-02T09:15:00.000Z"
+  }
+]

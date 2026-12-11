@@ -12,7 +12,8 @@ export interface MulteiLiveEventMeta {
   rua?: string;
   natureza?: string;
   ocorrenciaId?: string;
-  action?: 'nova_ocorrencia' | 'novo_report' | 'nova_resolucao' | 'revisao';
+  estabelecimentoId?: string;
+  action?: 'nova_ocorrencia' | 'novo_report' | 'nova_resolucao' | 'revisao' | 'atuacao_estabelecimento';
 }
 
 export interface MulteiLiveEvent extends MulteiLiveEventMeta {
@@ -109,7 +110,8 @@ export function sanitizeMulteiLiveMeta(raw: Record<string, unknown> | null | und
     rawAction === 'nova_ocorrencia' ||
     rawAction === 'novo_report' ||
     rawAction === 'nova_resolucao' ||
-    rawAction === 'revisao'
+    rawAction === 'revisao' ||
+    rawAction === 'atuacao_estabelecimento'
       ? rawAction
       : undefined;
 
@@ -120,6 +122,7 @@ export function sanitizeMulteiLiveMeta(raw: Record<string, unknown> | null | und
     rua: cleanText(raw.rua, 120),
     natureza: cleanText(raw.natureza, 30),
     ocorrenciaId: cleanText(raw.ocorrenciaId, 60),
+    estabelecimentoId: cleanText(raw.estabelecimentoId, 80),
     action
   };
 }

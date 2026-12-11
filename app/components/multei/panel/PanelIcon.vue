@@ -315,6 +315,26 @@
       <circle cx="12" cy="12" r="10" />
       <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
     </template>
+    <template v-else-if="name === 'store'">
+      <path d="M3 9l1-5h16l1 5" />
+      <path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" />
+      <path d="M5 12v8h14v-8" />
+      <path d="M10 20v-5h4v5" />
+    </template>
+    <template v-else-if="name === 'volume-2'">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+      <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+      <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+    </template>
+    <template v-else-if="name === 'volume-x'">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+      <line x1="23" y1="9" x2="17" y2="15" />
+      <line x1="17" y1="9" x2="23" y2="15" />
+    </template>
+    <template v-else-if="name === 'plus'">
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </template>
     <template v-else>
       <circle cx="12" cy="12" r="9" />
     </template>
@@ -388,7 +408,11 @@ export type PanelIconName =
   | 'chevron-down'
   | 'at-sign'
   | 'check-square'
-  | 'ban';
+  | 'ban'
+  | 'store'
+  | 'volume-2'
+  | 'volume-x'
+  | 'plus';
 
 withDefaults(
   defineProps<{

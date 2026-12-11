@@ -52,10 +52,20 @@
           <span>{{ liveStatusLabel }}</span>
           <span class="sr-only">{{ liveMonitorDescription }}</span>
         </span>
-        <span class="role-badge" :class="isAdminRole ? 'role-admin' : 'role-parceiro'">
-          <PanelIcon :name="isAdminRole ? 'shield' : 'building'" :size="13" />
+        <span
+          class="role-badge"
+          :class="
+            isAdminRole
+              ? 'role-admin'
+              : isEstablishmentRole
+                ? 'role-estabelecimento'
+                : 'role-parceiro'
+          "
+        >
+          <PanelIcon :name="isAdminRole ? 'shield' : isEstablishmentRole ? 'store' : 'building'" :size="13" />
           <span>{{ isAdminRole ? 'Administração' : 'Parceria' }}</span>
-          <span v-if="!isAdminRole && userProfile.cidade"> · {{ userProfile.cidade }}</span>
+          <span v-if="isEstablishmentRole && userProfile.estabelecimentoNome"> · {{ userProfile.estabelecimentoNome }}</span>
+          <span v-else-if="!isAdminRole && userProfile.cidade"> · {{ userProfile.cidade }}</span>
         </span>
         <span class="user-name-text">
           {{ userProfile.nomeCompleto || [userProfile.nome, userProfile.sobrenome].filter(Boolean).join(' ') || userProfile.email }}
@@ -324,6 +334,15 @@
               <PanelIcon name="building" :size="14" />
               <span>Entrar como Parceria PBH</span>
             </button>
+            <button
+              type="button"
+              class="btn-dev-mock-login"
+              :disabled="isLoggingIn"
+              @click="handleDevQuickLogin('operacoes@patiosavassi.com.br')"
+            >
+              <PanelIcon name="store" :size="14" />
+              <span>Entrar como Shopping Parceiro (Pátio Savassi)</span>
+            </button>
           </div>
         </div>
       </div>
@@ -438,8 +457,26 @@
           />
         </div>
 
-        <!-- ABA: OCORRÊNCIAS DA CIDADE (Parcerias: cidade cadastrada + Ao meu redor 5km) -->
+        <!-- ABA (EXCLUSIVA ESTABELECIMENTO PARCEIRO): FILA DO ESTABELECIMENTO -->
         <div
+          v-if="isEstablishmentRole"
+          v-show="adminMainSection === 'estabelecimento_fila'"
+          id="painel-tabpanel-estabelecimento_fila"
+          role="tabpanel"
+          aria-labelledby="painel-tab-estabelecimento_fila"
+          tabindex="0"
+          class="painel-tabpanel"
+        >
+          <PanelEstablishmentIncidentsTab
+            ref="establishmentIncidentsTabRef"
+            :active="adminMainSection === 'estabelecimento_fila'"
+            @pending-count="establishmentPendingCount = $event"
+          />
+        </div>
+
+        <!-- ABA: OCORRÊNCIAS DA CIDADE (Parcerias municipais: cidade cadastrada + Ao meu redor 5km; Admin: todas) -->
+        <div
+          v-if="!isEstablishmentRole"
           v-show="adminMainSection === 'denuncias'"
           id="painel-tabpanel-denuncias"
           role="tabpanel"
@@ -455,8 +492,9 @@
           />
         </div>
 
-        <!-- ABA: RESOLUÇÕES DE CIDADÃOS (Admin e Parcerias • Coleção "resolvidos") -->
+        <!-- ABA: RESOLUÇÕES DE CIDADÃOS (Admin e Parcerias municipais • Coleção "resolvidos") -->
         <div
+          v-if="!isEstablishmentRole"
           v-show="adminMainSection === 'resolucoes'"
           id="painel-tabpanel-resolucoes"
           role="tabpanel"
@@ -469,6 +507,24 @@
             :active="adminMainSection === 'resolucoes'"
             @pending-count="resolutionsPendingCount = $event"
             @resolution-reviewed="handleResolutionReviewed"
+          />
+        </div>
+
+        <!-- ABA (EXCLUSIVA ADMIN): ESTABELECIMENTOS PARCEIROS -->
+        <div
+          v-if="isAdminRole"
+          v-show="adminMainSection === 'estabelecimentos'"
+          id="painel-tabpanel-estabelecimentos"
+          role="tabpanel"
+          aria-labelledby="painel-tab-estabelecimentos"
+          tabindex="0"
+          class="painel-tabpanel"
+        >
+          <PanelEstablishmentsTab
+            ref="establishmentsTabRef"
+            :active="adminMainSection === 'estabelecimentos'"
+            @establishments-count="panelEstablishmentsCount = $event"
+            @establishments-updated="usersTabRef?.refreshEstablishments?.()"
           />
         </div>
 
@@ -544,6 +600,12 @@
               </li>
               <li>
                 <strong>Resoluções de cidadãos:</strong> compare as fotos Antes e Depois. Confirmar a correção torna a foto pública e envia e-mail irreversível aos cidadãos inscritos.
+              </li>
+              <li v-if="isEstablishmentRole">
+                <strong>Atuação no mesmo dia:</strong> ocorrências dentro do perímetro recebem o selo <em>“Administração notificada”</em>. Registre a atuação com nota pública obrigatória até <strong>23:59</strong> do dia do registro para exibir <em>“Administração atuou”</em>. Após 23:59 sem registro, a ocorrência passa a <em>“Sem atuação no dia”</em> (somente leitura) e entra como não resolvida.
+              </li>
+              <li v-if="isAdminRole">
+                <strong>Estabelecimentos parceiros:</strong> cadastre shoppings e locais com pin + raio (50 m a 300 m) e vincule contas em <strong>Usuários</strong> com o perfil <em>Parceria de estabelecimento</em>.
               </li>
               <li v-if="isAdminRole">
                 <strong>Usuários:</strong> contas novas recebem convite por e-mail para definir a própria senha. A rotina de manutenção técnica fica recolhida ao final da aba.
@@ -765,6 +827,8 @@ import PanelReportsTab from '~/components/multei/panel/PanelReportsTab.vue';
 import PanelPartnerIncidentsTab from '~/components/multei/panel/PanelPartnerIncidentsTab.vue';
 import PanelResolutionsTab from '~/components/multei/panel/PanelResolutionsTab.vue';
 import PanelUsersTab from '~/components/multei/panel/PanelUsersTab.vue';
+import PanelEstablishmentsTab from '~/components/multei/panel/PanelEstablishmentsTab.vue';
+import PanelEstablishmentIncidentsTab from '~/components/multei/panel/PanelEstablishmentIncidentsTab.vue';
 import PanelIcon, { type PanelIconName } from '~/components/multei/panel/PanelIcon.vue';
 import { useModalAccessibility } from '~/composables/useModalAccessibility';
 import {
@@ -823,6 +887,7 @@ const isCheckingAuth = ref(true);
 const userProfile = ref<MulteiPanelUserProfile | null>(null);
 
 const isAdminRole = computed(() => userProfile.value?.role === 'admin');
+const isEstablishmentRole = computed(() => userProfile.value?.role === 'parceria_estabelecimento');
 
 const loginEmail = ref('');
 const loginPassword = ref('');
@@ -911,8 +976,23 @@ const handleForgotPassword = async () => {
   }
 };
 
-type PanelSection = 'ocorrencias' | 'denuncias' | 'resolucoes' | 'usuarios' | 'instagram';
-const VALID_PANEL_SECTIONS: PanelSection[] = ['ocorrencias', 'denuncias', 'resolucoes', 'usuarios', 'instagram'];
+type PanelSection =
+  | 'ocorrencias'
+  | 'denuncias'
+  | 'resolucoes'
+  | 'estabelecimentos'
+  | 'estabelecimento_fila'
+  | 'usuarios'
+  | 'instagram';
+const VALID_PANEL_SECTIONS: PanelSection[] = [
+  'ocorrencias',
+  'denuncias',
+  'resolucoes',
+  'estabelecimentos',
+  'estabelecimento_fila',
+  'usuarios',
+  'instagram'
+];
 const SESSION_STARTED_KEY = 'multei_panel_session_started_at';
 const SESSION_RESUME_KEY = 'multei_panel_resume_section';
 const SESSION_DURATION_MS = 24 * 60 * 60 * 1000;
@@ -1009,11 +1089,15 @@ const reportsTabRef = ref<InstanceType<typeof PanelReportsTab> | null>(null);
 const partnerTabRef = ref<InstanceType<typeof PanelPartnerIncidentsTab> | null>(null);
 const resolutionsTabRef = ref<InstanceType<typeof PanelResolutionsTab> | null>(null);
 const usersTabRef = ref<InstanceType<typeof PanelUsersTab> | null>(null);
+const establishmentsTabRef = ref<InstanceType<typeof PanelEstablishmentsTab> | null>(null);
+const establishmentIncidentsTabRef = ref<InstanceType<typeof PanelEstablishmentIncidentsTab> | null>(null);
 
 const reportsPendingCount = ref(0);
 const partnerTabBadgeCount = ref<number | null>(null);
 const resolutionsPendingCount = ref(0);
 const panelUsersCount = ref(0);
+const panelEstablishmentsCount = ref(0);
+const establishmentPendingCount = ref(0);
 
 // Abas de módulos (padrão ARIA Tabs). Os ids internos foram mantidos por compatibilidade com as abas.
 interface PanelModuleTab {
@@ -1025,6 +1109,17 @@ interface PanelModuleTab {
 }
 
 const moduleTabs = computed<PanelModuleTab[]>(() => {
+  if (isEstablishmentRole.value) {
+    return [
+      {
+        id: 'estabelecimento_fila',
+        label: 'Ocorrências do estabelecimento',
+        icon: 'store',
+        badge: establishmentPendingCount.value,
+        badgeSuffix: 'pendentes hoje'
+      }
+    ];
+  }
   const tabs: PanelModuleTab[] = [];
   if (isAdminRole.value) {
     tabs.push({
@@ -1050,6 +1145,13 @@ const moduleTabs = computed<PanelModuleTab[]>(() => {
     badgeSuffix: 'pendentes'
   });
   if (isAdminRole.value) {
+    tabs.push({
+      id: 'estabelecimentos',
+      label: 'Estabelecimentos',
+      icon: 'store',
+      badge: panelEstablishmentsCount.value > 0 ? panelEstablishmentsCount.value : null,
+      badgeSuffix: 'cadastrados'
+    });
     tabs.push({
       id: 'usuarios',
       label: 'Usuários',
@@ -1530,9 +1632,12 @@ const announceSr = (msg: string) => {
 };
 
 const resolveInitialSection = (role: MulteiPanelUserProfile['role']): PanelSection => {
+  if (role === 'parceria_estabelecimento') {
+    return 'estabelecimento_fila';
+  }
   const fallback: PanelSection = role === 'admin' ? 'ocorrencias' : 'denuncias';
   const queryTab = String(route.query.tab || '').trim() as PanelSection;
-  if (VALID_PANEL_SECTIONS.includes(queryTab)) {
+  if (VALID_PANEL_SECTIONS.includes(queryTab) && queryTab !== 'estabelecimento_fila') {
     if (role === 'admin' || queryTab === 'denuncias' || queryTab === 'resolucoes') {
       return queryTab;
     }
@@ -1541,7 +1646,7 @@ const resolveInitialSection = (role: MulteiPanelUserProfile['role']): PanelSecti
     try {
       const saved = window.sessionStorage.getItem(SESSION_RESUME_KEY) as PanelSection | null;
       window.sessionStorage.removeItem(SESSION_RESUME_KEY);
-      if (saved && VALID_PANEL_SECTIONS.includes(saved)) {
+      if (saved && VALID_PANEL_SECTIONS.includes(saved) && saved !== 'estabelecimento_fila') {
         if (role === 'admin' || saved === 'denuncias' || saved === 'resolucoes') {
           return saved;
         }
@@ -1563,8 +1668,13 @@ const syncSectionToUrl = (section: PanelSection, mode: 'push' | 'replace' = 'pus
 };
 
 const switchAdminMainSection = async (section: PanelSection, options?: { syncUrl?: boolean }) => {
-  const resolved: PanelSection =
-    !isAdminRole.value && section !== 'denuncias' && section !== 'resolucoes' ? 'denuncias' : section;
+  const resolved: PanelSection = isEstablishmentRole.value
+    ? 'estabelecimento_fila'
+    : !isAdminRole.value && section !== 'denuncias' && section !== 'resolucoes'
+      ? 'denuncias'
+      : section === 'estabelecimento_fila'
+        ? 'ocorrencias'
+        : section;
   adminMainSection.value = resolved;
   if (resolved === 'instagram') {
     hasVisitedInstagram.value = true;
@@ -1574,6 +1684,10 @@ const switchAdminMainSection = async (section: PanelSection, options?: { syncUrl
   }
   if (resolved === 'usuarios') {
     await usersTabRef.value?.ensureLoaded();
+  } else if (resolved === 'estabelecimentos') {
+    await establishmentsTabRef.value?.ensureLoaded();
+  } else if (resolved === 'estabelecimento_fila') {
+    await establishmentIncidentsTabRef.value?.ensureLoaded();
   } else if (resolved === 'denuncias') {
     await partnerTabRef.value?.ensureLoaded();
   } else if (resolved === 'resolucoes') {
@@ -1600,11 +1714,14 @@ provideMulteiPanelShared({
 // Carga inicial após login/restauração de sessão (aguarda as abas montarem).
 const loadInitialPanelData = async (role: MulteiPanelUserProfile['role']) => {
   await nextTick();
-  if (role === 'admin') {
+  if (role === 'parceria_estabelecimento') {
+    await establishmentIncidentsTabRef.value?.refresh();
+  } else if (role === 'admin') {
     await Promise.all([
       reportsTabRef.value?.refresh(),
       partnerTabRef.value?.loadStatsSummary(),
-      resolutionsTabRef.value?.refresh({ silent: true })
+      resolutionsTabRef.value?.refresh({ silent: true }),
+      establishmentsTabRef.value?.ensureLoaded()
     ]);
   } else {
     await Promise.all([partnerTabRef.value?.refresh(), resolutionsTabRef.value?.refresh({ silent: true })]);
@@ -1615,6 +1732,8 @@ const resetAllTabsState = () => {
   reportsTabRef.value?.resetState();
   resolutionsTabRef.value?.resetState();
   usersTabRef.value?.resetState();
+  establishmentsTabRef.value?.resetState();
+  establishmentIncidentsTabRef.value?.resetState();
   partnerTabRef.value?.resetState();
 };
 
@@ -1622,7 +1741,7 @@ const resetAllTabsState = () => {
 // Fila de notificações em tempo real (agrupadas por tipo + cidade)
 // ---------------------------------------------------------------------------
 type LiveToastKind = 'nova_ocorrencia' | 'novo_report' | 'nova_resolucao';
-type LiveToastTarget = 'ocorrencias' | 'denuncias' | 'resolucoes';
+type LiveToastTarget = 'ocorrencias' | 'denuncias' | 'resolucoes' | 'estabelecimento_fila';
 
 interface LiveToastGroup {
   key: string;
@@ -1653,8 +1772,10 @@ const seenLiveToastKeys = new Map<string, number>();
 // Evita notificar a própria parceria logo após ela enviar uma resolução
 let suppressResolutionToastUntil = 0;
 
-const getLiveToastTarget = (kind: LiveToastKind): LiveToastTarget =>
-  kind === 'novo_report' ? 'ocorrencias' : kind === 'nova_resolucao' ? 'resolucoes' : 'denuncias';
+const getLiveToastTarget = (kind: LiveToastKind): LiveToastTarget => {
+  if (isEstablishmentRole.value) return 'estabelecimento_fila';
+  return kind === 'novo_report' ? 'ocorrencias' : kind === 'nova_resolucao' ? 'resolucoes' : 'denuncias';
+};
 
 const getLiveToastTitle = (toast: LiveToastGroup): string => {
   const where = toast.cityLabel ? ` em ${toast.cityLabel}` : '';
@@ -1846,16 +1967,20 @@ const openLiveToast = async (toast: LiveToastGroup) => {
   await dismissLiveToast(toast.key);
   isToastFocused.value = false;
 
-  let section: PanelSection = 'denuncias';
-  if (toast.targetSection === 'ocorrencias' && isAdminRole.value) {
+  let section: PanelSection = isEstablishmentRole.value ? 'estabelecimento_fila' : 'denuncias';
+  if (toast.targetSection === 'estabelecimento_fila' && isEstablishmentRole.value) {
+    section = 'estabelecimento_fila';
+    adminMainSection.value = section;
+    await establishmentIncidentsTabRef.value?.focusIncident(latestId);
+  } else if (toast.targetSection === 'ocorrencias' && isAdminRole.value) {
     section = 'ocorrencias';
     adminMainSection.value = section;
     await reportsTabRef.value?.focusIncident(latestId);
-  } else if (toast.targetSection === 'resolucoes') {
+  } else if (toast.targetSection === 'resolucoes' && !isEstablishmentRole.value) {
     section = 'resolucoes';
     adminMainSection.value = section;
     await resolutionsTabRef.value?.focusIncident(latestId);
-  } else {
+  } else if (!isEstablishmentRole.value) {
     adminMainSection.value = section;
     await partnerTabRef.value?.focusIncident(latestId);
   }
@@ -1883,6 +2008,26 @@ const isOnOrAfterRealtimeStart = (raw: unknown): boolean => {
 const handlePanelChange = (evt: PanelChangeEvent) => {
   if (!userProfile.value || !evt) return;
   const isAdmin = isAdminRole.value;
+  const isEstab = isEstablishmentRole.value;
+
+  if (isEstab) {
+    if (evt.collection === 'ocorrencias') {
+      establishmentIncidentsTabRef.value?.scheduleSilentRefresh();
+    }
+    if (evt.type !== 'added') return;
+    const d = evt.data || {};
+    if (!isOnOrAfterRealtimeStart(d.data || d.timestamp)) return;
+    const addressPart = [d.rua, d.bairro].filter(Boolean).join(' - ');
+    enqueueLiveToast({
+      kind: 'nova_ocorrencia',
+      cityLabel: userProfile.value.estabelecimentoNome || 'seu estabelecimento',
+      subtitle: [getNaturezaLabel(d.natureza), addressPart].filter(Boolean).join(' • '),
+      ocorrenciaId: evt.id,
+      rua: typeof d.rua === 'string' ? d.rua : '',
+      cidade: typeof d.cidade === 'string' ? d.cidade : ''
+    });
+    return;
+  }
 
   if (evt.collection === 'ocorrencias') {
     partnerTabRef.value?.scheduleSilentRefresh();
@@ -1955,9 +2100,15 @@ const startPanelRealtime = (profile: MulteiPanelUserProfile | null) => {
     realtimeFailed.value = false;
     return;
   }
-  const role: 'admin' | 'parceria' = profile.role === 'admin' ? 'admin' : 'parceria';
+  const role: 'admin' | 'parceria' | 'parceria_estabelecimento' =
+    profile.role === 'admin'
+      ? 'admin'
+      : profile.role === 'parceria_estabelecimento'
+        ? 'parceria_estabelecimento'
+        : 'parceria';
   const cidadeKey = role === 'parceria' ? normalizeCityKey(profile.cidade) : '';
-  const key = `${profile.uid}|${role}|${cidadeKey}`;
+  const estabelecimentoId = role === 'parceria_estabelecimento' ? String(profile.estabelecimentoId || '').trim() : '';
+  const key = `${profile.uid}|${role}|${cidadeKey}|${estabelecimentoId}`;
   if (unsubscribePanelChanges && key === panelRealtimeKey) return;
 
   stopPanelRealtime();
@@ -1966,7 +2117,12 @@ const startPanelRealtime = (profile: MulteiPanelUserProfile | null) => {
   realtimeFailed.value = false;
   try {
     unsubscribePanelChanges = subscribePanelChanges(
-      { role, cidadeKey: cidadeKey || undefined, sinceIso: panelRealtimeSinceIso },
+      {
+        role,
+        cidadeKey: cidadeKey || undefined,
+        estabelecimentoId: estabelecimentoId || undefined,
+        sinceIso: panelRealtimeSinceIso
+      },
       handlePanelChange
     );
     isRealtimeSubscribed.value = Boolean(unsubscribePanelChanges);
@@ -2300,11 +2456,14 @@ const handleResetBhMocks = async () => {
   reportsTabRef.value?.clearSelection();
   resolutionsTabRef.value?.clearSelection();
   partnerTabRef.value?.clearSelection();
-  if (userProfile.value?.role === 'admin') {
+  if (userProfile.value?.role === 'parceria_estabelecimento') {
+    await establishmentIncidentsTabRef.value?.refresh();
+  } else if (userProfile.value?.role === 'admin') {
     await Promise.all([
       reportsTabRef.value?.refresh(),
       partnerTabRef.value?.refresh({ silent: true }),
       resolutionsTabRef.value?.refresh({ silent: true }),
+      establishmentsTabRef.value?.refresh(),
       usersTabRef.value?.refresh()
     ]);
   } else if (userProfile.value) {
@@ -2457,6 +2616,31 @@ onMounted(() => {
     if (!userProfile.value) return;
 
     const isAdmin = userProfile.value.role === 'admin';
+    const isEstab = userProfile.value.role === 'parceria_estabelecimento';
+
+    if (isEstab) {
+      const myEstId = String(userProfile.value.estabelecimentoId || '').trim();
+      if (!myEstId || String(evt.estabelecimentoId || '').trim() !== myEstId) {
+        return;
+      }
+      establishmentIncidentsTabRef.value?.scheduleSilentRefresh();
+      if (
+        evt.delta === 1 &&
+        (evt.category === 'infracoesTransito' || evt.category === 'mobilidadeUrbana')
+      ) {
+        const addressPart = [evt.rua, evt.bairro].filter(Boolean).join(' - ');
+        enqueueLiveToast({
+          kind: 'nova_ocorrencia',
+          cityLabel: userProfile.value.estabelecimentoNome || 'seu estabelecimento',
+          subtitle: [getNaturezaLabel(evt.natureza, evt.category), addressPart].filter(Boolean).join(' • '),
+          ocorrenciaId: evt.ocorrenciaId,
+          rua: evt.rua,
+          cidade: evt.cidade
+        });
+      }
+      return;
+    }
+
     const matchesCity = doesLiveEventMatchPartnerCity(evt);
 
     if (isAdmin && (evt.category === 'reportadas' || evt.delta === -1)) {
@@ -3243,6 +3427,18 @@ onBeforeUnmount(() => {
   background: var(--pp-surface-alt);
   color: var(--pp-text-primary);
   border: 1px solid var(--pp-border);
+}
+
+.role-estabelecimento {
+  background: rgba(57, 87, 128, 0.12);
+  color: #395780;
+  border: 1px solid rgba(57, 87, 128, 0.3);
+}
+
+:global(.painel-page.theme-dark .role-estabelecimento) {
+  background: rgba(208, 228, 255, 0.14);
+  color: #d0e4ff;
+  border-color: rgba(208, 228, 255, 0.32);
 }
 
 .user-name-text {

@@ -11,7 +11,7 @@
       <div>
         <h2 id="users-heading" class="panel-main-title">Gestão de usuários</h2>
         <p class="panel-main-subtitle">
-          Cadastre pessoas da <strong>administração (Vale PcD)</strong> e das <strong>parcerias municipais</strong>, envie convites de acesso e gerencie permissões, ativação, edição e exclusão.
+          Cadastre pessoas da <strong>administração (Vale PcD)</strong>, das <strong>parcerias municipais</strong> e de <strong>estabelecimentos parceiros</strong>, envie convites de acesso e gerencie permissões, ativação, edição e exclusão.
         </p>
       </div>
 
@@ -118,7 +118,8 @@
               <select id="filter-users-role" v-model="userFilterRole" class="field-input filter-select">
                 <option value="">Todos</option>
                 <option value="admin">Administração</option>
-                <option value="parceria">Parceria</option>
+                <option value="parceria">Parceria municipal</option>
+                <option value="parceria_estabelecimento">Estabelecimento</option>
               </select>
             </div>
             <div class="form-field">
@@ -172,10 +173,31 @@
                 <div class="user-role-group">
                   <span
                     class="natureza-pill"
-                    :class="u.role === 'admin' ? 'pill-role-admin' : 'pill-role-parceria'"
+                    :class="
+                      u.role === 'admin'
+                        ? 'pill-role-admin'
+                        : u.role === 'parceria_estabelecimento'
+                          ? 'pill-role-estabelecimento'
+                          : 'pill-role-parceria'
+                    "
                   >
-                    <PanelIcon :name="u.role === 'admin' ? 'shield' : 'building'" :size="12" />
-                    {{ u.role === 'admin' ? 'Administração' : 'Parceria municipal' }}
+                    <PanelIcon
+                      :name="
+                        u.role === 'admin'
+                          ? 'shield'
+                          : u.role === 'parceria_estabelecimento'
+                            ? 'store'
+                            : 'building'
+                      "
+                      :size="12"
+                    />
+                    {{
+                      u.role === 'admin'
+                        ? 'Administração'
+                        : u.role === 'parceria_estabelecimento'
+                          ? 'Estabelecimento'
+                          : 'Parceria municipal'
+                    }}
                   </span>
                   <span v-if="isOwnUser(u)" class="user-self-pill">Você</span>
                 </div>
@@ -204,12 +226,18 @@
               </div>
 
               <div class="user-card-city">
-                <PanelIcon name="map-pin" :size="13" />
+                <PanelIcon :name="u.role === 'parceria_estabelecimento' ? 'store' : 'map-pin'" :size="13" />
                 <span>
-                  {{
-                    [u.cidade, u.estado].filter(Boolean).join(' / ') ||
-                      (u.role === 'admin' ? 'Todas as cidades (administração)' : 'Cidade/UF não definida')
-                  }}
+                  <template v-if="u.role === 'parceria_estabelecimento'">
+                    {{ u.estabelecimentoNome || 'Estabelecimento não vinculado' }}
+                    <template v-if="u.cidade"> · {{ [u.cidade, u.estado].filter(Boolean).join('/') }}</template>
+                  </template>
+                  <template v-else>
+                    {{
+                      [u.cidade, u.estado].filter(Boolean).join(' / ') ||
+                        (u.role === 'admin' ? 'Todas as cidades (administração)' : 'Cidade/UF não definida')
+                    }}
+                  </template>
                 </span>
               </div>
 
@@ -329,15 +357,54 @@
                   :disabled="isSavingUser"
                 >
                   <option value="parceria">Parceria municipal</option>
+                  <option value="parceria_estabelecimento">Parceria de estabelecimento</option>
                   <option value="admin">Administração (Vale PcD)</option>
                 </select>
                 <p id="user-role-hint" class="field-helper-text">
                   <template v-if="userForm.role === 'admin'">
-                    Acesso total: todas as cidades, moderação de reportes, resoluções, gestão de usuários e Instagram oficial (@pcdvale).
+                    Acesso total: todas as cidades, moderação de reportes, estabelecimentos, resoluções, gestão de usuários e Instagram oficial (@pcdvale).
+                  </template>
+                  <template v-else-if="userForm.role === 'parceria_estabelecimento'">
+                    Acesso exclusivo ao painel do estabelecimento vinculado: alertas ao vivo dentro do perímetro e registro de atuação no mesmo dia.
                   </template>
                   <template v-else>
                     Acesso restrito à cidade/UF informada abaixo: acompanhamento de ocorrências, envio de comprovações e análise de resoluções locais.
                   </template>
+                </p>
+              </div>
+
+              <!-- Estabelecimento parceiro vinculado (somente para parceria_estabelecimento) -->
+              <div v-if="userForm.role === 'parceria_estabelecimento'" class="form-field user-estab-field">
+                <label for="user-estabelecimento" class="field-label">Estabelecimento parceiro *</label>
+                <select
+                  id="user-estabelecimento"
+                  ref="estabSelectRef"
+                  v-model="userForm.estabelecimentoId"
+                  class="field-input"
+                  required
+                  :aria-invalid="fieldErrors.estabelecimentoId ? 'true' : undefined"
+                  :disabled="isSavingUser || isLoadingEstablishments"
+                  @change="handleUserEstablishmentChange"
+                >
+                  <option value="">
+                    {{
+                      isLoadingEstablishments
+                        ? 'Carregando estabelecimentos...'
+                        : availableEstablishments.length === 0
+                          ? 'Nenhum estabelecimento cadastrado ainda'
+                          : 'Selecione o estabelecimento'
+                    }}
+                  </option>
+                  <option
+                    v-for="est in availableEstablishments"
+                    :key="est.id"
+                    :value="est.id"
+                  >
+                    {{ est.nome }} ({{ est.cidade }}/{{ est.estado }}{{ est.ativo ? '' : ' · inativo' }})
+                  </option>
+                </select>
+                <p v-if="fieldErrors.estabelecimentoId" class="field-inline-error" role="alert">
+                  {{ fieldErrors.estabelecimentoId }}
                 </p>
               </div>
 
@@ -803,10 +870,12 @@ import {
   togglePanelUserActiveInFirebase,
   deletePanelUserFromFirebase,
   sendPanelUserPasswordReset,
+  fetchEstablishmentsFromFirebase,
   backfillCityKeys,
   type CityKeysBackfillProgress,
   type MulteiPanelUserProfile,
-  type MulteiPanelManagedUser
+  type MulteiPanelManagedUser,
+  type PartnerEstablishment
 } from '~/services/firebaseService';
 import {
   useMulteiPanelShared,
@@ -835,6 +904,7 @@ const nomeInputRef = ref<HTMLInputElement | null>(null);
 const sobrenomeInputRef = ref<HTMLInputElement | null>(null);
 const emailInputRef = ref<HTMLInputElement | null>(null);
 const estadoSelectRef = ref<HTMLSelectElement | null>(null);
+const estabSelectRef = ref<HTMLSelectElement | null>(null);
 const deleteBannerRef = ref<HTMLElement | null>(null);
 const deleteCancelBtnRef = ref<HTMLButtonElement | null>(null);
 const deactivateBannerRef = ref<HTMLElement | null>(null);
@@ -884,8 +954,10 @@ const backToList = async () => {
 
 // Busca e filtros (F17)
 const userSearchQuery = ref('');
-const userFilterRole = ref<'' | 'admin' | 'parceria'>('');
+const userFilterRole = ref<'' | 'admin' | 'parceria' | 'parceria_estabelecimento'>('');
 const userFilterStatus = ref<'' | 'ativo' | 'inativo'>('');
+const availableEstablishments = ref<PartnerEstablishment[]>([]);
+const isLoadingEstablishments = ref(false);
 
 const hasActiveUserFilters = computed(() =>
   Boolean(userSearchQuery.value.trim() || userFilterRole.value || userFilterStatus.value)
@@ -915,12 +987,13 @@ const isConfirmingPasswordReset = ref(false);
 const pendingNavigationAction = ref<(() => void) | null>(null);
 
 interface UserFormState {
-  role: 'admin' | 'parceria';
+  role: 'admin' | 'parceria' | 'parceria_estabelecimento';
   nome: string;
   sobrenome: string;
   email: string;
   cidade: string;
   estado: string;
+  estabelecimentoId: string;
   ativo: boolean;
 }
 
@@ -931,6 +1004,7 @@ const createEmptyUserForm = (): UserFormState => ({
   email: '',
   cidade: '',
   estado: '',
+  estabelecimentoId: '',
   ativo: true
 });
 
@@ -942,11 +1016,12 @@ const fieldErrors = ref({
   sobrenome: '',
   email: '',
   estado: '',
-  cidade: ''
+  cidade: '',
+  estabelecimentoId: ''
 });
 
 const clearFieldErrors = () => {
-  fieldErrors.value = { nome: '', sobrenome: '', email: '', estado: '', cidade: '' };
+  fieldErrors.value = { nome: '', sobrenome: '', email: '', estado: '', cidade: '', estabelecimentoId: '' };
 };
 
 const clearInlineConfirms = () => {
@@ -959,12 +1034,46 @@ const clearInlineConfirms = () => {
 
 const isLocationRequired = computed(() => userForm.value.role === 'parceria');
 
+const loadEstablishmentsOptions = async () => {
+  if (!userProfile.value || userProfile.value.role !== 'admin') return;
+  isLoadingEstablishments.value = true;
+  try {
+    availableEstablishments.value = await fetchEstablishmentsFromFirebase();
+  } catch {
+    // Falha silenciosa: a lista pode ser recarregada quando necessário
+  } finally {
+    isLoadingEstablishments.value = false;
+  }
+};
+
+const handleUserEstablishmentChange = () => {
+  fieldErrors.value.estabelecimentoId = '';
+  const selected = availableEstablishments.value.find(
+    (e) => e.id === userForm.value.estabelecimentoId
+  );
+  if (selected) {
+    userForm.value.estado = selected.estado;
+    userForm.value.cidade = selected.cidade;
+    fieldErrors.value.estado = '';
+    fieldErrors.value.cidade = '';
+  }
+};
+
 watch(
   () => userForm.value.role,
   (nextRole) => {
     if (nextRole === 'admin') {
       fieldErrors.value.estado = '';
       fieldErrors.value.cidade = '';
+      fieldErrors.value.estabelecimentoId = '';
+    } else if (nextRole === 'parceria_estabelecimento') {
+      fieldErrors.value.estado = '';
+      fieldErrors.value.cidade = '';
+      if (availableEstablishments.value.length === 0) {
+        void loadEstablishmentsOptions();
+      }
+    } else {
+      fieldErrors.value.estabelecimentoId = '';
     }
   }
 );
@@ -1008,14 +1117,21 @@ const filteredUsers = computed(() => {
   const q = normalizePanelSearch(userSearchQuery.value);
   return panelUsers.value.filter((u) => {
     if (userFilterRole.value) {
-      const role = u.role === 'parceria' ? 'parceria' : 'admin';
+      const role =
+        u.role === 'parceria_estabelecimento'
+          ? 'parceria_estabelecimento'
+          : u.role === 'parceria'
+            ? 'parceria'
+            : 'admin';
       if (role !== userFilterRole.value) return false;
     }
     if (userFilterStatus.value === 'ativo' && !u.ativo) return false;
     if (userFilterStatus.value === 'inativo' && u.ativo) return false;
     if (q) {
       const haystack = normalizePanelSearch(
-        [getUserDisplayName(u), u.email, u.cidade, u.estado].filter(Boolean).join(' ')
+        [getUserDisplayName(u), u.email, u.cidade, u.estado, u.estabelecimentoNome]
+          .filter(Boolean)
+          .join(' ')
       );
       if (!haystack.includes(q)) return false;
     }
@@ -1046,7 +1162,12 @@ const loadPanelUsers = async () => {
   isLoadingUsers.value = true;
   usersLoadError.value = '';
   try {
-    panelUsers.value = await fetchPanelUsersFromFirebase();
+    const [usersList, estList] = await Promise.all([
+      fetchPanelUsersFromFirebase(),
+      fetchEstablishmentsFromFirebase().catch(() => availableEstablishments.value)
+    ]);
+    panelUsers.value = usersList;
+    availableEstablishments.value = estList;
   } catch (err: any) {
     console.warn('[painel] Erro ao carregar usuários.', err?.code || '');
     usersLoadError.value =
@@ -1076,12 +1197,18 @@ const selectUserForEdit = (u: MulteiPanelManagedUser, opts?: { openDetail?: bool
   clearFieldErrors();
   clearUserFeedback();
   const next: UserFormState = {
-    role: u.role === 'parceria' ? 'parceria' : 'admin',
+    role:
+      u.role === 'parceria_estabelecimento'
+        ? 'parceria_estabelecimento'
+        : u.role === 'parceria'
+          ? 'parceria'
+          : 'admin',
     nome: u.nome || '',
     sobrenome: u.sobrenome || '',
     email: u.email || '',
     cidade: u.cidade || '',
     estado: (BRAZIL_STATES as readonly string[]).includes(uf) ? uf : '',
+    estabelecimentoId: u.estabelecimentoId || '',
     ativo: u.ativo !== false
   };
   userForm.value = next;
@@ -1167,6 +1294,10 @@ const validateUserForm = async (): Promise<boolean> => {
     fieldErrors.value.email = 'Informe um endereço de e-mail válido.';
     firstInvalid = firstInvalid || emailInputRef.value;
   }
+  if (userForm.value.role === 'parceria_estabelecimento' && !userForm.value.estabelecimentoId) {
+    fieldErrors.value.estabelecimentoId = 'Selecione o estabelecimento parceiro.';
+    firstInvalid = firstInvalid || estabSelectRef.value;
+  }
   if (isLocationRequired.value) {
     if (!userForm.value.estado) {
       fieldErrors.value.estado = 'Selecione o estado (UF) da parceria.';
@@ -1197,8 +1328,8 @@ const handleSaveUser = async () => {
   // F10: impede auto-desativação e pede confirmação explícita para auto-rebaixamento de admin
   if (isEditingOwnAccount.value) {
     userForm.value.ativo = true;
-    const wasAdmin = selectedManagedUser.value?.role !== 'parceria';
-    if (wasAdmin && userForm.value.role === 'parceria' && !isConfirmingSelfDemotion.value) {
+    const wasAdmin = selectedManagedUser.value?.role === 'admin';
+    if (wasAdmin && userForm.value.role !== 'admin' && !isConfirmingSelfDemotion.value) {
       isConfirmingSelfDemotion.value = true;
       await nextTick();
       selfDemoteBannerRef.value?.scrollIntoView({ block: 'nearest' });
@@ -1220,14 +1351,20 @@ const executeSaveUser = async () => {
   isConfirmingSelfDemotion.value = false;
   isSavingUser.value = true;
   try {
+    const selectedEst =
+      userForm.value.role === 'parceria_estabelecimento'
+        ? availableEstablishments.value.find((e) => e.id === userForm.value.estabelecimentoId)
+        : undefined;
     if (userFormMode.value === 'create') {
       const created = await createPanelUserInFirebase({
         role: userForm.value.role,
         nome: userForm.value.nome,
         sobrenome: userForm.value.sobrenome,
         email: userForm.value.email,
-        cidade: userForm.value.cidade,
-        estado: userForm.value.estado,
+        cidade: userForm.value.cidade || selectedEst?.cidade || '',
+        estado: userForm.value.estado || selectedEst?.estado || '',
+        estabelecimentoId: selectedEst?.id || userForm.value.estabelecimentoId || undefined,
+        estabelecimentoNome: selectedEst?.nome || undefined,
         ativo: userForm.value.ativo
       });
       await loadPanelUsers();
@@ -1248,8 +1385,10 @@ const executeSaveUser = async () => {
         nome: userForm.value.nome,
         sobrenome: userForm.value.sobrenome,
         email: userForm.value.email,
-        cidade: userForm.value.cidade,
-        estado: userForm.value.estado,
+        cidade: userForm.value.cidade || selectedEst?.cidade || '',
+        estado: userForm.value.estado || selectedEst?.estado || '',
+        estabelecimentoId: selectedEst?.id || userForm.value.estabelecimentoId || undefined,
+        estabelecimentoNome: selectedEst?.nome || undefined,
         ativo: isEditingOwnAccount.value ? true : userForm.value.ativo
       });
       setSnapshot(userForm.value);
@@ -1575,6 +1714,7 @@ onBeforeUnmount(() => {
 
 defineExpose({
   refresh: loadPanelUsers,
+  refreshEstablishments: loadEstablishmentsOptions,
   ensureLoaded,
   focusSearch,
   selectAdjacent,
@@ -1685,6 +1825,18 @@ defineExpose({
   background: var(--pp-amber-bg);
   color: var(--pp-amber-text);
   border: 1px solid var(--pp-amber-border);
+}
+
+.pill-role-estabelecimento {
+  background: rgba(57, 87, 128, 0.12);
+  color: #395780;
+  border: 1px solid rgba(57, 87, 128, 0.3);
+}
+
+:global(.painel-page.theme-dark .pill-role-estabelecimento) {
+  background: rgba(208, 228, 255, 0.14);
+  color: #d0e4ff;
+  border-color: rgba(208, 228, 255, 0.32);
 }
 
 .user-self-pill {

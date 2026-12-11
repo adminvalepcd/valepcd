@@ -5,7 +5,20 @@ import ocorrenciasSeedRaw from '../mocks/firebase/ocorrencias.bh.json';
 import reportadasSeedRaw from '../mocks/firebase/reportadas.bh.json';
 import resolvidosSeedRaw from '../mocks/firebase/resolvidos.bh.json';
 import usuariosSeedRaw from '../mocks/firebase/usuarios.bh.json';
+import estabelecimentosSeedRaw from '../mocks/firebase/estabelecimentos.bh.json';
 import estatisticasSeedRaw from '../mocks/firebase/estatisticas.bh.json';
+import {
+  matchEstablishmentForIncident,
+  validateEstablishmentPayload,
+  validateEstablishmentActionNote,
+  canEstablishmentActOnIncident,
+  isValidOutOfScopeReason,
+  clampEstablishmentRadius,
+  normalizeEstablishmentCategory,
+  type PartnerEstablishment,
+  type SaveEstablishmentPayload,
+  type EstablishmentOutOfScopeReason
+} from '../utils/multeiEstablishments';
 import { buildMockBhSceneDataUrl } from '../mocks/firebase/mockPhotos.bh';
 import {
   getAddressDetailsFromCoords,
@@ -65,6 +78,7 @@ interface MockFirebaseStoreState {
   reportadas: Record<string, Record<string, any>>;
   resolvidos: Record<string, Record<string, any>>;
   usuarios: Record<string, Record<string, any>>;
+  estabelecimentos: Record<string, PartnerEstablishment>;
   estatisticas: MulteiStats;
 }
 
@@ -295,6 +309,178 @@ function buildSeedMockStore(): MockFirebaseStoreState {
     });
   }
 
+  const estabelecimentos: Record<string, PartnerEstablishment> = {};
+  for (const rawEst of estabelecimentosSeedRaw as Record<string, any>[]) {
+    const id = String(rawEst.id || '').trim();
+    if (!id) continue;
+    const cidade = String(rawEst.cidade || 'Belo Horizonte').trim();
+    const estado = (normalizeState(String(rawEst.estado || 'MG')) || 'MG').toUpperCase();
+    estabelecimentos[id] = {
+      id,
+      nome: String(rawEst.nome || '').trim(),
+      categoria: normalizeEstablishmentCategory(rawEst.categoria),
+      endereco: String(rawEst.endereco || '').trim(),
+      bairro: String(rawEst.bairro || '').trim(),
+      cidade,
+      estado,
+      ...buildCityStateKeys(cidade, estado),
+      latitude: Number(rawEst.latitude),
+      longitude: Number(rawEst.longitude),
+      raio_metros: clampEstablishmentRadius(rawEst.raio_metros),
+      ativo: rawEst.ativo !== false,
+      createdAt: rawEst.createdAt ? String(rawEst.createdAt) : new Date().toISOString(),
+      updatedAt: rawEst.updatedAt ? String(rawEst.updatedAt) : new Date().toISOString()
+    };
+  }
+
+  // Vincula ocorrências históricas que caem dentro de estabelecimentos ativos (demonstrando "Sem atuação no dia")
+  const activeEstList = Object.values(estabelecimentos);
+  for (const oc of Object.values(ocorrencias)) {
+    if (!oc.ativo || oc.estabelecimento_id || oc.possivel_duplicidade) continue;
+    const matched = matchEstablishmentForIncident(
+      {
+        latitude: Number(oc.latitude),
+        longitude: Number(oc.longitude),
+        rua: oc.rua,
+        cidade: oc.cidade,
+        estado: oc.estado
+      },
+      activeEstList
+    );
+    if (matched) {
+      oc.estabelecimento_id = matched.establishment.id;
+      oc.estabelecimento_status = 'notificada';
+      oc.estabelecimento_notificada_em = oc.data;
+      oc.estabelecimento_match_distancia_m = matched.distanceMeters;
+    }
+  }
+
+  // Injeta ocorrências dinâmicas do DIA ATUAL para o Pátio Savassi (pendentes hoje, atuada hoje e fora do perímetro)
+  const nowMs = Date.now();
+  const minAgo = (m: number) => new Date(nowMs - m * 60_000).toISOString();
+  const dynamicEstablishmentSeed: Record<string, any>[] = [
+    {
+      id: 'bh-estab-hoje-1',
+      data: minAgo(14),
+      latitude: -19.93638,
+      longitude: -43.93479,
+      geohash: geohashForLocation([-19.93638, -43.93479]),
+      fotoUrl: '/api/multei/mock-photo?scene=savassi-vaga-1',
+      fotoUrl2: '/api/multei/mock-photo?scene=savassi-vaga-2',
+      fotosUrls: [
+        '/api/multei/mock-photo?scene=savassi-vaga-1',
+        '/api/multei/mock-photo?scene=savassi-vaga-2'
+      ],
+      natureza: 'infracao_veicular',
+      descricao: 'Veículo estacionado em vaga PcD próximo ao acesso do piso G1 sem credencial visível.',
+      rua: 'Rua Pernambuco, 1000',
+      bairro: 'Savassi',
+      cidade: 'Belo Horizonte',
+      estado: 'MG',
+      ...buildCityStateKeys('Belo Horizonte', 'MG'),
+      classificacao: 'A',
+      verificacao: 'exclusiva',
+      ativo: true,
+      motivo_denuncia: '',
+      possivel_credencial: false,
+      possivel_duplicidade: false,
+      estabelecimento_id: 'mock-estab-patio-savassi',
+      estabelecimento_status: 'notificada',
+      estabelecimento_notificada_em: minAgo(14),
+      estabelecimento_match_distancia_m: 12
+    },
+    {
+      id: 'bh-estab-hoje-2',
+      data: minAgo(52),
+      latitude: -19.93659,
+      longitude: -43.93462,
+      geohash: geohashForLocation([-19.93659, -43.93462]),
+      fotoUrl: '/api/multei/mock-photo?scene=centro-rampa-1',
+      fotoUrl2: '',
+      fotosUrls: ['/api/multei/mock-photo?scene=centro-rampa-1'],
+      natureza: 'urbana',
+      descricao: 'Acesso da rampa lateral com piso tátil solto próximo à entrada da Rua Fernandes Tourinho.',
+      rua: 'Rua Pernambuco, 1000',
+      bairro: 'Savassi',
+      cidade: 'Belo Horizonte',
+      estado: 'MG',
+      ...buildCityStateKeys('Belo Horizonte', 'MG'),
+      classificacao: 'A',
+      verificacao: '',
+      ativo: true,
+      motivo_denuncia: '',
+      possivel_credencial: false,
+      possivel_duplicidade: false,
+      estabelecimento_id: 'mock-estab-patio-savassi',
+      estabelecimento_status: 'notificada',
+      estabelecimento_notificada_em: minAgo(52),
+      estabelecimento_match_distancia_m: 31
+    },
+    {
+      id: 'bh-estab-hoje-3',
+      data: minAgo(150),
+      latitude: -19.93629,
+      longitude: -43.93496,
+      geohash: geohashForLocation([-19.93629, -43.93496]),
+      fotoUrl: '/api/multei/mock-photo?scene=savassi-vaga-2',
+      fotoUrl2: '',
+      fotosUrls: ['/api/multei/mock-photo?scene=savassi-vaga-2'],
+      natureza: 'infracao_veicular',
+      descricao: 'Veículo bloqueando a faixa zebrada de transferência ao lado da vaga reservada.',
+      rua: 'Rua Pernambuco, 1000',
+      bairro: 'Savassi',
+      cidade: 'Belo Horizonte',
+      estado: 'MG',
+      ...buildCityStateKeys('Belo Horizonte', 'MG'),
+      classificacao: 'A',
+      verificacao: 'transferencia',
+      ativo: true,
+      motivo_denuncia: '',
+      possivel_credencial: false,
+      possivel_duplicidade: false,
+      estabelecimento_id: 'mock-estab-patio-savassi',
+      estabelecimento_status: 'atuou',
+      estabelecimento_notificada_em: minAgo(150),
+      estabelecimento_atuou_em: minAgo(134),
+      estabelecimento_nota:
+        'Equipe de segurança acionada no estacionamento G2. O responsável pelo veículo foi localizado pela sonorização interna, orientado sobre a faixa de transferência e a vaga foi liberada.',
+      estabelecimento_match_distancia_m: 18
+    },
+    {
+      id: 'bh-estab-fora-1',
+      data: minAgo(190),
+      latitude: -19.93735,
+      longitude: -43.93412,
+      geohash: geohashForLocation([-19.93735, -43.93412]),
+      fotoUrl: '/api/multei/mock-photo?scene=santa-tereza-pedestre-1',
+      fotoUrl2: '',
+      fotosUrls: ['/api/multei/mock-photo?scene=santa-tereza-pedestre-1'],
+      natureza: 'infracao_veicular',
+      descricao: 'Estacionamento irregular em via pública próxima à esquina.',
+      rua: 'Rua Fernandes Tourinho, 410',
+      bairro: 'Savassi',
+      cidade: 'Belo Horizonte',
+      estado: 'MG',
+      ...buildCityStateKeys('Belo Horizonte', 'MG'),
+      classificacao: 'A',
+      verificacao: 'pedestre',
+      ativo: true,
+      motivo_denuncia: '',
+      possivel_credencial: false,
+      possivel_duplicidade: false,
+      estabelecimento_id: 'mock-estab-patio-savassi',
+      estabelecimento_status: 'fora_perimetro',
+      estabelecimento_notificada_em: minAgo(190),
+      estabelecimento_fora_motivo: 'via_publica',
+      estabelecimento_fora_em: minAgo(178),
+      estabelecimento_match_distancia_m: 128
+    }
+  ];
+
+  for (const dynOc of dynamicEstablishmentSeed) {
+    ocorrencias[dynOc.id] = normalizeMockPhotoFields(dynOc);
+  }
+
   const usuarios: Record<string, Record<string, any>> = {};
   for (const rawUser of usuariosSeedRaw as Record<string, any>[]) {
     const id = String(rawUser.id || rawUser.uid || '').trim();
@@ -310,11 +496,12 @@ function buildSeedMockStore(): MockFirebaseStoreState {
   const seedUpdatedAt = String(estatisticasSeedRaw?.resumo?.updatedAt || computedStats.updatedAt);
 
   return {
-    version: 1,
+    version: 2,
     ocorrencias,
     reportadas,
     resolvidos,
     usuarios,
+    estabelecimentos,
     estatisticas: {
       ...computedStats,
       updatedAt: seedUpdatedAt
@@ -407,11 +594,12 @@ function getMockStore(): MockFirebaseStoreState {
         const parsed = JSON.parse(raw) as Partial<MockFirebaseStoreState>;
         if (
           parsed &&
-          parsed.version === 1 &&
+          parsed.version === 2 &&
           parsed.ocorrencias &&
           parsed.reportadas &&
           parsed.resolvidos &&
           parsed.usuarios &&
+          parsed.estabelecimentos &&
           parsed.estatisticas
         ) {
           for (const [k, v] of Object.entries(parsed.ocorrencias)) {
@@ -564,7 +752,29 @@ function mapMockRecordToIncident(docId: string, rawData: Record<string, any>): R
     resolvido_por: data.resolvido_por ? String(data.resolvido_por).trim() : '',
     possivel_duplicidade: isPossivelDuplicidade,
     duplicidade_de_id: duplicidadeDeId,
-    rotulo_duplicidade: rotuloDuplicidade
+    rotulo_duplicidade: rotuloDuplicidade,
+    estabelecimento_id: data.estabelecimento_id ? String(data.estabelecimento_id).trim() : '',
+    estabelecimento_status: data.estabelecimento_status ? String(data.estabelecimento_status).trim() : '',
+    estabelecimento_notificada_em: data.estabelecimento_notificada_em
+      ? String(data.estabelecimento_notificada_em).trim()
+      : '',
+    estabelecimento_atuou_em: data.estabelecimento_atuou_em
+      ? String(data.estabelecimento_atuou_em).trim()
+      : '',
+    estabelecimento_nota: data.estabelecimento_nota ? String(data.estabelecimento_nota).trim() : '',
+    estabelecimento_foto_url: data.estabelecimento_foto_url
+      ? resolveMockPhotoUrl(String(data.estabelecimento_foto_url).trim())
+      : '',
+    estabelecimento_fora_motivo: data.estabelecimento_fora_motivo
+      ? String(data.estabelecimento_fora_motivo).trim()
+      : '',
+    estabelecimento_fora_em: data.estabelecimento_fora_em
+      ? String(data.estabelecimento_fora_em).trim()
+      : '',
+    estabelecimento_match_distancia_m:
+      typeof data.estabelecimento_match_distancia_m === 'number'
+        ? data.estabelecimento_match_distancia_m
+        : undefined
   };
 }
 
@@ -868,6 +1078,20 @@ export async function mockSaveIncidentToFirebase(
     ? (incident.motivo_denuncia || '').trim() || 'possível credencial a vista'
     : incident.motivo_denuncia || '';
 
+  const matchedEstablishment =
+    effectiveAtivo && !isPossivelDuplicidade
+      ? matchEstablishmentForIncident(
+          {
+            latitude: latNum,
+            longitude: lngNum,
+            rua: resolvedRua,
+            cidade: resolvedCidade,
+            estado: resolvedEstado
+          },
+          Object.values(store.estabelecimentos || {})
+        )
+      : null;
+
   const docData: Record<string, any> = {
     id,
     data: dataIso,
@@ -892,7 +1116,15 @@ export async function mockSaveIncidentToFirebase(
     possivel_duplicidade: isPossivelDuplicidade,
     origem_duplicidade: isPossivelDuplicidade,
     duplicidade_de_id: duplicidadeDeId,
-    rotulo_duplicidade: rotuloDuplicidade
+    rotulo_duplicidade: rotuloDuplicidade,
+    ...(matchedEstablishment
+      ? {
+          estabelecimento_id: matchedEstablishment.establishment.id,
+          estabelecimento_status: 'notificada',
+          estabelecimento_notificada_em: dataIso,
+          estabelecimento_match_distancia_m: matchedEstablishment.distanceMeters
+        }
+      : {})
   };
 
   store.ocorrencias[id] = docData;
@@ -1030,6 +1262,7 @@ export async function mockSaveIncidentToFirebase(
       rua: resolvedRua,
       natureza: docData.natureza,
       ocorrenciaId: id,
+      estabelecimentoId: matchedEstablishment?.establishment.id,
       action: 'nova_ocorrencia'
     });
   }
@@ -1053,7 +1286,29 @@ export async function mockSaveIncidentToFirebase(
     verificacao: resolvedVerificacao,
     possivel_duplicidade: isPossivelDuplicidade,
     duplicidade_de_id: duplicidadeDeId,
-    rotulo_duplicidade: rotuloDuplicidade
+    rotulo_duplicidade: rotuloDuplicidade,
+    estabelecimento_id: data.estabelecimento_id ? String(data.estabelecimento_id).trim() : '',
+    estabelecimento_status: data.estabelecimento_status ? String(data.estabelecimento_status).trim() : '',
+    estabelecimento_notificada_em: data.estabelecimento_notificada_em
+      ? String(data.estabelecimento_notificada_em).trim()
+      : '',
+    estabelecimento_atuou_em: data.estabelecimento_atuou_em
+      ? String(data.estabelecimento_atuou_em).trim()
+      : '',
+    estabelecimento_nota: data.estabelecimento_nota ? String(data.estabelecimento_nota).trim() : '',
+    estabelecimento_foto_url: data.estabelecimento_foto_url
+      ? resolveMockPhotoUrl(String(data.estabelecimento_foto_url).trim())
+      : '',
+    estabelecimento_fora_motivo: data.estabelecimento_fora_motivo
+      ? String(data.estabelecimento_fora_motivo).trim()
+      : '',
+    estabelecimento_fora_em: data.estabelecimento_fora_em
+      ? String(data.estabelecimento_fora_em).trim()
+      : '',
+    estabelecimento_match_distancia_m:
+      typeof data.estabelecimento_match_distancia_m === 'number'
+        ? data.estabelecimento_match_distancia_m
+        : undefined
   };
 }
 
@@ -1420,11 +1675,21 @@ function normalizeUserRecordToProfile(
 ): MulteiPanelUserProfile {
   const rawRole = String(rawDoc.role || rawDoc.tipo || 'admin').trim().toLowerCase();
   const role: MulteiUserRole =
-    rawRole === 'parceria' || rawRole === 'parceiro' ? 'parceria' : 'admin';
+    rawRole === 'parceria_estabelecimento' || rawRole === 'estabelecimento'
+      ? 'parceria_estabelecimento'
+      : rawRole === 'parceria' || rawRole === 'parceiro'
+        ? 'parceria'
+        : 'admin';
   const nome = String(rawDoc.nome || '').trim() || undefined;
   const sobrenome = String(rawDoc.sobrenome || '').trim() || undefined;
   const nomeCompleto = [nome, sobrenome].filter(Boolean).join(' ').trim() || nome || undefined;
   const ativo = !(rawDoc.ativo === false || String(rawDoc.ativo).toLowerCase() === 'false');
+  const estabelecimentoId = rawDoc.estabelecimentoId
+    ? String(rawDoc.estabelecimentoId).trim()
+    : undefined;
+  const estabelecimentoNome = rawDoc.estabelecimentoNome
+    ? String(rawDoc.estabelecimentoNome).trim()
+    : undefined;
 
   return {
     uid: String(rawDoc.uid || rawDoc.id || uidFallback),
@@ -1435,6 +1700,8 @@ function normalizeUserRecordToProfile(
     role,
     cidade: rawDoc.cidade ? String(rawDoc.cidade).trim() : 'Belo Horizonte',
     estado: rawDoc.estado ? normalizeState(String(rawDoc.estado).trim()) : 'MG',
+    estabelecimentoId,
+    estabelecimentoNome,
     ativo
   };
 }
@@ -1671,8 +1938,12 @@ export async function mockFetchPanelUsersFromFirebase(): Promise<MulteiPanelMana
   const store = getMockStore();
   const users: MulteiPanelManagedUser[] = Object.entries(store.usuarios).map(([docId, d]) => {
     const rawRole = String(d.role || 'admin').trim().toLowerCase();
-    const role: 'admin' | 'parceria' =
-      rawRole === 'parceria' || rawRole === 'parceiro' ? 'parceria' : 'admin';
+    const role: 'admin' | 'parceria' | 'parceria_estabelecimento' =
+      rawRole === 'parceria_estabelecimento' || rawRole === 'estabelecimento'
+        ? 'parceria_estabelecimento'
+        : rawRole === 'parceria' || rawRole === 'parceiro'
+          ? 'parceria'
+          : 'admin';
     const nome = String(d.nome || '').trim();
     const sobrenome = String(d.sobrenome || '').trim();
     const email = String(d.email || '').trim().toLowerCase();
@@ -1682,6 +1953,10 @@ export async function mockFetchPanelUsersFromFirebase(): Promise<MulteiPanelMana
     const rawEstado = String(d.estado || 'MG').trim();
     const estado = (normalizeState(rawEstado) || rawEstado).toUpperCase();
     const ativo = !(d.ativo === false || String(d.ativo).trim().toLowerCase() === 'false');
+    const estabelecimentoId = d.estabelecimentoId ? String(d.estabelecimentoId).trim() : undefined;
+    const linkedEst = estabelecimentoId ? store.estabelecimentos?.[estabelecimentoId] : undefined;
+    const estabelecimentoNome =
+      linkedEst?.nome || (d.estabelecimentoNome ? String(d.estabelecimentoNome).trim() : undefined);
 
     return {
       id: docId,
@@ -1693,6 +1968,8 @@ export async function mockFetchPanelUsersFromFirebase(): Promise<MulteiPanelMana
       email,
       cidade,
       estado,
+      estabelecimentoId,
+      estabelecimentoNome,
       ativo,
       createdAt: d.createdAt ? String(d.createdAt) : undefined,
       updatedAt: d.updatedAt ? String(d.updatedAt) : undefined
@@ -1706,13 +1983,21 @@ export async function mockFetchPanelUsersFromFirebase(): Promise<MulteiPanelMana
 export async function mockCreatePanelUserInFirebase(
   payload: CreatePanelUserPayload
 ): Promise<CreatePanelUserResult> {
-  const cleanRole: 'admin' | 'parceria' = payload.role === 'parceria' ? 'parceria' : 'admin';
+  const cleanRole: 'admin' | 'parceria' | 'parceria_estabelecimento' =
+    payload.role === 'parceria_estabelecimento'
+      ? 'parceria_estabelecimento'
+      : payload.role === 'parceria'
+        ? 'parceria'
+        : 'admin';
   const cleanNome = (payload.nome || '').trim();
   const cleanSobrenome = (payload.sobrenome || '').trim();
   const cleanEmail = (payload.email || '').trim().toLowerCase();
   const rawPassword = payload.senha || '';
-  const cleanCidade = (payload.cidade || '').trim();
-  const rawEstado = (payload.estado || '').trim();
+  const store = getMockStore();
+  const cleanEstId = cleanRole === 'parceria_estabelecimento' ? String(payload.estabelecimentoId || '').trim() : '';
+  const linkedEst = cleanEstId ? store.estabelecimentos?.[cleanEstId] : undefined;
+  const cleanCidade = (payload.cidade || linkedEst?.cidade || '').trim();
+  const rawEstado = (payload.estado || linkedEst?.estado || '').trim();
   const cleanEstado = (normalizeState(rawEstado) || rawEstado).toUpperCase();
   const isAtivo = payload.ativo !== false;
   const shouldSendInvite = payload.sendInvite ?? !rawPassword;
@@ -1725,6 +2010,9 @@ export async function mockCreatePanelUserInFirebase(
   if (rawPassword && rawPassword.length < 6) {
     throw new Error('A senha deve ter pelo menos 6 caracteres.');
   }
+  if (cleanRole === 'parceria_estabelecimento' && !cleanEstId) {
+    throw new Error('Selecione o estabelecimento parceiro vinculado.');
+  }
   if (cleanRole === 'parceria' && !cleanCidade) throw new Error('Informe a cidade do usuário.');
   if (cleanRole === 'parceria' && (!cleanEstado || cleanEstado.length !== 2)) {
     throw new Error('Informe a UF (estado com 2 letras, ex: SP).');
@@ -1733,7 +2021,6 @@ export async function mockCreatePanelUserInFirebase(
     throw new Error('A UF deve conter 2 letras (ex: SP).');
   }
 
-  const store = getMockStore();
   for (const existing of Object.values(store.usuarios)) {
     if (String(existing.email || '').trim().toLowerCase() === cleanEmail) {
       const dupErr: any = new Error('Este e-mail já está em uso por outro usuário.');
@@ -1745,6 +2032,7 @@ export async function mockCreatePanelUserInFirebase(
   const createdUid = generateMockId('mock-uid');
   const displayName = `${cleanNome} ${cleanSobrenome}`.trim();
   const nowIso = new Date().toISOString();
+  const cleanEstNome = linkedEst?.nome || (payload.estabelecimentoNome || '').trim() || undefined;
 
   // IMPORTANTE: A senha NUNCA é armazenada no mock store nem no localStorage.
   store.usuarios[createdUid] = {
@@ -1756,6 +2044,8 @@ export async function mockCreatePanelUserInFirebase(
     email: cleanEmail,
     cidade: cleanCidade,
     estado: cleanEstado,
+    estabelecimentoId: cleanEstId || undefined,
+    estabelecimentoNome: cleanEstNome,
     ativo: isAtivo,
     createdAt: nowIso,
     updatedAt: nowIso
@@ -1772,6 +2062,8 @@ export async function mockCreatePanelUserInFirebase(
     email: cleanEmail,
     cidade: cleanCidade,
     estado: cleanEstado,
+    estabelecimentoId: cleanEstId || undefined,
+    estabelecimentoNome: cleanEstNome,
     ativo: isAtivo,
     createdAt: nowIso,
     updatedAt: nowIso,
@@ -1785,18 +2077,29 @@ export async function mockUpdatePanelUserInFirebase(
 ): Promise<void> {
   if (!docId) throw new Error('ID do usuário inválido.');
 
-  const cleanRole: 'admin' | 'parceria' = payload.role === 'parceria' ? 'parceria' : 'admin';
+  const cleanRole: 'admin' | 'parceria' | 'parceria_estabelecimento' =
+    payload.role === 'parceria_estabelecimento'
+      ? 'parceria_estabelecimento'
+      : payload.role === 'parceria'
+        ? 'parceria'
+        : 'admin';
   const cleanNome = (payload.nome || '').trim();
   const cleanSobrenome = (payload.sobrenome || '').trim();
   const cleanEmail = (payload.email || '').trim().toLowerCase();
-  const cleanCidade = (payload.cidade || '').trim();
-  const rawEstado = (payload.estado || '').trim();
+  const store = getMockStore();
+  const cleanEstId = cleanRole === 'parceria_estabelecimento' ? String(payload.estabelecimentoId || '').trim() : '';
+  const linkedEst = cleanEstId ? store.estabelecimentos?.[cleanEstId] : undefined;
+  const cleanCidade = (payload.cidade || linkedEst?.cidade || '').trim();
+  const rawEstado = (payload.estado || linkedEst?.estado || '').trim();
   const cleanEstado = (normalizeState(rawEstado) || rawEstado).toUpperCase();
 
   if (!cleanNome) throw new Error('Informe o nome do usuário.');
   if (!cleanSobrenome) throw new Error('Informe o sobrenome do usuário.');
   if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     throw new Error('Informe um endereço de e-mail válido.');
+  }
+  if (cleanRole === 'parceria_estabelecimento' && !cleanEstId) {
+    throw new Error('Selecione o estabelecimento parceiro vinculado.');
   }
   if (cleanRole === 'parceria' && !cleanCidade) throw new Error('Informe a cidade do usuário.');
   if (cleanRole === 'parceria' && (!cleanEstado || cleanEstado.length !== 2)) {
@@ -1806,8 +2109,8 @@ export async function mockUpdatePanelUserInFirebase(
     throw new Error('A UF deve conter 2 letras (ex: SP).');
   }
 
-  const store = getMockStore();
   const existing = store.usuarios[docId] || { id: docId, uid: docId };
+  const cleanEstNome = linkedEst?.nome || (payload.estabelecimentoNome || '').trim() || undefined;
   store.usuarios[docId] = {
     ...existing,
     role: cleanRole,
@@ -1816,6 +2119,8 @@ export async function mockUpdatePanelUserInFirebase(
     email: cleanEmail,
     cidade: cleanCidade,
     estado: cleanEstado,
+    estabelecimentoId: cleanEstId || undefined,
+    estabelecimentoNome: cleanEstNome,
     ativo: Boolean(payload.ativo),
     updatedAt: new Date().toISOString()
   };
@@ -2282,10 +2587,15 @@ function mockPanelEventMatches(
   docData: Record<string, any> | undefined
 ): boolean {
   if (!docData) return true;
-  const { role, cidadeKey, sinceIso } = listener.options;
+  const { role, cidadeKey, estabelecimentoId, sinceIso } = listener.options;
   const key = normalizeCityKey(cidadeKey);
   const docCityKey = String(docData.cidade_key || normalizeCityKey(docData.cidade));
   const geSince = (v: unknown) => typeof v === 'string' && v >= sinceIso;
+  if (role === 'parceria_estabelecimento') {
+    const cleanEstId = String(estabelecimentoId || '').trim();
+    if (!cleanEstId || collectionName !== 'ocorrencias') return false;
+    return String(docData.estabelecimento_id || '').trim() === cleanEstId && geSince(docData.data);
+  }
   if (role === 'parceria') {
     if (!key || docCityKey !== key) return false;
     if (collectionName === 'ocorrencias') return geSince(docData.data) || geSince(docData[REPORT_REVIEW_DATE_FIELD]);
@@ -2345,8 +2655,14 @@ export function mockSubscribePanelChanges(
   if (!sinceIso) return () => {};
   const listener: MockPanelChangeListener = {
     options: {
-      role: options?.role === 'admin' ? 'admin' : 'parceria',
+      role:
+        options?.role === 'admin'
+          ? 'admin'
+          : options?.role === 'parceria_estabelecimento'
+            ? 'parceria_estabelecimento'
+            : 'parceria',
       cidadeKey: options?.cidadeKey,
+      estabelecimentoId: options?.estabelecimentoId,
       sinceIso
     },
     onChange
@@ -2772,4 +3088,267 @@ export async function mockUpdateIncidentAddressInFirebase(params: {
   }
   persistMockStore(store);
   return { ...params.address, endereco_corrigido_em: nowIso };
+}
+
+// =============================================================================
+// PARCERIA DE ESTABELECIMENTOS (MOCK LOCAL BH)
+// =============================================================================
+
+export async function mockFetchEstablishmentsFromFirebase(): Promise<PartnerEstablishment[]> {
+  const store = getMockStore();
+  const list = Object.values(store.estabelecimentos || {}).map((e) => ({ ...e }));
+  list.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return list;
+}
+
+export async function mockFetchEstablishmentByIdFromFirebase(
+  id: string
+): Promise<PartnerEstablishment | null> {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) return null;
+  const store = getMockStore();
+  const found = store.estabelecimentos?.[cleanId];
+  return found ? { ...found } : null;
+}
+
+export async function mockCreateEstablishmentInFirebase(
+  payload: SaveEstablishmentPayload
+): Promise<PartnerEstablishment> {
+  const valid = validateEstablishmentPayload(payload);
+  const store = getMockStore();
+  const id = generateMockId('mock-estab');
+  const nowIso = new Date().toISOString();
+  const created: PartnerEstablishment = {
+    id,
+    ...valid,
+    ...buildCityStateKeys(valid.cidade, valid.estado),
+    createdAt: nowIso,
+    updatedAt: nowIso
+  };
+  store.estabelecimentos[id] = created;
+  persistMockStore(store);
+  return { ...created };
+}
+
+export async function mockUpdateEstablishmentInFirebase(
+  id: string,
+  payload: SaveEstablishmentPayload
+): Promise<PartnerEstablishment> {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) throw new Error('ID do estabelecimento inválido.');
+  const valid = validateEstablishmentPayload(payload);
+  const store = getMockStore();
+  const existing = store.estabelecimentos?.[cleanId];
+  if (!existing) throw new Error('Estabelecimento não encontrado.');
+  const updated: PartnerEstablishment = {
+    ...existing,
+    ...valid,
+    ...buildCityStateKeys(valid.cidade, valid.estado),
+    updatedAt: new Date().toISOString()
+  };
+  store.estabelecimentos[cleanId] = updated;
+  // Atualiza nome em cache dos usuários vinculados
+  for (const [uid, u] of Object.entries(store.usuarios)) {
+    if (String(u.estabelecimentoId || '') === cleanId) {
+      store.usuarios[uid] = { ...u, estabelecimentoNome: updated.nome };
+    }
+  }
+  persistMockStore(store);
+  return { ...updated };
+}
+
+export async function mockToggleEstablishmentActiveInFirebase(
+  id: string,
+  ativo: boolean
+): Promise<void> {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) throw new Error('ID do estabelecimento inválido.');
+  const store = getMockStore();
+  if (!store.estabelecimentos?.[cleanId]) return;
+  store.estabelecimentos[cleanId] = {
+    ...store.estabelecimentos[cleanId],
+    ativo: Boolean(ativo),
+    updatedAt: new Date().toISOString()
+  };
+  persistMockStore(store);
+}
+
+export async function mockDeleteEstablishmentInFirebase(id: string): Promise<void> {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) throw new Error('ID do estabelecimento inválido.');
+  const store = getMockStore();
+  delete store.estabelecimentos[cleanId];
+  persistMockStore(store);
+}
+
+export async function mockFetchEstablishmentIncidentsFromFirebase(
+  establishmentId: string
+): Promise<ReportedIncident[]> {
+  const cleanId = String(establishmentId || '').trim();
+  if (!cleanId) return [];
+  const store = getMockStore();
+  const items: ReportedIncident[] = [];
+  for (const [docId, raw] of Object.entries(store.ocorrencias)) {
+    if (String(raw.estabelecimento_id || '').trim() !== cleanId) continue;
+    const mapped = mapMockRecordToIncident(docId, raw);
+    if (mapped) items.push(mapped);
+  }
+  items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  return items;
+}
+
+export async function mockRecordEstablishmentActionInFirebase(params: {
+  ocorrenciaId: string;
+  establishmentId: string;
+  nota: string;
+  fotoBase64?: string;
+}): Promise<ReportedIncident> {
+  const cleanOcId = String(params.ocorrenciaId || '').trim();
+  const cleanEstId = String(params.establishmentId || '').trim();
+  const cleanNota = validateEstablishmentActionNote(params.nota);
+  const store = getMockStore();
+  const raw = store.ocorrencias[cleanOcId];
+  if (!raw) throw new Error('Ocorrência não encontrada.');
+  if (String(raw.estabelecimento_id || '').trim() !== cleanEstId) {
+    throw new Error('Esta ocorrência não está vinculada ao seu estabelecimento.');
+  }
+  if (!canEstablishmentActOnIncident(raw)) {
+    throw new Error('O prazo de atuação para esta ocorrência já encerrou (somente no mesmo dia até 23:59).');
+  }
+
+  const nowIso = new Date().toISOString();
+  const updatedRaw = {
+    ...raw,
+    estabelecimento_status: 'atuou',
+    estabelecimento_atuou_em: nowIso,
+    estabelecimento_nota: cleanNota,
+    ...(params.fotoBase64 ? { estabelecimento_foto_url: params.fotoBase64 } : {})
+  };
+  store.ocorrencias[cleanOcId] = updatedRaw;
+  persistMockStore(store);
+
+  void notifyMulteiLiveDelta('denunciasPainel', 1, {
+    cidade: raw.cidade,
+    estado: raw.estado,
+    rua: raw.rua,
+    natureza: raw.natureza,
+    ocorrenciaId: cleanOcId,
+    estabelecimentoId: cleanEstId,
+    action: 'atuacao_estabelecimento'
+  });
+
+  const mapped = mapMockRecordToIncident(cleanOcId, updatedRaw);
+  if (!mapped) throw new Error('Falha ao atualizar ocorrência.');
+  return mapped;
+}
+
+export async function mockMarkIncidentOutOfEstablishmentPerimeterInFirebase(params: {
+  ocorrenciaId: string;
+  establishmentId: string;
+  motivo: EstablishmentOutOfScopeReason;
+}): Promise<ReportedIncident> {
+  const cleanOcId = String(params.ocorrenciaId || '').trim();
+  const cleanEstId = String(params.establishmentId || '').trim();
+  if (!isValidOutOfScopeReason(params.motivo)) {
+    throw new Error('Selecione um motivo válido para fora do perímetro.');
+  }
+  const store = getMockStore();
+  const raw = store.ocorrencias[cleanOcId];
+  if (!raw) throw new Error('Ocorrência não encontrada.');
+  if (String(raw.estabelecimento_id || '').trim() !== cleanEstId) {
+    throw new Error('Esta ocorrência não está vinculada ao seu estabelecimento.');
+  }
+  if (!canEstablishmentActOnIncident(raw)) {
+    throw new Error('O prazo do dia para alterar esta ocorrência já encerrou.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const updatedRaw = {
+    ...raw,
+    estabelecimento_status: 'fora_perimetro',
+    estabelecimento_fora_motivo: params.motivo,
+    estabelecimento_fora_em: nowIso
+  };
+  store.ocorrencias[cleanOcId] = updatedRaw;
+  persistMockStore(store);
+
+  const mapped = mapMockRecordToIncident(cleanOcId, updatedRaw);
+  if (!mapped) throw new Error('Falha ao atualizar ocorrência.');
+  return mapped;
+}
+
+/**
+ * Helper exclusivo do modo Mock BH para testar alertas em tempo real no painel do estabelecimento
+ * sem precisar abrir uma segunda aba para criar uma nova ocorrência.
+ */
+export async function mockSimulateIncomingEstablishmentIncident(
+  establishmentId: string
+): Promise<ReportedIncident> {
+  const store = getMockStore();
+  const est = store.estabelecimentos?.[String(establishmentId || '').trim()];
+  if (!est) throw new Error('Estabelecimento não encontrado no modo mock.');
+
+  const id = generateMockId('bh-estab-live');
+  const nowIso = new Date().toISOString();
+  const jitterLat = (Math.random() - 0.5) * 0.00035;
+  const jitterLng = (Math.random() - 0.5) * 0.00035;
+  const lat = Number((est.latitude + jitterLat).toFixed(6));
+  const lng = Number((est.longitude + jitterLng).toFixed(6));
+  const isUrbana = Math.random() > 0.65;
+
+  const docData: Record<string, any> = normalizeMockPhotoFields({
+    id,
+    data: nowIso,
+    latitude: lat,
+    longitude: lng,
+    geohash: geohashForLocation([lat, lng]),
+    fotoUrl: isUrbana
+      ? '/api/multei/mock-photo?scene=centro-rampa-1'
+      : '/api/multei/mock-photo?scene=savassi-vaga-1',
+    fotoUrl2: '',
+    fotosUrls: [
+      isUrbana
+        ? '/api/multei/mock-photo?scene=centro-rampa-1'
+        : '/api/multei/mock-photo?scene=savassi-vaga-1'
+    ],
+    natureza: isUrbana ? 'urbana' : 'infracao_veicular',
+    descricao: isUrbana
+      ? 'Obstáculo bloqueando a rota acessível próximo ao acesso principal (simulação ao vivo).'
+      : 'Veículo sem credencial estacionado na vaga reservada PcD (simulação ao vivo).',
+    rua: est.endereco,
+    bairro: est.bairro,
+    cidade: est.cidade,
+    estado: est.estado,
+    ...buildCityStateKeys(est.cidade, est.estado),
+    classificacao: 'A',
+    verificacao: isUrbana ? '' : 'exclusiva',
+    ativo: true,
+    motivo_denuncia: '',
+    possivel_credencial: false,
+    possivel_duplicidade: false,
+    estabelecimento_id: est.id,
+    estabelecimento_status: 'notificada',
+    estabelecimento_notificada_em: nowIso,
+    estabelecimento_match_distancia_m: Math.max(8, Math.round(Math.random() * 45))
+  });
+
+  store.ocorrencias[id] = docData;
+  store.estatisticas = computeStatsFromRecords(store.ocorrencias, store.resolvidos);
+  persistMockStore(store);
+  notifyMockStatsSubscribers(store.estatisticas);
+
+  void notifyMulteiLiveDelta(isUrbana ? 'mobilidadeUrbana' : 'infracoesTransito', 1, {
+    cidade: est.cidade,
+    estado: est.estado,
+    bairro: est.bairro,
+    rua: est.endereco,
+    natureza: docData.natureza,
+    ocorrenciaId: id,
+    estabelecimentoId: est.id,
+    action: 'nova_ocorrencia'
+  });
+
+  const mapped = mapMockRecordToIncident(id, docData);
+  if (!mapped) throw new Error('Falha ao simular ocorrência.');
+  return mapped;
 }

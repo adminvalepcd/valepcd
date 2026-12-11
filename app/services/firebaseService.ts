@@ -99,8 +99,33 @@ import {
   mockBackfillCityKeys,
   mockSubscribePanelChanges,
   mockRequestPanelPasswordReset,
-  mockUpdateIncidentAddressInFirebase
+  mockUpdateIncidentAddressInFirebase,
+  mockFetchEstablishmentsFromFirebase,
+  mockFetchEstablishmentByIdFromFirebase,
+  mockCreateEstablishmentInFirebase,
+  mockUpdateEstablishmentInFirebase,
+  mockToggleEstablishmentActiveInFirebase,
+  mockDeleteEstablishmentInFirebase,
+  mockFetchEstablishmentIncidentsFromFirebase,
+  mockRecordEstablishmentActionInFirebase,
+  mockMarkIncidentOutOfEstablishmentPerimeterInFirebase,
+  mockSimulateIncomingEstablishmentIncident
 } from './firebaseMockService';
+import {
+  matchEstablishmentForIncident,
+  validateEstablishmentPayload,
+  validateEstablishmentActionNote,
+  canEstablishmentActOnIncident,
+  isValidOutOfScopeReason,
+  clampEstablishmentRadius,
+  normalizeEstablishmentCategory,
+  type PartnerEstablishment,
+  type SaveEstablishmentPayload,
+  type EstablishmentOutOfScopeReason
+} from '../utils/multeiEstablishments';
+
+export { mockSimulateIncomingEstablishmentIncident };
+export type { PartnerEstablishment, SaveEstablishmentPayload, EstablishmentOutOfScopeReason };
 
 export { isFirebaseMockEnabled, resetFirebaseMockStore, MOCK_BH_DEFAULT_CENTER };
 export { normalizeState };
@@ -111,8 +136,9 @@ export const REPORTADAS_COLLECTION = 'reportadas';
 export const ESTATISTICAS_COLLECTION = 'estatisticas';
 export const ESTATISTICAS_DOC_ID = 'resumo';
 export const USUARIOS_COLLECTION = 'usuarios';
+export const ESTABELECIMENTOS_COLLECTION = 'estabelecimentos';
 
-export type MulteiUserRole = 'admin' | 'parceria' | 'parceiro';
+export type MulteiUserRole = 'admin' | 'parceria' | 'parceiro' | 'parceria_estabelecimento';
 
 export interface MulteiPanelUserProfile {
   uid: string;
@@ -123,19 +149,23 @@ export interface MulteiPanelUserProfile {
   role: MulteiUserRole;
   cidade?: string;
   estado?: string;
+  estabelecimentoId?: string;
+  estabelecimentoNome?: string;
   ativo?: boolean;
 }
 
 export interface MulteiPanelManagedUser {
   id: string;
   uid: string;
-  role: 'admin' | 'parceria';
+  role: 'admin' | 'parceria' | 'parceria_estabelecimento';
   nome: string;
   sobrenome: string;
   nomeCompleto: string;
   email: string;
   cidade: string;
   estado: string;
+  estabelecimentoId?: string;
+  estabelecimentoNome?: string;
   ativo: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -378,7 +408,8 @@ export interface MulteiLiveEventMeta {
   rua?: string;
   natureza?: string;
   ocorrenciaId?: string;
-  action?: 'nova_ocorrencia' | 'novo_report' | 'nova_resolucao' | 'revisao';
+  estabelecimentoId?: string;
+  action?: 'nova_ocorrencia' | 'novo_report' | 'nova_resolucao' | 'revisao' | 'atuacao_estabelecimento';
 }
 
 export interface MulteiLiveDeltaEvent extends MulteiLiveEventMeta {
@@ -658,13 +689,35 @@ function mapDocToIncident(docId: string, data: Record<string, any>): ReportedInc
     resolvido_por: data.resolvido_por ? String(data.resolvido_por).trim() : '',
     possivel_duplicidade: isPossivelDuplicidade,
     duplicidade_de_id: duplicidadeDeId,
-    rotulo_duplicidade: rotuloDuplicidade
+    rotulo_duplicidade: rotuloDuplicidade,
+    estabelecimento_id: data.estabelecimento_id ? String(data.estabelecimento_id).trim() : '',
+    estabelecimento_status: data.estabelecimento_status ? String(data.estabelecimento_status).trim() : '',
+    estabelecimento_notificada_em: data.estabelecimento_notificada_em
+      ? String(data.estabelecimento_notificada_em).trim()
+      : '',
+    estabelecimento_atuou_em: data.estabelecimento_atuou_em
+      ? String(data.estabelecimento_atuou_em).trim()
+      : '',
+    estabelecimento_nota: data.estabelecimento_nota ? String(data.estabelecimento_nota).trim() : '',
+    estabelecimento_foto_url: data.estabelecimento_foto_url
+      ? String(data.estabelecimento_foto_url).trim()
+      : '',
+    estabelecimento_fora_motivo: data.estabelecimento_fora_motivo
+      ? String(data.estabelecimento_fora_motivo).trim()
+      : '',
+    estabelecimento_fora_em: data.estabelecimento_fora_em
+      ? String(data.estabelecimento_fora_em).trim()
+      : '',
+    estabelecimento_match_distancia_m:
+      typeof data.estabelecimento_match_distancia_m === 'number'
+        ? data.estabelecimento_match_distancia_m
+        : undefined
   };
 }
 
-// v2: objetos passaram a ter `em_revisao_denuncia` (e fotos removidas quando sinalizados)
-const REGION_CACHE_STORAGE_KEY = 'multei_region_cache_v2';
-const LEGACY_REGION_CACHE_STORAGE_KEYS = ['multei_region_cache_v1'];
+// v3: objetos passaram a incluir metadados de parceria de estabelecimento (selos genéricos)
+const REGION_CACHE_STORAGE_KEY = 'multei_region_cache_v3';
+const LEGACY_REGION_CACHE_STORAGE_KEYS = ['multei_region_cache_v1', 'multei_region_cache_v2'];
 const STATS_CACHE_STORAGE_KEY = 'multei_stats_cache_v1';
 const REGION_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutos de cache por região
 const STATS_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutos de cache para fallback de estatísticas
@@ -1255,6 +1308,26 @@ export async function saveIncidentToFirebase(
     ? (incident.motivo_denuncia || '').trim() || 'possível credencial a vista'
     : incident.motivo_denuncia || '';
 
+  // 3b. Verifica correspondência com estabelecimento parceiro ativo (pin + raio + endereço)
+  let matchedEstablishment: ReturnType<typeof matchEstablishmentForIncident> = null;
+  if (effectiveAtivo && !isPossivelDuplicidade) {
+    try {
+      const activeEstablishments = await fetchActiveEstablishmentsCached(db);
+      matchedEstablishment = matchEstablishmentForIncident(
+        {
+          latitude,
+          longitude,
+          rua: resolvedRua,
+          cidade: resolvedCidade,
+          estado: resolvedEstado
+        },
+        activeEstablishments
+      );
+    } catch {
+      // Falha não-crítica na consulta de estabelecimentos não impede o registro da ocorrência
+    }
+  }
+
   // 4. Monta e salva o documento na coleção "ocorrencias"
   const cityStateKeys = buildCityStateKeys(resolvedCidade, resolvedEstado);
   const docData: Record<string, any> = {
@@ -1281,7 +1354,15 @@ export async function saveIncidentToFirebase(
     possivel_duplicidade: isPossivelDuplicidade,
     origem_duplicidade: isPossivelDuplicidade,
     duplicidade_de_id: duplicidadeDeId,
-    rotulo_duplicidade: rotuloDuplicidade
+    rotulo_duplicidade: rotuloDuplicidade,
+    ...(matchedEstablishment
+      ? {
+          estabelecimento_id: matchedEstablishment.establishment.id,
+          estabelecimento_status: 'notificada',
+          estabelecimento_notificada_em: dataIso,
+          estabelecimento_match_distancia_m: matchedEstablishment.distanceMeters
+        }
+      : {})
   };
 
   await setDoc(newDocRef, docData);
@@ -1430,6 +1511,7 @@ export async function saveIncidentToFirebase(
       rua: resolvedRua,
       natureza: docData.natureza,
       ocorrenciaId: id,
+      estabelecimentoId: matchedEstablishment?.establishment.id,
       action: 'nova_ocorrencia'
     });
     try {
@@ -1476,7 +1558,15 @@ export async function saveIncidentToFirebase(
       possivel_credencial: isPossivelCredencial,
       possivel_duplicidade: isPossivelDuplicidade,
       duplicidade_de_id: duplicidadeDeId,
-      rotulo_duplicidade: rotuloDuplicidade
+      rotulo_duplicidade: rotuloDuplicidade,
+      ...(matchedEstablishment
+        ? {
+            estabelecimento_id: matchedEstablishment.establishment.id,
+            estabelecimento_status: 'notificada',
+            estabelecimento_notificada_em: dataIso,
+            estabelecimento_match_distancia_m: matchedEstablishment.distanceMeters
+          }
+        : {})
     });
   }
 
@@ -2729,12 +2819,19 @@ export async function resolveMulteiPanelUserProfile(
       const d = normalizeDocFields(rawDoc);
       const rawRole = String(d.role || d.tipo || d.cargo || d.perfil || 'admin').trim().toLowerCase();
       const role: MulteiUserRole =
-        rawRole === 'parceria' || rawRole === 'parceiro' ? 'parceria' : 'admin';
+        rawRole === 'parceria_estabelecimento' || rawRole === 'estabelecimento'
+          ? 'parceria_estabelecimento'
+          : rawRole === 'parceria' || rawRole === 'parceiro'
+            ? 'parceria'
+            : 'admin';
       const nome = String(d.nome ?? d.name ?? d.primeiro_nome ?? '').trim() || undefined;
       const sobrenome = String(d.sobrenome ?? d.lastname ?? d.ultimo_nome ?? '').trim() || undefined;
       const joinedName = [nome, sobrenome].filter(Boolean).join(' ').trim();
       const nomeCompleto = joinedName || authDisplayName || undefined;
       const ativo = isDocActive(rawDoc);
+      const estabelecimentoId = String(d.estabelecimentoid ?? rawDoc.estabelecimentoId ?? '').trim() || undefined;
+      const estabelecimentoNome =
+        String(d.estabelecimentonome ?? rawDoc.estabelecimentoNome ?? '').trim() || undefined;
 
       return {
         uid: user.uid,
@@ -2745,6 +2842,8 @@ export async function resolveMulteiPanelUserProfile(
         role,
         cidade: d.cidade ? String(d.cidade).trim() : undefined,
         estado: d.estado ? String(d.estado).trim() : undefined,
+        estabelecimentoId,
+        estabelecimentoNome,
         ativo
       };
     };
@@ -3310,8 +3409,12 @@ export async function fetchPanelUsersFromFirebase(): Promise<MulteiPanelManagedU
     const raw = docSnap.data() || {};
     const d = normalizeDocFields(raw);
     const rawRole = String(d.role || d.tipo || d.cargo || d.perfil || 'admin').trim().toLowerCase();
-    const role: 'admin' | 'parceria' =
-      rawRole === 'parceria' || rawRole === 'parceiro' ? 'parceria' : 'admin';
+    const role: 'admin' | 'parceria' | 'parceria_estabelecimento' =
+      rawRole === 'parceria_estabelecimento' || rawRole === 'estabelecimento'
+        ? 'parceria_estabelecimento'
+        : rawRole === 'parceria' || rawRole === 'parceiro'
+          ? 'parceria'
+          : 'admin';
     const nome = String(d.nome ?? d.name ?? d.primeiro_nome ?? '').trim();
     const sobrenome = String(d.sobrenome ?? d.lastname ?? d.ultimo_nome ?? '').trim();
     const email = String(d.email ?? d['e-mail'] ?? '').trim().toLowerCase();
@@ -3320,6 +3423,9 @@ export async function fetchPanelUsersFromFirebase(): Promise<MulteiPanelManagedU
     const rawEstado = String(d.estado ?? '').trim();
     const estado = (normalizeState(rawEstado) || rawEstado).toUpperCase();
     const ativo = !(d.ativo === false || String(d.ativo).trim().toLowerCase() === 'false');
+    const estabelecimentoId = String(d.estabelecimentoid ?? raw.estabelecimentoId ?? '').trim() || undefined;
+    const estabelecimentoNome =
+      String(d.estabelecimentonome ?? raw.estabelecimentoNome ?? '').trim() || undefined;
 
     return {
       id: docSnap.id,
@@ -3331,6 +3437,8 @@ export async function fetchPanelUsersFromFirebase(): Promise<MulteiPanelManagedU
       email,
       cidade,
       estado,
+      estabelecimentoId,
+      estabelecimentoNome,
       ativo,
       createdAt: d.createdat || d.criado_em || undefined,
       updatedAt: d.updatedat || d.atualizado_em || undefined
@@ -3342,7 +3450,7 @@ export async function fetchPanelUsersFromFirebase(): Promise<MulteiPanelManagedU
 }
 
 export interface CreatePanelUserPayload {
-  role: 'admin' | 'parceria';
+  role: 'admin' | 'parceria' | 'parceria_estabelecimento';
   nome: string;
   sobrenome: string;
   email: string;
@@ -3353,6 +3461,8 @@ export interface CreatePanelUserPayload {
   senha?: string;
   cidade: string;
   estado: string;
+  estabelecimentoId?: string;
+  estabelecimentoNome?: string;
   ativo?: boolean;
   /** Força (ou suprime) o envio do convite. Padrão: envia apenas quando `senha` não foi informada. */
   sendInvite?: boolean;
@@ -3364,12 +3474,14 @@ export type CreatePanelUserResult = MulteiPanelManagedUser & {
 };
 
 export interface UpdatePanelUserPayload {
-  role: 'admin' | 'parceria';
+  role: 'admin' | 'parceria' | 'parceria_estabelecimento';
   nome: string;
   sobrenome: string;
   email: string;
   cidade: string;
   estado: string;
+  estabelecimentoId?: string;
+  estabelecimentoNome?: string;
   ativo: boolean;
 }
 
@@ -3428,11 +3540,20 @@ export async function createPanelUserInFirebase(
   }
   const { db, auth } = getFirebaseServices();
 
-  const cleanRole: 'admin' | 'parceria' = payload.role === 'parceria' ? 'parceria' : 'admin';
+  const cleanRole: 'admin' | 'parceria' | 'parceria_estabelecimento' =
+    payload.role === 'parceria_estabelecimento'
+      ? 'parceria_estabelecimento'
+      : payload.role === 'parceria'
+        ? 'parceria'
+        : 'admin';
   const cleanNome = (payload.nome || '').trim();
   const cleanSobrenome = (payload.sobrenome || '').trim();
   const cleanEmail = (payload.email || '').trim().toLowerCase();
   const providedPassword = payload.senha || '';
+  const cleanEstId =
+    cleanRole === 'parceria_estabelecimento' ? String(payload.estabelecimentoId || '').trim() : '';
+  const cleanEstNome =
+    cleanRole === 'parceria_estabelecimento' ? String(payload.estabelecimentoNome || '').trim() : '';
   const cleanCidade = (payload.cidade || '').trim();
   const rawEstado = (payload.estado || '').trim();
   const cleanEstado = (normalizeState(rawEstado) || rawEstado).toUpperCase();
@@ -3452,6 +3573,9 @@ export async function createPanelUserInFirebase(
     throw new Error(
       'A senha deve ter pelo menos 6 caracteres, com letra maiúscula, letra minúscula, número e caractere especial.'
     );
+  }
+  if (cleanRole === 'parceria_estabelecimento' && !cleanEstId) {
+    throw new Error('Selecione o estabelecimento parceiro vinculado.');
   }
   if (cleanRole === 'parceria' && !cleanCidade) {
     throw new Error('Informe a cidade do usuário.');
@@ -3500,6 +3624,8 @@ export async function createPanelUserInFirebase(
     email: cleanEmail,
     cidade: cleanCidade,
     estado: cleanEstado,
+    estabelecimentoId: cleanEstId || '',
+    estabelecimentoNome: cleanEstNome || '',
     ativo: isAtivo,
     createdAt: nowIso,
     updatedAt: nowIso
@@ -3528,6 +3654,8 @@ export async function createPanelUserInFirebase(
     email: cleanEmail,
     cidade: cleanCidade,
     estado: cleanEstado,
+    estabelecimentoId: cleanEstId || undefined,
+    estabelecimentoNome: cleanEstNome || undefined,
     ativo: isAtivo,
     createdAt: nowIso,
     updatedAt: nowIso,
@@ -3550,10 +3678,19 @@ export async function updatePanelUserInFirebase(
     throw new Error('ID do usuário inválido.');
   }
 
-  const cleanRole: 'admin' | 'parceria' = payload.role === 'parceria' ? 'parceria' : 'admin';
+  const cleanRole: 'admin' | 'parceria' | 'parceria_estabelecimento' =
+    payload.role === 'parceria_estabelecimento'
+      ? 'parceria_estabelecimento'
+      : payload.role === 'parceria'
+        ? 'parceria'
+        : 'admin';
   const cleanNome = (payload.nome || '').trim();
   const cleanSobrenome = (payload.sobrenome || '').trim();
   const cleanEmail = (payload.email || '').trim().toLowerCase();
+  const cleanEstId =
+    cleanRole === 'parceria_estabelecimento' ? String(payload.estabelecimentoId || '').trim() : '';
+  const cleanEstNome =
+    cleanRole === 'parceria_estabelecimento' ? String(payload.estabelecimentoNome || '').trim() : '';
   const cleanCidade = (payload.cidade || '').trim();
   const rawEstado = (payload.estado || '').trim();
   const cleanEstado = (normalizeState(rawEstado) || rawEstado).toUpperCase();
@@ -3566,6 +3703,9 @@ export async function updatePanelUserInFirebase(
   }
   if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     throw new Error('Informe um endereço de e-mail válido.');
+  }
+  if (cleanRole === 'parceria_estabelecimento' && !cleanEstId) {
+    throw new Error('Selecione o estabelecimento parceiro vinculado.');
   }
   if (cleanRole === 'parceria' && !cleanCidade) {
     throw new Error('Informe a cidade do usuário.');
@@ -3587,6 +3727,8 @@ export async function updatePanelUserInFirebase(
       email: cleanEmail,
       cidade: cleanCidade,
       estado: cleanEstado,
+      estabelecimentoId: cleanEstId || '',
+      estabelecimentoNome: cleanEstNome || '',
       ativo: Boolean(payload.ativo),
       updatedAt: nowIso
     },
@@ -5606,9 +5748,11 @@ export interface PanelChangeEvent {
 }
 
 export interface SubscribePanelChangesOptions {
-  role: 'admin' | 'parceria';
+  role: 'admin' | 'parceria' | 'parceria_estabelecimento';
   /** Chave normalizada da cidade (`normalizeCityKey`). Obrigatória para `parceria`. */
   cidadeKey?: string;
+  /** ID do estabelecimento parceiro. Obrigatório para `parceria_estabelecimento`. */
+  estabelecimentoId?: string;
   /** ISO da abertura do painel: só documentos com data >= este valor geram eventos. */
   sinceIso: string;
 }
@@ -5636,7 +5780,13 @@ export function subscribePanelChanges(
     return () => {};
   }
   const cidadeKey = normalizeCityKey(options?.cidadeKey);
-  const role = options?.role === 'admin' ? 'admin' : 'parceria';
+  const estabelecimentoId = String(options?.estabelecimentoId || '').trim();
+  const role =
+    options?.role === 'admin'
+      ? 'admin'
+      : options?.role === 'parceria_estabelecimento'
+        ? 'parceria_estabelecimento'
+        : 'parceria';
 
   let db: Firestore;
   try {
@@ -5690,7 +5840,15 @@ export function subscribePanelChanges(
     }
   };
 
-  if (role === 'parceria') {
+  if (role === 'parceria_estabelecimento') {
+    if (!estabelecimentoId) {
+      return () => {};
+    }
+    listen(OCORRENCIAS_COLLECTION, [
+      where('estabelecimento_id', '==', estabelecimentoId),
+      where('data', '>=', sinceIso)
+    ]);
+  } else if (role === 'parceria') {
     if (!cidadeKey) {
       console.warn('[firebaseService] subscribePanelChanges: parceria sem cidadeKey; tempo real desativado.');
       return () => {};
@@ -6755,6 +6913,287 @@ export async function fetchInstagramGeneralReportForPeriod(
     resolvidos: resolvedIds.size,
     topCities
   };
+}
+
+// =============================================================================
+// PARCERIA DE ESTABELECIMENTOS (FIRESTORE + DELEGAÇÃO PARA MOCK LOCAL)
+// =============================================================================
+
+let activeEstablishmentsCache: { items: PartnerEstablishment[]; fetchedAt: number } | null = null;
+const ACTIVE_ESTABLISHMENTS_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function mapDocToEstablishment(docId: string, d: Record<string, any>): PartnerEstablishment | null {
+  if (!d) return null;
+  const lat = Number(d.latitude);
+  const lng = Number(d.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const cidade = String(d.cidade || '').trim();
+  const rawEstado = String(d.estado || '').trim();
+  const estado = (normalizeState(rawEstado) || rawEstado).toUpperCase();
+  return {
+    id: docId,
+    nome: String(d.nome || '').trim(),
+    categoria: normalizeEstablishmentCategory(d.categoria),
+    endereco: String(d.endereco || '').trim(),
+    bairro: String(d.bairro || '').trim(),
+    cidade,
+    estado,
+    ...buildCityStateKeys(cidade, estado),
+    latitude: lat,
+    longitude: lng,
+    raio_metros: clampEstablishmentRadius(d.raio_metros),
+    ativo: !(d.ativo === false || String(d.ativo).trim().toLowerCase() === 'false'),
+    createdAt: d.createdAt ? String(d.createdAt) : undefined,
+    updatedAt: d.updatedAt ? String(d.updatedAt) : undefined
+  };
+}
+
+async function fetchActiveEstablishmentsCached(db: Firestore): Promise<PartnerEstablishment[]> {
+  const now = Date.now();
+  if (
+    activeEstablishmentsCache &&
+    now - activeEstablishmentsCache.fetchedAt < ACTIVE_ESTABLISHMENTS_CACHE_TTL_MS
+  ) {
+    return activeEstablishmentsCache.items;
+  }
+  const snap = await getDocs(
+    query(collection(db, ESTABELECIMENTOS_COLLECTION), where('ativo', '==', true))
+  );
+  const items: PartnerEstablishment[] = [];
+  snap.forEach((docSnap) => {
+    const mapped = mapDocToEstablishment(docSnap.id, docSnap.data() || {});
+    if (mapped && mapped.ativo) items.push(mapped);
+  });
+  activeEstablishmentsCache = { items, fetchedAt: now };
+  return items;
+}
+
+export async function fetchEstablishmentsFromFirebase(): Promise<PartnerEstablishment[]> {
+  if (isFirebaseMockEnabled()) {
+    return mockFetchEstablishmentsFromFirebase();
+  }
+  const { db } = getFirebaseServices();
+  const snap = await getDocs(collection(db, ESTABELECIMENTOS_COLLECTION));
+  const items: PartnerEstablishment[] = [];
+  snap.forEach((docSnap) => {
+    const mapped = mapDocToEstablishment(docSnap.id, docSnap.data() || {});
+    if (mapped) items.push(mapped);
+  });
+  items.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return items;
+}
+
+export async function fetchEstablishmentByIdFromFirebase(
+  id: string
+): Promise<PartnerEstablishment | null> {
+  if (isFirebaseMockEnabled()) {
+    return mockFetchEstablishmentByIdFromFirebase(id);
+  }
+  const cleanId = String(id || '').trim();
+  if (!cleanId || cleanId.includes('/')) return null;
+  const { db } = getFirebaseServices();
+  const snap = await getDoc(doc(db, ESTABELECIMENTOS_COLLECTION, cleanId));
+  if (!snap.exists()) return null;
+  return mapDocToEstablishment(snap.id, snap.data() || {});
+}
+
+export async function createEstablishmentInFirebase(
+  payload: SaveEstablishmentPayload
+): Promise<PartnerEstablishment> {
+  if (isFirebaseMockEnabled()) {
+    return mockCreateEstablishmentInFirebase(payload);
+  }
+  const valid = validateEstablishmentPayload(payload);
+  const { db } = getFirebaseServices();
+  const newRef = doc(collection(db, ESTABELECIMENTOS_COLLECTION));
+  const nowIso = new Date().toISOString();
+  const docData: PartnerEstablishment = {
+    id: newRef.id,
+    ...valid,
+    ...buildCityStateKeys(valid.cidade, valid.estado),
+    createdAt: nowIso,
+    updatedAt: nowIso
+  };
+  await setDoc(newRef, docData);
+  activeEstablishmentsCache = null;
+  return docData;
+}
+
+export async function updateEstablishmentInFirebase(
+  id: string,
+  payload: SaveEstablishmentPayload
+): Promise<PartnerEstablishment> {
+  if (isFirebaseMockEnabled()) {
+    return mockUpdateEstablishmentInFirebase(id, payload);
+  }
+  const cleanId = String(id || '').trim();
+  if (!cleanId || cleanId.includes('/')) throw new Error('ID do estabelecimento inválido.');
+  const valid = validateEstablishmentPayload(payload);
+  const { db } = getFirebaseServices();
+  const nowIso = new Date().toISOString();
+  const patch = {
+    ...valid,
+    ...buildCityStateKeys(valid.cidade, valid.estado),
+    updatedAt: nowIso
+  };
+  await setDoc(doc(db, ESTABELECIMENTOS_COLLECTION, cleanId), patch, { merge: true });
+  activeEstablishmentsCache = null;
+  return { id: cleanId, ...patch };
+}
+
+export async function toggleEstablishmentActiveInFirebase(
+  id: string,
+  ativo: boolean
+): Promise<void> {
+  if (isFirebaseMockEnabled()) {
+    return mockToggleEstablishmentActiveInFirebase(id, ativo);
+  }
+  const cleanId = String(id || '').trim();
+  if (!cleanId || cleanId.includes('/')) throw new Error('ID do estabelecimento inválido.');
+  const { db } = getFirebaseServices();
+  await setDoc(
+    doc(db, ESTABELECIMENTOS_COLLECTION, cleanId),
+    { ativo: Boolean(ativo), updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+  activeEstablishmentsCache = null;
+}
+
+export async function deleteEstablishmentInFirebase(id: string): Promise<void> {
+  if (isFirebaseMockEnabled()) {
+    return mockDeleteEstablishmentInFirebase(id);
+  }
+  const cleanId = String(id || '').trim();
+  if (!cleanId || cleanId.includes('/')) throw new Error('ID do estabelecimento inválido.');
+  const { db } = getFirebaseServices();
+  await deleteDoc(doc(db, ESTABELECIMENTOS_COLLECTION, cleanId));
+  activeEstablishmentsCache = null;
+}
+
+export async function fetchEstablishmentIncidentsFromFirebase(
+  establishmentId: string
+): Promise<ReportedIncident[]> {
+  if (isFirebaseMockEnabled()) {
+    return mockFetchEstablishmentIncidentsFromFirebase(establishmentId);
+  }
+  const cleanId = String(establishmentId || '').trim();
+  if (!cleanId || cleanId.includes('/')) return [];
+  const { db } = getFirebaseServices();
+  const snap = await getDocs(
+    query(collection(db, OCORRENCIAS_COLLECTION), where('estabelecimento_id', '==', cleanId))
+  );
+  const items: ReportedIncident[] = [];
+  snap.forEach((docSnap) => {
+    const mapped = mapDocToIncident(docSnap.id, docSnap.data() || {});
+    if (mapped) items.push(mapped);
+  });
+  items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  return items;
+}
+
+export async function recordEstablishmentActionInFirebase(params: {
+  ocorrenciaId: string;
+  establishmentId: string;
+  nota: string;
+  fotoBase64?: string;
+}): Promise<ReportedIncident> {
+  if (isFirebaseMockEnabled()) {
+    return mockRecordEstablishmentActionInFirebase(params);
+  }
+  const cleanOcId = String(params.ocorrenciaId || '').trim();
+  const cleanEstId = String(params.establishmentId || '').trim();
+  if (!cleanOcId || cleanOcId.includes('/')) throw new Error('ID da ocorrência inválido.');
+  if (!cleanEstId) throw new Error('Estabelecimento não identificado.');
+  const cleanNota = validateEstablishmentActionNote(params.nota);
+
+  const { db, storage } = getFirebaseServices();
+  const refOc = doc(db, OCORRENCIAS_COLLECTION, cleanOcId);
+  const snap = await getDoc(refOc);
+  if (!snap.exists()) throw new Error('Ocorrência não encontrada.');
+  const raw = snap.data() || {};
+  if (String(raw.estabelecimento_id || '').trim() !== cleanEstId) {
+    throw new Error('Esta ocorrência não está vinculada ao seu estabelecimento.');
+  }
+  if (!canEstablishmentActOnIncident(raw)) {
+    throw new Error(
+      'O prazo de atuação para esta ocorrência já encerrou (somente no mesmo dia até 23:59).'
+    );
+  }
+
+  let uploadedFotoUrl = '';
+  if (params.fotoBase64) {
+    const { bytes, contentType } = base64ToUint8Array(params.fotoBase64);
+    const fotoStorageRef = storageRef(storage, `estabelecimentos_atuacoes/${cleanOcId}.webp`);
+    await uploadBytes(fotoStorageRef, bytes, {
+      contentType: contentType || 'image/webp',
+      cacheControl: 'public, max-age=31536000, immutable'
+    });
+    uploadedFotoUrl = await getDownloadURL(fotoStorageRef);
+  }
+
+  const nowIso = new Date().toISOString();
+  const patch: Record<string, any> = {
+    estabelecimento_status: 'atuou',
+    estabelecimento_atuou_em: nowIso,
+    estabelecimento_nota: cleanNota,
+    ...(uploadedFotoUrl ? { estabelecimento_foto_url: uploadedFotoUrl } : {})
+  };
+  await setDoc(refOc, patch, { merge: true });
+
+  void notifyMulteiLiveDelta('denunciasPainel', 1, {
+    cidade: raw.cidade,
+    estado: raw.estado,
+    rua: raw.rua,
+    natureza: raw.natureza,
+    ocorrenciaId: cleanOcId,
+    estabelecimentoId: cleanEstId,
+    action: 'atuacao_estabelecimento'
+  });
+
+  const mapped = mapDocToIncident(cleanOcId, { ...raw, ...patch });
+  if (!mapped) throw new Error('Falha ao atualizar ocorrência.');
+  return mapped;
+}
+
+export async function markIncidentOutOfEstablishmentPerimeterInFirebase(params: {
+  ocorrenciaId: string;
+  establishmentId: string;
+  motivo: EstablishmentOutOfScopeReason;
+}): Promise<ReportedIncident> {
+  if (isFirebaseMockEnabled()) {
+    return mockMarkIncidentOutOfEstablishmentPerimeterInFirebase(params);
+  }
+  const cleanOcId = String(params.ocorrenciaId || '').trim();
+  const cleanEstId = String(params.establishmentId || '').trim();
+  if (!cleanOcId || cleanOcId.includes('/')) throw new Error('ID da ocorrência inválido.');
+  if (!cleanEstId) throw new Error('Estabelecimento não identificado.');
+  if (!isValidOutOfScopeReason(params.motivo)) {
+    throw new Error('Selecione um motivo válido.');
+  }
+
+  const { db } = getFirebaseServices();
+  const refOc = doc(db, OCORRENCIAS_COLLECTION, cleanOcId);
+  const snap = await getDoc(refOc);
+  if (!snap.exists()) throw new Error('Ocorrência não encontrada.');
+  const raw = snap.data() || {};
+  if (String(raw.estabelecimento_id || '').trim() !== cleanEstId) {
+    throw new Error('Esta ocorrência não está vinculada ao seu estabelecimento.');
+  }
+  if (!canEstablishmentActOnIncident(raw)) {
+    throw new Error('O prazo do dia para alterar esta ocorrência já encerrou.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const patch = {
+    estabelecimento_status: 'fora_perimetro',
+    estabelecimento_fora_motivo: params.motivo,
+    estabelecimento_fora_em: nowIso
+  };
+  await setDoc(refOc, patch, { merge: true });
+
+  const mapped = mapDocToIncident(cleanOcId, { ...raw, ...patch });
+  if (!mapped) throw new Error('Falha ao atualizar ocorrência.');
+  return mapped;
 }
 
 

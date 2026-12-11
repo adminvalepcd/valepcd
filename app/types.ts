@@ -90,6 +90,16 @@ export interface ReportedIncident {
   possivel_duplicidade?: boolean;
   duplicidade_de_id?: string;
   rotulo_duplicidade?: string;
+  /** Parceria de Estabelecimentos: vínculo interno e estado público (selos genéricos). */
+  estabelecimento_id?: string;
+  estabelecimento_status?: '' | 'notificada' | 'atuou' | 'fora_perimetro' | string;
+  estabelecimento_notificada_em?: string;
+  estabelecimento_atuou_em?: string;
+  estabelecimento_nota?: string;
+  estabelecimento_foto_url?: string;
+  estabelecimento_fora_motivo?: string;
+  estabelecimento_fora_em?: string;
+  estabelecimento_match_distancia_m?: number;
   groupItems?: ReportedIncident[];
 }
 

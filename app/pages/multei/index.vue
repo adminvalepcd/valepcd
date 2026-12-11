@@ -701,6 +701,14 @@
                   <span class="incident-list-badge" :class="getPinListBadgeClass(pin)">
                     {{ getPinListBadgeLabel(pin) }}
                   </span>
+                  <span
+                    v-if="getPinEstablishmentBadge(pin)"
+                    class="incident-list-estab-badge"
+                    :class="`is-${getPinEstablishmentBadge(pin).tone}`"
+                  >
+                    <MulteiIcon :name="getPinEstablishmentBadge(pin).icon" :size="12" />
+                    <span>{{ getPinEstablishmentBadge(pin).label }}</span>
+                  </span>
                   <span v-if="(pin.displayGroupCount || pin.groupCount || 1) > 1" class="incident-list-count">
                     {{ pin.displayGroupCount || pin.groupCount }} registros
                   </span>
@@ -917,6 +925,10 @@
     isMulteiStandaloneMode,
     resolveMulteiRoutePath
   } from '~/utils/multeiStandalone';
+  import {
+    resolveEstablishmentPublicState,
+    getEstablishmentBadgeMeta
+  } from '~/utils/multeiEstablishments';
   import { useModalAccessibility } from '~/composables/useModalAccessibility';
   import { useSitePreferences } from '~/composables/useSitePreferences';
   import {
@@ -1972,6 +1984,15 @@ const getPinListBadgeLabel = (pin) => {
   if (cls === 'is-resolved') return 'Resolvida';
   if (cls === 'is-urban') return 'Mobilidade urbana';
   return 'Infração de trânsito';
+};
+
+const getPinEstablishmentBadge = (pin) => {
+  const items = Array.isArray(pin?.groupItems) && pin.groupItems.length > 0 ? pin.groupItems : [pin];
+  const states = items.map((item) => resolveEstablishmentPublicState(item));
+  if (states.includes('atuou')) return getEstablishmentBadgeMeta('atuou');
+  if (states.includes('notificada')) return getEstablishmentBadgeMeta('notificada');
+  if (states.includes('sem_atuacao')) return getEstablishmentBadgeMeta('sem_atuacao');
+  return null;
 };
 
 const formatPinListAddress = (pin) => {
@@ -3829,6 +3850,52 @@ onMounted(async () => {
 .incident-list-badge.is-resolved {
   background: var(--mp-ok-bg, #166534);
   color: var(--mp-ok-fg, #ffffff);
+}
+
+.incident-list-estab-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+}
+
+.incident-list-estab-badge.is-notified {
+  background: rgba(57, 87, 128, 0.12);
+  color: #395780;
+  border: 1px solid rgba(57, 87, 128, 0.3);
+}
+
+.incident-list-estab-badge.is-acted {
+  background: #ecfdf5;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.incident-list-estab-badge.is-expired {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+:global(.multei-page-root.is-dark .incident-list-estab-badge.is-notified) {
+  background: rgba(208, 228, 255, 0.14);
+  color: #d0e4ff;
+  border-color: rgba(208, 228, 255, 0.34);
+}
+
+:global(.multei-page-root.is-dark .incident-list-estab-badge.is-acted) {
+  background: rgba(202, 248, 206, 0.14);
+  color: #caf8ce;
+  border-color: rgba(202, 248, 206, 0.34);
+}
+
+:global(.multei-page-root.is-dark .incident-list-estab-badge.is-expired) {
+  background: rgba(255, 163, 163, 0.14);
+  color: #ffa3a3;
+  border-color: rgba(255, 163, 163, 0.34);
 }
 
 .incident-list-count {

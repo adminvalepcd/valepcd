@@ -249,7 +249,12 @@
           <div class="modal-image-wrapper">
             <!-- Barra de metadados separada acima da foto (evita colisão entre selo e Foto 1/2) -->
             <div
-              v-if="verificationBadge || (incidentPhotosList.length > 1 && !isUnderReportReview) || isCurrentDuplicate"
+              v-if="
+                verificationBadge ||
+                establishmentBadge ||
+                (incidentPhotosList.length > 1 && !isUnderReportReview) ||
+                isCurrentDuplicate
+              "
               class="photo-meta-bar"
             >
               <span
@@ -259,6 +264,15 @@
               >
                 <MulteiIcon :name="verificationBadge.icon" :size="14" />
                 <span class="verification-badge-text">{{ verificationBadge.label }}</span>
+              </span>
+
+              <span
+                v-if="establishmentBadge"
+                class="establishment-public-badge"
+                :class="`is-${establishmentBadge.tone}`"
+              >
+                <MulteiIcon :name="establishmentBadge.icon" :size="14" />
+                <span>{{ establishmentBadge.label }}</span>
               </span>
 
               <span v-if="isCurrentDuplicate" class="photo-duplicity-chip">
@@ -356,6 +370,68 @@
           </div>
 
           <div class="modal-info-list">
+            <!-- Bloco de parceria de estabelecimento (sempre genérico, sem nome comercial) -->
+            <div
+              v-if="establishmentState === 'atuou'"
+              class="establishment-public-box is-acted"
+              role="region"
+              aria-label="Atuação registrada pela administração do local"
+            >
+              <div class="establishment-public-box-top">
+                <span class="establishment-public-box-title">
+                  <MulteiIcon name="shield-check" :size="16" />
+                  <span>Atuação da administração</span>
+                </span>
+                <span v-if="formattedEstablishmentActedAt" class="establishment-public-box-date">
+                  {{ formattedEstablishmentActedAt }}
+                </span>
+              </div>
+              <p v-if="activeIncident.estabelecimento_nota" class="establishment-public-box-note">
+                {{ activeIncident.estabelecimento_nota }}
+              </p>
+              <button
+                v-if="activeIncident.estabelecimento_foto_url && !isUnderReportReview"
+                type="button"
+                class="establishment-public-photo-btn"
+                aria-label="Ampliar foto registrada pela administração"
+                @click="
+                  openExpandedPhoto(
+                    activeIncident.estabelecimento_foto_url,
+                    'Foto da atuação registrada pela administração do local'
+                  )
+                "
+              >
+                <img
+                  :src="activeIncident.estabelecimento_foto_url"
+                  alt="Foto da atuação registrada pela administração do local"
+                  class="establishment-public-photo-img"
+                />
+                <span>Ver foto da atuação</span>
+              </button>
+            </div>
+
+            <div
+              v-else-if="establishmentState === 'notificada'"
+              class="establishment-public-box is-notified"
+              role="status"
+            >
+              <MulteiIcon name="bell" :size="16" />
+              <span>
+                A administração do local foi notificada e pode registrar uma atuação até <strong>23:59 de hoje</strong>.
+              </span>
+            </div>
+
+            <div
+              v-else-if="establishmentState === 'sem_atuacao'"
+              class="establishment-public-box is-expired"
+              role="status"
+            >
+              <MulteiIcon name="clock" :size="16" />
+              <span>
+                A administração do local foi notificada no dia da ocorrência, mas não registrou atuação dentro do prazo do dia.
+              </span>
+            </div>
+
             <div v-if="activeIncident.descricao" class="info-row">
               <MulteiIcon name="file-text" :size="20" class="info-icon" />
               <div class="info-content">
@@ -862,6 +938,10 @@ import {
   recordCompletedAiValidation,
   resolveValidationAdUnit
 } from '../../utils/multeiRewardedGate';
+import {
+  resolveEstablishmentPublicState,
+  getEstablishmentBadgeMeta
+} from '../../utils/multeiEstablishments';
 import { useModalAccessibility } from '../../composables/useModalAccessibility';
 import LoadingSpinner from './LoadingSpinner.vue';
 import MulteiIcon from './MulteiIcon.vue';
@@ -1062,6 +1142,24 @@ const verificationBadge = computed(() => {
     };
   }
   return null;
+});
+
+const establishmentState = computed(() => resolveEstablishmentPublicState(activeIncident.value));
+
+const establishmentBadge = computed(() => getEstablishmentBadgeMeta(establishmentState.value));
+
+const formattedEstablishmentActedAt = computed(() => {
+  const raw = activeIncident.value?.estabelecimento_atuou_em;
+  if (!raw) return '';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
 });
 
 const cleanStreetAndNeighborhood = (rawAddress, city) => {
@@ -2075,6 +2173,161 @@ watch(isUnderReportReview, (flagged) => {
 .verification-photo-badge.is-urbana {
   background-color: var(--mp-urban-bg, #854d0e);
   color: var(--mp-urban-fg, #ffffff);
+}
+
+.establishment-public-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.34rem 0.78rem;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.establishment-public-badge.is-notified {
+  background-color: rgba(57, 87, 128, 0.12);
+  color: #395780;
+  border: 1px solid rgba(57, 87, 128, 0.32);
+}
+
+.establishment-public-badge.is-acted {
+  background-color: #ecfdf5;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.establishment-public-badge.is-expired {
+  background-color: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+:global([data-theme="dark"] .establishment-public-badge.is-notified),
+:global(.multei-page-root.is-dark .establishment-public-badge.is-notified) {
+  background-color: rgba(208, 228, 255, 0.14);
+  color: #d0e4ff;
+  border-color: rgba(208, 228, 255, 0.36);
+}
+
+:global([data-theme="dark"] .establishment-public-badge.is-acted),
+:global(.multei-page-root.is-dark .establishment-public-badge.is-acted) {
+  background-color: rgba(202, 248, 206, 0.14);
+  color: #caf8ce;
+  border-color: rgba(202, 248, 206, 0.36);
+}
+
+:global([data-theme="dark"] .establishment-public-badge.is-expired),
+:global(.multei-page-root.is-dark .establishment-public-badge.is-expired) {
+  background-color: rgba(255, 163, 163, 0.14);
+  color: #ffa3a3;
+  border-color: rgba(255, 163, 163, 0.36);
+}
+
+.establishment-public-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.establishment-public-box.is-notified {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.55rem;
+  background-color: rgba(57, 87, 128, 0.08);
+  border: 1px solid rgba(57, 87, 128, 0.25);
+  color: #243b59;
+}
+
+.establishment-public-box.is-acted {
+  background-color: #ecfdf5;
+  border: 1px solid #86efac;
+  color: #14532d;
+}
+
+.establishment-public-box.is-expired {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.55rem;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #7f1d1d;
+}
+
+:global([data-theme="dark"] .establishment-public-box.is-notified),
+:global(.multei-page-root.is-dark .establishment-public-box.is-notified) {
+  background-color: rgba(208, 228, 255, 0.1);
+  border-color: rgba(208, 228, 255, 0.3);
+  color: #d0e4ff;
+}
+
+:global([data-theme="dark"] .establishment-public-box.is-acted),
+:global(.multei-page-root.is-dark .establishment-public-box.is-acted) {
+  background-color: rgba(202, 248, 206, 0.1);
+  border-color: rgba(202, 248, 206, 0.3);
+  color: #e2f9e5;
+}
+
+:global([data-theme="dark"] .establishment-public-box.is-expired),
+:global(.multei-page-root.is-dark .establishment-public-box.is-expired) {
+  background-color: rgba(255, 163, 163, 0.1);
+  border-color: rgba(255, 163, 163, 0.3);
+  color: #ffd0d0;
+}
+
+.establishment-public-box-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.establishment-public-box-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 700;
+}
+
+.establishment-public-box-date {
+  font-size: 0.78rem;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.establishment-public-box-note {
+  margin: 0;
+  color: inherit;
+}
+
+.establishment-public-photo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  align-self: flex-start;
+  margin-top: 0.2rem;
+  padding: 0.3rem 0.75rem 0.3rem 0.3rem;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.establishment-public-photo-img {
+  width: 44px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 6px;
 }
 
 .photo-duplicity-chip {
