@@ -28,7 +28,7 @@
       </div>
 
       <ol
-        v-if="isGpsEnabled || step === 'success'"
+        v-if="isGpsEnabled && step !== 'success'"
         class="wizard-stepper"
         aria-label="Progresso do registro"
         :inert="hasActiveSubOverlay || undefined"
@@ -4667,12 +4667,12 @@ const handleShareCreatedIncident = async () => {
 }
 
 .location-box {
-  padding: 1.25rem;
+  padding: 0.75rem 1rem 0.5rem;
   border-radius: 16px;
-  margin-bottom: 1.5rem;
+  margin-bottom: 0.5rem;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.65rem;
 }
 
 .location-header {
@@ -4957,7 +4957,8 @@ const handleShareCreatedIncident = async () => {
   background: #fee2e2;
   color: #991b1b;
   font-size: 0.9rem;
-  margin-bottom: 1rem;
+  margin-top: 0.85rem;
+  margin-bottom: 0.25rem;
 }
 
 .modal-actions {
@@ -5682,6 +5683,7 @@ const handleShareCreatedIncident = async () => {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
+  margin-top: 1.35rem;
 }
 
 .btn-link-restart {
@@ -6176,7 +6178,7 @@ const handleShareCreatedIncident = async () => {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  margin-top: 0.85rem;
+  margin-top: 0;
   padding: 0.95rem 1rem;
   border-radius: 14px;
   border: 1px solid var(--mp-brand-border, #c06cb9);
@@ -6345,6 +6347,11 @@ const handleShareCreatedIncident = async () => {
 .establishment-confirm-note.is-neutral {
   color: var(--mp-text-muted, #475569);
   font-weight: 500;
+}
+
+[data-theme="dark"] .modal-card .location-box {
+  padding: 0.9rem 1rem;
+  margin-bottom: 0.85rem;
 }
 
 /* Ajustes para tema escuro herdado de [data-theme="dark"] (sem :global() para evitar truncamento no Vite 8 / LightningCSS) */
