@@ -13,6 +13,7 @@ export interface MulteiLiveEventMeta {
   natureza?: string;
   ocorrenciaId?: string;
   estabelecimentoId?: string;
+  piso?: string;
   action?: 'nova_ocorrencia' | 'novo_report' | 'nova_resolucao' | 'revisao' | 'atuacao_estabelecimento';
 }
 
@@ -123,6 +124,7 @@ export function sanitizeMulteiLiveMeta(raw: Record<string, unknown> | null | und
     natureza: cleanText(raw.natureza, 30),
     ocorrenciaId: cleanText(raw.ocorrenciaId, 60),
     estabelecimentoId: cleanText(raw.estabelecimentoId, 80),
+    piso: cleanText(raw.piso, 48),
     action
   };
 }

@@ -2018,10 +2018,11 @@ const handlePanelChange = (evt: PanelChangeEvent) => {
     const d = evt.data || {};
     if (!isOnOrAfterRealtimeStart(d.data || d.timestamp)) return;
     const addressPart = [d.rua, d.bairro].filter(Boolean).join(' - ');
+    const pisoPart = typeof d.estabelecimento_piso === 'string' ? d.estabelecimento_piso.trim() : '';
     enqueueLiveToast({
       kind: 'nova_ocorrencia',
       cityLabel: userProfile.value.estabelecimentoNome || 'seu estabelecimento',
-      subtitle: [getNaturezaLabel(d.natureza), addressPart].filter(Boolean).join(' • '),
+      subtitle: [getNaturezaLabel(d.natureza), pisoPart, addressPart].filter(Boolean).join(' • '),
       ocorrenciaId: evt.id,
       rua: typeof d.rua === 'string' ? d.rua : '',
       cidade: typeof d.cidade === 'string' ? d.cidade : ''
@@ -2632,7 +2633,9 @@ onMounted(() => {
         enqueueLiveToast({
           kind: 'nova_ocorrencia',
           cityLabel: userProfile.value.estabelecimentoNome || 'seu estabelecimento',
-          subtitle: [getNaturezaLabel(evt.natureza, evt.category), addressPart].filter(Boolean).join(' • '),
+          subtitle: [getNaturezaLabel(evt.natureza, evt.category), evt.piso, addressPart]
+            .filter(Boolean)
+            .join(' • '),
           ocorrenciaId: evt.ocorrenciaId,
           rua: evt.rua,
           cidade: evt.cidade
@@ -3435,7 +3438,8 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(57, 87, 128, 0.3);
 }
 
-:global(.painel-page.theme-dark .role-estabelecimento) {
+:global(.painel-page.theme-dark .role-estabelecimento),
+:global([data-theme="dark"] .painel-page .role-estabelecimento) {
   background: rgba(208, 228, 255, 0.14);
   color: #d0e4ff;
   border-color: rgba(208, 228, 255, 0.32);

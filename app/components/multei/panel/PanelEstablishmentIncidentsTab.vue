@@ -39,6 +39,19 @@
         </button>
 
         <button
+          v-if="establishment"
+          type="button"
+          class="btn-floors-toggle"
+          :class="{ 'is-open': isFloorsEditorOpen }"
+          :aria-expanded="isFloorsEditorOpen ? 'true' : 'false'"
+          aria-controls="estab-floors-panel"
+          @click="toggleFloorsEditor"
+        >
+          <PanelIcon name="sliders" :size="15" />
+          <span>Pisos ({{ establishment.pisos?.length || 0 }})</span>
+        </button>
+
+        <button
           type="button"
           class="btn-sound-toggle"
           :class="{ 'is-on': soundAlertEnabled }"
@@ -84,6 +97,111 @@
         </div>
       </div>
     </div>
+
+    <!-- Painel inline de cadastro de pisos/setores pela parceria -->
+    <section
+      v-if="isFloorsEditorOpen && establishment"
+      id="estab-floors-panel"
+      class="estab-floors-panel"
+      aria-labelledby="estab-floors-heading"
+    >
+      <div class="estab-floors-header">
+        <div>
+          <h3 id="estab-floors-heading" class="estab-floors-title">Pisos e setores do estabelecimento</h3>
+          <p class="estab-floors-desc">
+            Os pisos cadastrados aparecem como seleção para quem registrar uma ocorrência após confirmar que está em <strong>{{ establishment.nome }}</strong>.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="btn-user-quick"
+          @click="isFloorsEditorOpen = false"
+        >
+          <PanelIcon name="close" :size="14" />
+          <span>Fechar</span>
+        </button>
+      </div>
+
+      <div class="estab-floors-add-row">
+        <div class="form-field estab-floors-input-field">
+          <label for="partner-new-floor-input" class="field-label">Adicionar piso ou setor</label>
+          <input
+            id="partner-new-floor-input"
+            v-model="newFloorInput"
+            type="text"
+            :maxlength="MAX_ESTABLISHMENT_FLOOR_LABEL_LEN"
+            placeholder="Ex.: Estacionamento G4, Subsolo Azul, Piso L2"
+            class="field-input"
+            :disabled="isSavingFloors"
+            @keydown.enter.prevent="addDraftFloor(newFloorInput)"
+          />
+        </div>
+        <button
+          type="button"
+          class="btn-user-quick estab-btn-add-floor"
+          :disabled="isSavingFloors || !newFloorInput.trim()"
+          @click="addDraftFloor(newFloorInput)"
+        >
+          <PanelIcon name="plus" :size="15" />
+          <span>Adicionar</span>
+        </button>
+      </div>
+
+      <div v-if="unusedFloorSuggestions.length > 0" class="estab-floor-suggestions" role="group" aria-label="Sugestões rápidas de pisos">
+        <span class="estab-floor-sug-label">Sugestões rápidas:</span>
+        <button
+          v-for="sug in unusedFloorSuggestions"
+          :key="sug"
+          type="button"
+          class="estab-floor-sug-chip"
+          :disabled="isSavingFloors"
+          @click="addDraftFloor(sug)"
+        >
+          <PanelIcon name="plus" :size="12" />
+          <span>{{ sug }}</span>
+        </button>
+      </div>
+
+      <div v-if="draftFloors.length === 0" class="estab-floors-empty">
+        Nenhum piso cadastrado ainda. Adicione pisos acima para facilitar a localização das ocorrências pela sua equipe.
+      </div>
+
+      <ul v-else class="estab-floors-chip-list" aria-label="Pisos cadastrados">
+        <li v-for="(floor, idx) in draftFloors" :key="floor" class="estab-floor-chip">
+          <PanelIcon name="building" :size="13" />
+          <span>{{ floor }}</span>
+          <button
+            type="button"
+            class="estab-floor-chip-remove"
+            :aria-label="`Remover piso ${floor}`"
+            :disabled="isSavingFloors"
+            @click="removeDraftFloor(idx)"
+          >
+            <PanelIcon name="close" :size="12" />
+          </button>
+        </li>
+      </ul>
+
+      <p v-if="floorsError" class="field-inline-error" role="alert">{{ floorsError }}</p>
+      <div v-if="floorsSuccess" class="user-success-alert" role="status">
+        <p class="user-feedback-text">
+          <PanelIcon name="check-circle" :size="16" />
+          <span>{{ floorsSuccess }}</span>
+        </p>
+      </div>
+
+      <div class="estab-floors-footer">
+        <button
+          type="button"
+          class="btn-save-user"
+          :disabled="isSavingFloors || !isFloorsDirty"
+          @click="savePartnerFloors"
+        >
+          <PanelIcon name="save" :size="15" />
+          <span>{{ isSavingFloors ? 'Salvando pisos...' : 'Salvar pisos' }}</span>
+        </button>
+      </div>
+    </section>
 
     <!-- 4 Indicadores operacionais (plano, nível único, tabular-nums) -->
     <section
@@ -221,6 +339,11 @@
                 {{ inc.rua || formatPanelIncidentLocation(inc) }}
               </button>
 
+              <p v-if="inc.estabelecimento_piso" class="estab-queue-floor-pill">
+                <PanelIcon name="building" :size="12" />
+                <span>{{ inc.estabelecimento_piso }}</span>
+              </p>
+
               <p v-if="inc.descricao" class="estab-queue-excerpt">
                 {{ inc.descricao }}
               </p>
@@ -324,6 +447,10 @@
 
           <!-- Metadados da ocorrência -->
           <dl class="estab-meta-list">
+            <div v-if="selectedIncident.estabelecimento_piso" class="estab-meta-row">
+              <dt>Piso / setor informado</dt>
+              <dd class="estab-meta-floor-highlight">{{ selectedIncident.estabelecimento_piso }}</dd>
+            </div>
             <div class="estab-meta-row">
               <dt>Endereço registrado</dt>
               <dd>{{ formatPanelIncidentLocation(selectedIncident) }}</dd>
@@ -683,6 +810,7 @@ import {
   fetchEstablishmentIncidentsFromFirebase,
   recordEstablishmentActionInFirebase,
   markIncidentOutOfEstablishmentPerimeterInFirebase,
+  updateEstablishmentFloorsInFirebase,
   mockSimulateIncomingEstablishmentIncident,
   isFirebaseMockEnabled,
   type PartnerEstablishment
@@ -690,8 +818,12 @@ import {
 import {
   ESTABLISHMENT_ACTION_PRESETS,
   ESTABLISHMENT_OUT_OF_SCOPE_REASONS,
+  ESTABLISHMENT_FLOOR_SUGGESTIONS,
   MIN_ESTABLISHMENT_NOTE_LEN,
   MAX_ESTABLISHMENT_NOTE_LEN,
+  MAX_ESTABLISHMENT_FLOOR_LABEL_LEN,
+  sanitizeEstablishmentFloors,
+  sanitizeEstablishmentFloorLabel,
   resolveEstablishmentPublicState,
   getSameDayDeadlineInfo,
   formatElapsedSince,
@@ -752,6 +884,80 @@ const selectedIncidentId = ref<string | null>(null);
 const nowTick = ref(Date.now());
 const nowDate = computed(() => new Date(nowTick.value));
 let clockTimer: ReturnType<typeof setInterval> | null = null;
+
+// Gestão de pisos/setores pela parceria
+const isFloorsEditorOpen = ref(false);
+const draftFloors = ref<string[]>([]);
+const newFloorInput = ref('');
+const isSavingFloors = ref(false);
+const floorsError = ref('');
+const floorsSuccess = ref('');
+
+const syncDraftFloorsFromEstablishment = () => {
+  draftFloors.value = sanitizeEstablishmentFloors(establishment.value?.pisos);
+};
+
+const isFloorsDirty = computed(() => {
+  const saved = sanitizeEstablishmentFloors(establishment.value?.pisos);
+  return JSON.stringify(draftFloors.value) !== JSON.stringify(saved);
+});
+
+const unusedFloorSuggestions = computed(() => {
+  const existing = new Set(draftFloors.value.map((f) => normalizePanelSearch(f)));
+  return ESTABLISHMENT_FLOOR_SUGGESTIONS.filter((s) => !existing.has(normalizePanelSearch(s))).slice(0, 7);
+});
+
+const toggleFloorsEditor = () => {
+  isFloorsEditorOpen.value = !isFloorsEditorOpen.value;
+  floorsError.value = '';
+  floorsSuccess.value = '';
+  if (isFloorsEditorOpen.value) {
+    syncDraftFloorsFromEstablishment();
+  }
+};
+
+const addDraftFloor = (raw: string) => {
+  floorsError.value = '';
+  floorsSuccess.value = '';
+  const clean = sanitizeEstablishmentFloorLabel(raw);
+  if (!clean) return;
+  const next = sanitizeEstablishmentFloors([...draftFloors.value, clean]);
+  if (next.length === draftFloors.value.length) {
+    floorsError.value = `O piso "${clean}" já está na lista.`;
+    return;
+  }
+  draftFloors.value = next;
+  if (raw === newFloorInput.value) {
+    newFloorInput.value = '';
+  }
+};
+
+const removeDraftFloor = (idx: number) => {
+  floorsError.value = '';
+  floorsSuccess.value = '';
+  draftFloors.value = draftFloors.value.filter((_, i) => i !== idx);
+};
+
+const savePartnerFloors = async () => {
+  if (!activeEstablishmentId.value || isSavingFloors.value) return;
+  isSavingFloors.value = true;
+  floorsError.value = '';
+  floorsSuccess.value = '';
+  try {
+    const updated = await updateEstablishmentFloorsInFirebase(
+      activeEstablishmentId.value,
+      draftFloors.value
+    );
+    establishment.value = updated;
+    syncDraftFloorsFromEstablishment();
+    floorsSuccess.value = `${updated.pisos.length} piso(s) salvos e já disponíveis ao registrar ocorrências neste local.`;
+    announceSr(floorsSuccess.value);
+  } catch (err: any) {
+    floorsError.value = err?.message || 'Não foi possível salvar os pisos agora.';
+  } finally {
+    isSavingFloors.value = false;
+  }
+};
 
 // Som opcional (desligado por padrão; usa Web Audio API sem arquivos externos)
 const soundAlertEnabled = ref(false);
@@ -1148,6 +1354,9 @@ const loadData = async (opts?: { silent?: boolean; playSoundOnNew?: boolean }) =
       fetchEstablishmentIncidentsFromFirebase(estId)
     ]);
     establishment.value = est;
+    if (!isFloorsEditorOpen.value) {
+      syncDraftFloorsFromEstablishment();
+    }
     incidents.value = list;
     hasLoadedOnce.value = true;
 
@@ -1424,13 +1633,195 @@ defineExpose({
   cursor: pointer;
 }
 
+.btn-floors-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0 0.95rem;
+  border-radius: 9999px;
+  border: 1px solid var(--pp-border-strong);
+  background: var(--pp-surface);
+  color: var(--pp-text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-floors-toggle.is-open {
+  border-color: var(--pp-accent-ink);
+  background: var(--pp-selected-bg);
+  color: var(--pp-accent-ink);
+}
+
+.estab-floors-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.15rem 1.25rem;
+  border-radius: 16px;
+  border: 1px solid var(--pp-border);
+  background: var(--pp-surface);
+}
+
+.estab-floors-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.estab-floors-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--pp-text-primary);
+}
+
+.estab-floors-desc {
+  margin: 0.2rem 0 0;
+  font-size: 0.84rem;
+  color: var(--pp-text-secondary);
+  line-height: 1.45;
+}
+
+.estab-floors-add-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+
+.estab-floors-input-field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.estab-btn-add-floor {
+  min-height: 44px;
+  padding: 0 1rem;
+  white-space: nowrap;
+}
+
+.estab-floor-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.estab-floor-sug-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--pp-text-secondary);
+}
+
+.estab-floor-sug-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 32px;
+  padding: 0.2rem 0.65rem;
+  border-radius: 9999px;
+  border: 1px dashed var(--pp-border-strong);
+  background: var(--pp-surface-alt);
+  color: var(--pp-text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.estab-floor-sug-chip:hover:not(:disabled) {
+  border-color: var(--pp-accent-ink);
+  background: var(--pp-selected-bg);
+}
+
+.estab-floors-empty {
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  background: var(--pp-surface-alt);
+  color: var(--pp-text-secondary);
+  font-size: 0.84rem;
+}
+
+.estab-floors-chip-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.estab-floor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.32rem 0.45rem 0.32rem 0.72rem;
+  border-radius: 9999px;
+  background: rgba(57, 87, 128, 0.12);
+  color: #395780;
+  border: 1px solid rgba(57, 87, 128, 0.28);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+:global(.painel-page.theme-dark .estab-floor-chip),
+:global([data-theme="dark"] .painel-page .estab-floor-chip) {
+  background: rgba(208, 228, 255, 0.14);
+  color: #d0e4ff;
+  border-color: rgba(208, 228, 255, 0.32);
+}
+
+.estab-floor-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.estab-floor-chip-remove:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.estab-floors-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.estab-queue-floor-pill {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.3rem;
+  padding: 0.16rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: var(--pp-surface-alt);
+  border: 1px solid var(--pp-border);
+  color: var(--pp-text-primary);
+}
+
+.estab-meta-floor-highlight {
+  font-weight: 700;
+  color: var(--pp-accent-ink);
+}
+
 .btn-sound-toggle.is-on {
   border-color: rgba(57, 87, 128, 0.45);
   background: rgba(57, 87, 128, 0.1);
   color: #395780;
 }
 
-:global(.painel-page.theme-dark .btn-sound-toggle.is-on) {
+:global(.painel-page.theme-dark .btn-sound-toggle.is-on),
+:global([data-theme="dark"] .painel-page .btn-sound-toggle.is-on) {
   border-color: rgba(208, 228, 255, 0.4);
   background: rgba(208, 228, 255, 0.14);
   color: #d0e4ff;
@@ -1458,7 +1849,8 @@ defineExpose({
   background: rgba(57, 87, 128, 0.06);
 }
 
-:global(.painel-page.theme-dark .estab-kpi-item.is-pending-alert) {
+:global(.painel-page.theme-dark .estab-kpi-item.is-pending-alert),
+:global([data-theme="dark"] .painel-page .estab-kpi-item.is-pending-alert) {
   border-color: rgba(208, 228, 255, 0.35);
   background: rgba(208, 228, 255, 0.08);
 }
@@ -1480,7 +1872,8 @@ defineExpose({
   color: #395780;
 }
 
-:global(.painel-page.theme-dark .estab-kpi-item.is-pending-alert .estab-kpi-value) {
+:global(.painel-page.theme-dark .estab-kpi-item.is-pending-alert .estab-kpi-value),
+:global([data-theme="dark"] .painel-page .estab-kpi-item.is-pending-alert .estab-kpi-value) {
   color: #d0e4ff;
 }
 
@@ -1664,7 +2057,8 @@ defineExpose({
   border: 1px solid rgba(57, 87, 128, 0.28);
 }
 
-:global(.painel-page.theme-dark .estab-state-chip.is-pending) {
+:global(.painel-page.theme-dark .estab-state-chip.is-pending),
+:global([data-theme="dark"] .painel-page .estab-state-chip.is-pending) {
   background: rgba(208, 228, 255, 0.14);
   color: #d0e4ff;
   border-color: rgba(208, 228, 255, 0.34);
@@ -1735,7 +2129,8 @@ defineExpose({
   line-height: 1.45;
 }
 
-:global(.painel-page.theme-dark .estab-deadline-bar) {
+:global(.painel-page.theme-dark .estab-deadline-bar),
+:global([data-theme="dark"] .painel-page .estab-deadline-bar) {
   background: rgba(208, 228, 255, 0.12);
   border-color: rgba(208, 228, 255, 0.3);
   color: #d0e4ff;
@@ -2002,7 +2397,8 @@ defineExpose({
   cursor: pointer;
 }
 
-:global(.painel-page.theme-dark .btn-confirm-acted) {
+:global(.painel-page.theme-dark .btn-confirm-acted),
+:global([data-theme="dark"] .painel-page .btn-confirm-acted) {
   background: #caf8ce;
   color: #0f121a;
 }

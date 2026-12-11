@@ -100,6 +100,7 @@ export interface ReportedIncident {
   estabelecimento_fora_motivo?: string;
   estabelecimento_fora_em?: string;
   estabelecimento_match_distancia_m?: number;
+  estabelecimento_piso?: string;
   groupItems?: ReportedIncident[];
 }
 

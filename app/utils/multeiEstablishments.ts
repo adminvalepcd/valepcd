@@ -15,6 +15,22 @@ export const ESTABLISHMENT_ADDRESS_MATCH_EXTRA_M = 75;
 
 export const MIN_ESTABLISHMENT_NOTE_LEN = 20;
 export const MAX_ESTABLISHMENT_NOTE_LEN = 400;
+export const MAX_ESTABLISHMENT_FLOORS = 40;
+export const MAX_ESTABLISHMENT_FLOOR_LABEL_LEN = 48;
+
+export const ESTABLISHMENT_FLOOR_SUGGESTIONS: ReadonlyArray<string> = [
+  'Subsolo 2',
+  'Subsolo 1',
+  'Estacionamento G1',
+  'Estacionamento G2',
+  'Estacionamento G3',
+  'Térreo',
+  'Piso L1',
+  'Piso L2',
+  'Piso L3',
+  'Cobertura',
+  'Entrada Principal'
+];
 
 export const BRAZIL_TIMEZONE = 'America/Sao_Paulo';
 
@@ -110,6 +126,7 @@ export interface PartnerEstablishment {
   latitude: number;
   longitude: number;
   raio_metros: number;
+  pisos: string[];
   ativo: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -125,6 +142,7 @@ export interface SaveEstablishmentPayload {
   latitude: number;
   longitude: number;
   raio_metros: number;
+  pisos?: string[];
   ativo?: boolean;
 }
 
@@ -168,6 +186,58 @@ export function clampEstablishmentRadius(raw: unknown): number {
   const n = Math.round(Number(raw));
   if (!Number.isFinite(n)) return ESTABLISHMENT_RADIUS_DEFAULT_M;
   return Math.max(ESTABLISHMENT_RADIUS_MIN_M, Math.min(ESTABLISHMENT_RADIUS_MAX_M, n));
+}
+
+export function sanitizeEstablishmentFloorLabel(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/[\u0000-\u001F\u007F<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_ESTABLISHMENT_FLOOR_LABEL_LEN);
+}
+
+/** Sanitiza e remove duplicidades (case-insensitive) da lista de pisos/setores do estabelecimento. */
+export function sanitizeEstablishmentFloors(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const clean = sanitizeEstablishmentFloorLabel(item);
+    if (!clean) continue;
+    const key = clean
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= MAX_ESTABLISHMENT_FLOORS) break;
+  }
+  return out;
+}
+
+/** Valida o piso selecionado pelo cidadão contra a lista cadastrada do estabelecimento (allow-list). */
+export function sanitizeSelectedEstablishmentFloor(
+  raw: unknown,
+  allowedFloors?: string[] | null
+): string {
+  const clean = sanitizeEstablishmentFloorLabel(raw);
+  if (!clean) return '';
+  if (!Array.isArray(allowedFloors) || allowedFloors.length === 0) {
+    return '';
+  }
+  const cleanKey = clean
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  const exact = allowedFloors.find(
+    (f) =>
+      f
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '') === cleanKey
+  );
+  return exact || '';
 }
 
 export function getHaversineMeters(
@@ -494,6 +564,7 @@ export function validateEstablishmentPayload(payload: SaveEstablishmentPayload):
   latitude: number;
   longitude: number;
   raio_metros: number;
+  pisos: string[];
   ativo: boolean;
 } {
   const nome = String(payload.nome || '').trim();
@@ -504,6 +575,7 @@ export function validateEstablishmentPayload(payload: SaveEstablishmentPayload):
   const latitude = Number(payload.latitude);
   const longitude = Number(payload.longitude);
   const raio_metros = clampEstablishmentRadius(payload.raio_metros);
+  const pisos = sanitizeEstablishmentFloors(payload.pisos);
   const categoria = normalizeEstablishmentCategory(payload.categoria);
   const ativo = payload.ativo !== false;
 
@@ -536,6 +608,7 @@ export function validateEstablishmentPayload(payload: SaveEstablishmentPayload):
     latitude: Number(latitude.toFixed(6)),
     longitude: Number(longitude.toFixed(6)),
     raio_metros,
+    pisos,
     ativo
   };
 }

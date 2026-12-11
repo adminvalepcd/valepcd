@@ -202,6 +202,10 @@
                   <PanelIcon name="locate" :size="12" />
                   <span>Raio de {{ est.raio_metros }} m</span>
                 </span>
+                <span v-if="est.pisos?.length" class="estab-floors-count-pill tabular-nums">
+                  <PanelIcon name="building" :size="12" />
+                  <span>{{ est.pisos.length }} {{ est.pisos.length === 1 ? 'piso' : 'pisos' }}</span>
+                </span>
               </div>
 
               <div class="user-card-quick-actions">
@@ -634,6 +638,56 @@
               </p>
             </div>
 
+            <!-- Pisos e setores do estabelecimento (também editáveis pela parceria no painel dela) -->
+            <div class="estab-floors-admin-block">
+              <div class="estab-geo-header">
+                <h4 class="estab-sub-heading">Pisos e setores (opcional)</h4>
+                <p class="field-helper-text">
+                  Quando o cidadão confirmar que está neste estabelecimento, poderá escolher o piso abaixo. A própria parceria também pode gerenciar essa lista no painel dela.
+                </p>
+              </div>
+
+              <div class="estab-address-search-row">
+                <div class="form-field estab-address-search-field">
+                  <label for="admin-estab-floor-input" class="field-label">Adicionar piso</label>
+                  <input
+                    id="admin-estab-floor-input"
+                    v-model="adminNewFloorInput"
+                    type="text"
+                    :maxlength="MAX_ESTABLISHMENT_FLOOR_LABEL_LEN"
+                    placeholder="Ex.: Estacionamento G1, Piso L2, Subsolo"
+                    class="field-input"
+                    :disabled="isSaving"
+                    @keydown.enter.prevent="addAdminFloor(adminNewFloorInput)"
+                  />
+                </div>
+                <button
+                  type="button"
+                  class="btn-geo-search"
+                  :disabled="isSaving || !adminNewFloorInput.trim()"
+                  @click="addAdminFloor(adminNewFloorInput)"
+                >
+                  <PanelIcon name="plus" :size="15" />
+                  <span>Adicionar</span>
+                </button>
+              </div>
+
+              <ul v-if="form.pisos.length > 0" class="estab-admin-floors-list" aria-label="Pisos cadastrados">
+                <li v-for="(floor, idx) in form.pisos" :key="floor" class="estab-admin-floor-chip">
+                  <span>{{ floor }}</span>
+                  <button
+                    type="button"
+                    class="estab-admin-floor-remove"
+                    :aria-label="`Remover piso ${floor}`"
+                    :disabled="isSaving"
+                    @click="removeAdminFloor(idx)"
+                  >
+                    <PanelIcon name="close" :size="12" />
+                  </button>
+                </li>
+              </ul>
+            </div>
+
             <p v-if="feedbackError" class="login-error-alert" role="alert">
               {{ feedbackError }}
             </p>
@@ -687,6 +741,9 @@ import {
   ESTABLISHMENT_RADIUS_MIN_M,
   ESTABLISHMENT_RADIUS_MAX_M,
   ESTABLISHMENT_RADIUS_DEFAULT_M,
+  MAX_ESTABLISHMENT_FLOOR_LABEL_LEN,
+  sanitizeEstablishmentFloors,
+  sanitizeEstablishmentFloorLabel,
   getEstablishmentCategoryLabel,
   clampEstablishmentRadius,
   type EstablishmentCategory
@@ -754,6 +811,7 @@ const geoQuery = ref('');
 const isSearchingGeo = ref(false);
 const geoSearchError = ref('');
 const geoResults = ref<GeoSearchResult[]>([]);
+const adminNewFloorInput = ref('');
 
 interface EstabFormState {
   nome: string;
@@ -765,6 +823,7 @@ interface EstabFormState {
   latitude: number | string;
   longitude: number | string;
   raio_metros: number;
+  pisos: string[];
   ativo: boolean;
 }
 
@@ -778,8 +837,20 @@ const createEmptyForm = (): EstabFormState => ({
   latitude: MOCK_BH_DEFAULT_CENTER.latitude,
   longitude: MOCK_BH_DEFAULT_CENTER.longitude,
   raio_metros: ESTABLISHMENT_RADIUS_DEFAULT_M,
+  pisos: [],
   ativo: true
 });
+
+const addAdminFloor = (raw: string) => {
+  const clean = sanitizeEstablishmentFloorLabel(raw);
+  if (!clean) return;
+  form.value.pisos = sanitizeEstablishmentFloors([...form.value.pisos, clean]);
+  if (raw === adminNewFloorInput.value) adminNewFloorInput.value = '';
+};
+
+const removeAdminFloor = (idx: number) => {
+  form.value.pisos = form.value.pisos.filter((_, i) => i !== idx);
+};
 
 const form = ref<EstabFormState>(createEmptyForm());
 const savedSnapshot = ref<string>(JSON.stringify(createEmptyForm()));
@@ -999,8 +1070,10 @@ const selectForEdit = (est: PartnerEstablishment, opts?: { openDetail?: boolean 
     latitude: est.latitude,
     longitude: est.longitude,
     raio_metros: clampEstablishmentRadius(est.raio_metros),
+    pisos: sanitizeEstablishmentFloors(est.pisos),
     ativo: est.ativo !== false
   };
+  adminNewFloorInput.value = '';
   form.value = next;
   setSnapshot(next);
   geoQuery.value = [est.endereco, est.bairro, est.cidade].filter(Boolean).join(', ');
@@ -1131,6 +1204,7 @@ const handleSave = async () => {
       latitude: Number(form.value.latitude),
       longitude: Number(form.value.longitude),
       raio_metros: clampEstablishmentRadius(form.value.raio_metros),
+      pisos: sanitizeEstablishmentFloors(form.value.pisos),
       ativo: Boolean(form.value.ativo)
     };
 
@@ -1552,7 +1626,8 @@ defineExpose({
   color: #395780;
 }
 
-:global(.painel-page.theme-dark .estab-cat-pill) {
+:global(.painel-page.theme-dark .estab-cat-pill),
+:global([data-theme="dark"] .painel-page .estab-cat-pill) {
   background: rgba(208, 228, 255, 0.14);
   color: #d0e4ff;
 }
@@ -1579,6 +1654,64 @@ defineExpose({
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--pp-accent-ink);
+}
+
+.estab-floors-count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--pp-text-secondary);
+}
+
+.estab-floors-admin-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 0.25rem;
+}
+
+.estab-admin-floors-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.estab-admin-floor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.4rem 0.28rem 0.7rem;
+  border-radius: 9999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: rgba(57, 87, 128, 0.12);
+  color: #395780;
+  border: 1px solid rgba(57, 87, 128, 0.28);
+}
+
+:global(.painel-page.theme-dark .estab-admin-floor-chip),
+:global([data-theme="dark"] .painel-page .estab-admin-floor-chip) {
+  background: rgba(208, 228, 255, 0.14);
+  color: #d0e4ff;
+  border-color: rgba(208, 228, 255, 0.32);
+}
+
+.estab-admin-floor-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 }
 
 .estab-form-card {
@@ -1733,7 +1866,8 @@ defineExpose({
   cursor: pointer;
 }
 
-:global(.painel-page.theme-dark .estab-radius-slider) {
+:global(.painel-page.theme-dark .estab-radius-slider),
+:global([data-theme="dark"] .painel-page .estab-radius-slider) {
   accent-color: #f687d4;
 }
 
@@ -1764,7 +1898,8 @@ defineExpose({
   color: var(--pp-accent-text);
 }
 
-:global(.painel-page.theme-dark .estab-radius-preset-btn.is-active) {
+:global(.painel-page.theme-dark .estab-radius-preset-btn.is-active),
+:global([data-theme="dark"] .painel-page .estab-radius-preset-btn.is-active) {
   border-color: #f687d4;
   background: #f687d4;
   color: #0f121a;
@@ -1807,7 +1942,8 @@ defineExpose({
   transition: r 0.18s ease;
 }
 
-:global(.painel-page.theme-dark .estab-schematic-radius-circle) {
+:global(.painel-page.theme-dark .estab-schematic-radius-circle),
+:global([data-theme="dark"] .painel-page .estab-schematic-radius-circle) {
   fill: rgba(246, 135, 212, 0.18);
   stroke: #f687d4;
 }
@@ -1822,11 +1958,13 @@ defineExpose({
   fill: #86007d;
 }
 
-:global(.painel-page.theme-dark .estab-schematic-pin-ring) {
+:global(.painel-page.theme-dark .estab-schematic-pin-ring),
+:global([data-theme="dark"] .painel-page .estab-schematic-pin-ring) {
   stroke: #f687d4;
 }
 
-:global(.painel-page.theme-dark .estab-schematic-pin-core) {
+:global(.painel-page.theme-dark .estab-schematic-pin-core),
+:global([data-theme="dark"] .painel-page .estab-schematic-pin-core) {
   fill: #f687d4;
 }
 

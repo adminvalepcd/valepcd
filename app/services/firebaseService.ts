@@ -101,9 +101,11 @@ import {
   mockRequestPanelPasswordReset,
   mockUpdateIncidentAddressInFirebase,
   mockFetchEstablishmentsFromFirebase,
+  mockFetchActiveEstablishmentsForMatching,
   mockFetchEstablishmentByIdFromFirebase,
   mockCreateEstablishmentInFirebase,
   mockUpdateEstablishmentInFirebase,
+  mockUpdateEstablishmentFloorsInFirebase,
   mockToggleEstablishmentActiveInFirebase,
   mockDeleteEstablishmentInFirebase,
   mockFetchEstablishmentIncidentsFromFirebase,
@@ -119,6 +121,8 @@ import {
   isValidOutOfScopeReason,
   clampEstablishmentRadius,
   normalizeEstablishmentCategory,
+  sanitizeEstablishmentFloors,
+  sanitizeSelectedEstablishmentFloor,
   type PartnerEstablishment,
   type SaveEstablishmentPayload,
   type EstablishmentOutOfScopeReason
@@ -409,6 +413,7 @@ export interface MulteiLiveEventMeta {
   natureza?: string;
   ocorrenciaId?: string;
   estabelecimentoId?: string;
+  piso?: string;
   action?: 'nova_ocorrencia' | 'novo_report' | 'nova_resolucao' | 'revisao' | 'atuacao_estabelecimento';
 }
 
@@ -470,6 +475,10 @@ export interface SaveFirebaseIncidentPayload {
   duplicidade_de_id?: string;
   rotulo_duplicidade?: string;
   motivo_duplicidade?: string;
+  /** Piso/setor escolhido pelo cidadão ao confirmar que está no estabelecimento parceiro. */
+  estabelecimento_piso?: string;
+  /** Quando o cidadão responde "Não" em "Você está em [Estabelecimento]?", evita notificar o local. */
+  estabelecimento_recusado_id?: string;
 }
 
 export function normalizeVerificacao(raw?: unknown): 'exclusiva' | 'transferencia' | 'pedestre' | '' {
@@ -711,7 +720,8 @@ function mapDocToIncident(docId: string, data: Record<string, any>): ReportedInc
     estabelecimento_match_distancia_m:
       typeof data.estabelecimento_match_distancia_m === 'number'
         ? data.estabelecimento_match_distancia_m
-        : undefined
+        : undefined,
+    estabelecimento_piso: data.estabelecimento_piso ? String(data.estabelecimento_piso).trim() : ''
   };
 }
 
@@ -1172,6 +1182,11 @@ export async function saveIncidentToFirebase(
   possivel_duplicidade?: boolean;
   duplicidade_de_id?: string;
   rotulo_duplicidade?: string;
+  estabelecimento_id?: string;
+  estabelecimento_status?: string;
+  estabelecimento_notificada_em?: string;
+  estabelecimento_match_distancia_m?: number;
+  estabelecimento_piso?: string;
 }> {
   if (isFirebaseMockEnabled()) {
     return mockSaveIncidentToFirebase(incident);
@@ -1313,7 +1328,7 @@ export async function saveIncidentToFirebase(
   if (effectiveAtivo && !isPossivelDuplicidade) {
     try {
       const activeEstablishments = await fetchActiveEstablishmentsCached(db);
-      matchedEstablishment = matchEstablishmentForIncident(
+      const candidate = matchEstablishmentForIncident(
         {
           latitude,
           longitude,
@@ -1323,10 +1338,21 @@ export async function saveIncidentToFirebase(
         },
         activeEstablishments
       );
+      const refusedEstId = String(incident.estabelecimento_recusado_id || '').trim();
+      if (candidate && candidate.establishment.id !== refusedEstId) {
+        matchedEstablishment = candidate;
+      }
     } catch {
       // Falha não-crítica na consulta de estabelecimentos não impede o registro da ocorrência
     }
   }
+
+  const resolvedEstablishmentPiso = matchedEstablishment
+    ? sanitizeSelectedEstablishmentFloor(
+        incident.estabelecimento_piso,
+        matchedEstablishment.establishment.pisos
+      )
+    : '';
 
   // 4. Monta e salva o documento na coleção "ocorrencias"
   const cityStateKeys = buildCityStateKeys(resolvedCidade, resolvedEstado);
@@ -1360,7 +1386,8 @@ export async function saveIncidentToFirebase(
           estabelecimento_id: matchedEstablishment.establishment.id,
           estabelecimento_status: 'notificada',
           estabelecimento_notificada_em: dataIso,
-          estabelecimento_match_distancia_m: matchedEstablishment.distanceMeters
+          estabelecimento_match_distancia_m: matchedEstablishment.distanceMeters,
+          ...(resolvedEstablishmentPiso ? { estabelecimento_piso: resolvedEstablishmentPiso } : {})
         }
       : {})
   };
@@ -1512,6 +1539,7 @@ export async function saveIncidentToFirebase(
       natureza: docData.natureza,
       ocorrenciaId: id,
       estabelecimentoId: matchedEstablishment?.establishment.id,
+      piso: resolvedEstablishmentPiso || undefined,
       action: 'nova_ocorrencia'
     });
     try {
@@ -1564,7 +1592,8 @@ export async function saveIncidentToFirebase(
             estabelecimento_id: matchedEstablishment.establishment.id,
             estabelecimento_status: 'notificada',
             estabelecimento_notificada_em: dataIso,
-            estabelecimento_match_distancia_m: matchedEstablishment.distanceMeters
+            estabelecimento_match_distancia_m: matchedEstablishment.distanceMeters,
+            ...(resolvedEstablishmentPiso ? { estabelecimento_piso: resolvedEstablishmentPiso } : {})
           }
         : {})
     });
@@ -1589,7 +1618,16 @@ export async function saveIncidentToFirebase(
     verificacao: resolvedVerificacao,
     possivel_duplicidade: isPossivelDuplicidade,
     duplicidade_de_id: duplicidadeDeId,
-    rotulo_duplicidade: rotuloDuplicidade
+    rotulo_duplicidade: rotuloDuplicidade,
+    ...(matchedEstablishment
+      ? {
+          estabelecimento_id: matchedEstablishment.establishment.id,
+          estabelecimento_status: 'notificada',
+          estabelecimento_notificada_em: dataIso,
+          estabelecimento_match_distancia_m: matchedEstablishment.distanceMeters,
+          ...(resolvedEstablishmentPiso ? { estabelecimento_piso: resolvedEstablishmentPiso } : {})
+        }
+      : {})
   };
 }
 
@@ -6942,6 +6980,7 @@ function mapDocToEstablishment(docId: string, d: Record<string, any>): PartnerEs
     latitude: lat,
     longitude: lng,
     raio_metros: clampEstablishmentRadius(d.raio_metros),
+    pisos: sanitizeEstablishmentFloors(d.pisos),
     ativo: !(d.ativo === false || String(d.ativo).trim().toLowerCase() === 'false'),
     createdAt: d.createdAt ? String(d.createdAt) : undefined,
     updatedAt: d.updatedAt ? String(d.updatedAt) : undefined
@@ -6981,6 +7020,43 @@ export async function fetchEstablishmentsFromFirebase(): Promise<PartnerEstablis
   });
   items.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   return items;
+}
+
+/**
+ * Consulta leve (com cache em memória de 5 min) usada no fluxo de registro de ocorrência
+ * para confirmar se a pessoa está em um estabelecimento parceiro e exibir seus pisos.
+ */
+export async function fetchActiveEstablishmentsForMatching(): Promise<PartnerEstablishment[]> {
+  if (isFirebaseMockEnabled()) {
+    return mockFetchActiveEstablishmentsForMatching();
+  }
+  try {
+    const { db } = getFirebaseServices();
+    return await fetchActiveEstablishmentsCached(db);
+  } catch {
+    return [];
+  }
+}
+
+export async function updateEstablishmentFloorsInFirebase(
+  id: string,
+  pisos: string[]
+): Promise<PartnerEstablishment> {
+  if (isFirebaseMockEnabled()) {
+    return mockUpdateEstablishmentFloorsInFirebase(id, pisos);
+  }
+  const cleanId = String(id || '').trim();
+  if (!cleanId || cleanId.includes('/')) throw new Error('ID do estabelecimento inválido.');
+  const cleanFloors = sanitizeEstablishmentFloors(pisos);
+  const { db } = getFirebaseServices();
+  const refEst = doc(db, ESTABELECIMENTOS_COLLECTION, cleanId);
+  const nowIso = new Date().toISOString();
+  await setDoc(refEst, { pisos: cleanFloors, updatedAt: nowIso }, { merge: true });
+  activeEstablishmentsCache = null;
+  const snap = await getDoc(refEst);
+  const mapped = snap.exists() ? mapDocToEstablishment(snap.id, snap.data() || {}) : null;
+  if (!mapped) throw new Error('Estabelecimento não encontrado após atualizar pisos.');
+  return mapped;
 }
 
 export async function fetchEstablishmentByIdFromFirebase(

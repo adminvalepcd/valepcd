@@ -10,6 +10,14 @@
     "latitude": -19.93642,
     "longitude": -43.93485,
     "raio_metros": 150,
+    "pisos": [
+      "Estacionamento G1",
+      "Estacionamento G2",
+      "Estacionamento G3",
+      "Piso L1",
+      "Piso L2",
+      "Piso L3"
+    ],
     "ativo": true,
     "createdAt": "2026-10-01T12:00:00.000Z",
     "updatedAt": "2026-12-01T14:00:00.000Z"
@@ -25,6 +33,11 @@
     "latitude": -19.92195,
     "longitude": -43.94492,
     "raio_metros": 120,
+    "pisos": [
+      "Estacionamento Coberto",
+      "Térreo",
+      "Mezanino"
+    ],
     "ativo": true,
     "createdAt": "2026-10-15T10:30:00.000Z",
     "updatedAt": "2026-12-02T09:15:00.000Z"

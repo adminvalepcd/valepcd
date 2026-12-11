@@ -226,6 +226,10 @@
                   <template v-else-if="isResolving">Buscando endereço...</template>
                   <template v-else>Endereço aproximado marcado no mapa</template>
                 </p>
+                <p v-if="establishmentFloorLabel" class="info-floor-tag">
+                  <MulteiIcon name="building" :size="14" />
+                  <span>Piso / setor: <strong>{{ establishmentFloorLabel }}</strong></span>
+                </p>
                 <div v-if="copyableAddressText" class="address-actions-row">
                   <button
                     type="button"
@@ -459,6 +463,10 @@
                   <template v-if="displayAddress">{{ displayAddress }}</template>
                   <template v-else-if="isResolving">Buscando endereço...</template>
                   <template v-else>Endereço aproximado marcado no mapa</template>
+                </p>
+                <p v-if="establishmentFloorLabel" class="info-floor-tag">
+                  <MulteiIcon name="building" :size="14" />
+                  <span>Piso / setor: <strong>{{ establishmentFloorLabel }}</strong></span>
                 </p>
                 <div v-if="copyableAddressText" class="address-actions-row">
                   <button
@@ -1147,6 +1155,12 @@ const verificationBadge = computed(() => {
 const establishmentState = computed(() => resolveEstablishmentPublicState(activeIncident.value));
 
 const establishmentBadge = computed(() => getEstablishmentBadgeMeta(establishmentState.value));
+
+const establishmentFloorLabel = computed(() => {
+  const inc = activeIncident.value;
+  if (!inc || inc.estabelecimento_status === 'fora_perimetro') return '';
+  return String(inc.estabelecimento_piso || '').trim();
+});
 
 const formattedEstablishmentActedAt = computed(() => {
   const raw = activeIncident.value?.estabelecimento_atuou_em;
@@ -2549,6 +2563,26 @@ watch(isUnderReportReview, (flagged) => {
 .info-address.is-resolving {
   color: var(--mp-text-muted, #475569);
   font-weight: 500;
+}
+
+.info-floor-tag {
+  margin: 0.42rem 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: 9999px;
+  border: 1px solid var(--mp-brand-border, #c06cb9);
+  background: var(--mp-brand-tint, #fdf2fc);
+  color: var(--mp-brand-ink, #6d0066);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.3;
+  max-width: 100%;
+}
+
+.info-floor-tag strong {
+  font-weight: 800;
 }
 
 .address-actions-row {

@@ -775,6 +775,95 @@
             </div>
           </div>
 
+          <div
+            v-if="matchedEstablishment"
+            class="establishment-confirm-box"
+            :class="{
+              'is-confirmed': establishmentConfirmChoice === 'yes',
+              'is-declined': establishmentConfirmChoice === 'no'
+            }"
+            role="region"
+            aria-labelledby="establishment-confirm-question"
+          >
+            <div class="establishment-confirm-head">
+              <span class="establishment-confirm-ico" aria-hidden="true">
+                <MulteiIcon name="building" :size="18" />
+              </span>
+              <div class="establishment-confirm-copy">
+                <p id="establishment-confirm-question" class="establishment-confirm-question">
+                  Você está em: <strong>{{ matchedEstablishment.nome }}</strong>?
+                </p>
+                <p class="establishment-confirm-sub">
+                  Este estabelecimento é parceiro do Multei e recebe alertas de acessibilidade no dia.
+                </p>
+              </div>
+            </div>
+
+            <div
+              class="establishment-confirm-actions"
+              role="group"
+              :aria-label="`Confirmar se você está em ${matchedEstablishment.nome}`"
+            >
+              <button
+                type="button"
+                class="btn-establishment-choice is-yes"
+                :class="{ 'is-selected': establishmentConfirmChoice === 'yes' }"
+                :aria-pressed="establishmentConfirmChoice === 'yes'"
+                @click="selectEstablishmentChoice('yes')"
+              >
+                <MulteiIcon name="check" :size="15" />
+                <span>Sim, estou aqui</span>
+              </button>
+              <button
+                type="button"
+                class="btn-establishment-choice is-no"
+                :class="{ 'is-selected': establishmentConfirmChoice === 'no' }"
+                :aria-pressed="establishmentConfirmChoice === 'no'"
+                @click="selectEstablishmentChoice('no')"
+              >
+                <MulteiIcon name="x" :size="15" />
+                <span>Não, estou fora</span>
+              </button>
+            </div>
+
+            <div v-if="establishmentConfirmChoice === 'yes'" class="establishment-floor-wrap">
+              <template v-if="matchedEstablishmentFloors.length > 0">
+                <label for="incident-establishment-floor" class="establishment-floor-label">
+                  Em qual piso ou setor aconteceu?
+                </label>
+                <select
+                  id="incident-establishment-floor"
+                  v-model="selectedEstablishmentFloor"
+                  class="establishment-floor-select"
+                >
+                  <option value="">Selecione o piso (opcional)</option>
+                  <option
+                    v-for="floor in matchedEstablishmentFloors"
+                    :key="floor"
+                    :value="floor"
+                  >
+                    {{ floor }}
+                  </option>
+                </select>
+                <p class="establishment-floor-hint">
+                  Opcional. Facilita que a administração do local verifique e atue mais rápido.
+                </p>
+              </template>
+              <p v-else class="establishment-confirm-note" role="status">
+                <MulteiIcon name="check-circle" :size="15" />
+                <span>Confirmado. Ao salvar, a administração deste local será notificada.</span>
+              </p>
+            </div>
+
+            <p
+              v-else-if="establishmentConfirmChoice === 'no'"
+              class="establishment-confirm-note is-neutral"
+              role="status"
+            >
+              Entendido — o registro será salvo normalmente no mapa público, sem notificar este local.
+            </p>
+          </div>
+
           <div v-if="saveError" class="alert alert-error" role="alert">
             {{ saveError }}
           </div>
@@ -950,12 +1039,14 @@ import {
   maybePreloadRewardedAd,
   resolveValidationAdUnit
 } from '../../utils/multeiRewardedGate';
-            import {
+import {
   saveIncidentToFirebase,
   normalizeVerificacao,
   findRecentNearbyTrafficIncidents,
-  fetchIncidentImageAsBase64
+  fetchIncidentImageAsBase64,
+  fetchActiveEstablishmentsForMatching
 } from '../../services/firebaseService';
+import { matchEstablishmentForIncident } from '../../utils/multeiEstablishments';
 import {
   getAddressDetailsFromCoords,
   requestUserLocation,
@@ -1737,6 +1828,54 @@ const isLocationValid = computed(() => {
   );
 });
 
+const activePartnerEstablishments = ref([]);
+const establishmentConfirmChoice = ref(null);
+const selectedEstablishmentFloor = ref('');
+
+const matchedEstablishmentMatch = computed(() => {
+  if (!isLocationInBrazil.value || locationSource.value === 'fallback') return null;
+  if (!Array.isArray(activePartnerEstablishments.value) || activePartnerEstablishments.value.length === 0) {
+    return null;
+  }
+  const lat = Number(selectedLocation.latitude);
+  const lng = Number(selectedLocation.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const effectiveRua = composeRuaWithNumber(streetName.value, streetNumber.value) || currentRua.value;
+  return matchEstablishmentForIncident(
+    {
+      latitude: lat,
+      longitude: lng,
+      rua: effectiveRua,
+      cidade: currentCidade.value,
+      estado: currentEstado.value
+    },
+    activePartnerEstablishments.value
+  );
+});
+
+const matchedEstablishment = computed(() => matchedEstablishmentMatch.value?.establishment || null);
+
+const matchedEstablishmentFloors = computed(() =>
+  Array.isArray(matchedEstablishment.value?.pisos) ? matchedEstablishment.value.pisos : []
+);
+
+const selectEstablishmentChoice = (choice) => {
+  establishmentConfirmChoice.value = choice;
+  if (choice !== 'yes') {
+    selectedEstablishmentFloor.value = '';
+  }
+};
+
+watch(
+  () => matchedEstablishment.value?.id || '',
+  (nextId, prevId) => {
+    if (nextId !== prevId) {
+      establishmentConfirmChoice.value = null;
+      selectedEstablishmentFloor.value = '';
+    }
+  }
+);
+
   // --- Trava de Segurança 2: Cache de Análise Gemini (até 2x por foto/dia via SHA-256, exceto foto gerada por IA ou inapropriada) ---
   const GEMINI_CACHE_PREFIX = 'multei_gemini_cache_v13_';
 const GEMINI_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
@@ -2426,6 +2565,13 @@ const handleRefreshGps = async () => {
 
 onMounted(async () => {
   maybePreloadRewardedAd(validationAdUnit.value);
+  void fetchActiveEstablishmentsForMatching()
+    .then((list) => {
+      activePartnerEstablishments.value = Array.isArray(list) ? list : [];
+    })
+    .catch(() => {
+      activePartnerEstablishments.value = [];
+    });
 
   if (!props.isGpsEnabled) {
     locationSource.value = 'fallback';
@@ -2639,6 +2785,8 @@ const resetToUpload = (reopenCamera = false) => {
   wasUrbanDescSuggestedByAi.value = false;
   lastMaskedPlatesCount.value = 0;
   lastMaskedFacesCount.value = 0;
+  establishmentConfirmChoice.value = null;
+  selectedEstablishmentFloor.value = '';
   if (reopenCamera && props.isGpsEnabled && isLocationInBrazil.value) {
     openCameraForFirstPhoto();
   }
@@ -3582,6 +3730,15 @@ const handleSaveIncident = async () => {
     }
     if (currentSaveRun !== saveRunId) return;
 
+    const confirmedEstablishmentFloor =
+      establishmentConfirmChoice.value === 'yes' && selectedEstablishmentFloor.value
+        ? String(selectedEstablishmentFloor.value).trim()
+        : '';
+    const refusedEstablishmentId =
+      establishmentConfirmChoice.value === 'no' && matchedEstablishment.value?.id
+        ? String(matchedEstablishment.value.id).trim()
+        : '';
+
     savePhaseText.value = 'Enviando ocorrência...';
     const saveResult = await withTimeout(saveIncidentToFirebase({
       data: timestampIso,
@@ -3603,7 +3760,9 @@ const handleSaveIncident = async () => {
       possivel_duplicidade: possivelDuplicidade,
       duplicidade_de_id: duplicidadeDeId,
       rotulo_duplicidade: rotuloDuplicidade,
-      motivo_duplicidade: motivoDuplicidade
+      motivo_duplicidade: motivoDuplicidade,
+      estabelecimento_piso: confirmedEstablishmentFloor || undefined,
+      estabelecimento_recusado_id: refusedEstablishmentId || undefined
     }), 30000, 'save');
 
     firstPhotoVehiclePlate.value = '';
@@ -3636,6 +3795,11 @@ const handleSaveIncident = async () => {
       possivel_duplicidade: Boolean(saveResult.possivel_duplicidade ?? possivelDuplicidade),
       duplicidade_de_id: saveResult.duplicidade_de_id || duplicidadeDeId,
       rotulo_duplicidade: saveResult.rotulo_duplicidade || rotuloDuplicidade,
+      estabelecimento_id: saveResult.estabelecimento_id || '',
+      estabelecimento_status: saveResult.estabelecimento_status || '',
+      estabelecimento_notificada_em: saveResult.estabelecimento_notificada_em || '',
+      estabelecimento_match_distancia_m: saveResult.estabelecimento_match_distancia_m,
+      estabelecimento_piso: saveResult.estabelecimento_piso || '',
       description: [finalRua, finalBairro, [finalCidade, finalEstado].filter(Boolean).join(' - ')].filter(Boolean).join(' - ') || addressText.value || 'Ocorrência registrada via colaboração cidadã'
     };
 
@@ -3683,9 +3847,13 @@ const handleSaveIncident = async () => {
 const lastCreatedIncident = ref(null);
       const successDescription = computed(() => {
         const natureza = lastCreatedIncident.value?.natureza || selectedNatureza.value;
-        return natureza === 'urbana'
+        const base = natureza === 'urbana'
           ? 'A ocorrência de mobilidade urbana foi salva e já está visível no mapa.'
           : 'A ocorrência de infração de trânsito foi salva e já está visível no mapa.';
+        if (lastCreatedIncident.value?.estabelecimento_status === 'notificada') {
+          return `${base} A administração do local também foi notificada.`;
+        }
+        return base;
       });
 const isSharingCreatedIncident = ref(false);
 const createdShareFeedback = ref('');
@@ -6003,6 +6171,182 @@ const handleShareCreatedIncident = async () => {
   border-radius: 10px;
 }
 
+/* Confirmação de estabelecimento parceiro + seletor de piso */
+.establishment-confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+  padding: 0.95rem 1rem;
+  border-radius: 14px;
+  border: 1px solid var(--mp-brand-border, #c06cb9);
+  background: var(--mp-brand-tint, #fdf2fc);
+  color: var(--mp-text, #0f172a);
+  text-align: left;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.establishment-confirm-box.is-declined {
+  border-color: var(--mp-border, #cbd5e1);
+  background: var(--mp-surface-alt, #f8fafc);
+}
+
+.establishment-confirm-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.establishment-confirm-ico {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mp-surface, #ffffff);
+  border: 1px solid var(--mp-brand-border, #c06cb9);
+  color: var(--mp-brand-ink, #6d0066);
+}
+
+.establishment-confirm-box.is-declined .establishment-confirm-ico {
+  border-color: var(--mp-border, #cbd5e1);
+  color: var(--mp-text-muted, #475569);
+}
+
+.establishment-confirm-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.establishment-confirm-question {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--mp-text, #0f172a);
+}
+
+.establishment-confirm-question strong {
+  font-weight: 800;
+  color: var(--mp-brand-ink, #6d0066);
+}
+
+.establishment-confirm-box.is-declined .establishment-confirm-question strong {
+  color: var(--mp-text, #0f172a);
+}
+
+.establishment-confirm-sub {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--mp-text-muted, #475569);
+}
+
+.establishment-confirm-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.btn-establishment-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0.5rem 0.85rem;
+  border-radius: 9999px;
+  border: 1.5px solid var(--mp-border-strong, #64748b);
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-establishment-choice.is-yes:hover {
+  border-color: var(--mp-brand, #86007d);
+  color: var(--mp-brand-ink, #6d0066);
+}
+
+.btn-establishment-choice.is-yes.is-selected {
+  background: var(--mp-brand, #86007d);
+  border-color: var(--mp-brand, #86007d);
+  color: var(--mp-brand-fg, #ffffff);
+}
+
+.btn-establishment-choice.is-no:hover {
+  background: var(--mp-surface-subtle, #e2e8f0);
+}
+
+.btn-establishment-choice.is-no.is-selected {
+  background: var(--mp-surface-subtle, #e2e8f0);
+  border-color: var(--mp-text, #0f172a);
+  color: var(--mp-text, #0f172a);
+}
+
+.establishment-floor-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--mp-brand-border, #c06cb9);
+}
+
+.establishment-floor-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--mp-brand-ink, #6d0066);
+}
+
+.establishment-floor-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--mp-brand-border, #c06cb9);
+  background: var(--mp-surface, #ffffff);
+  color: var(--mp-text, #0f172a);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.establishment-floor-select:focus-visible {
+  outline: 3px solid var(--mp-focus-ring, #86007d);
+  outline-offset: 2px;
+}
+
+.establishment-floor-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--mp-text-muted, #475569);
+}
+
+.establishment-confirm-note {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--mp-brand-ink, #6d0066);
+}
+
+.establishment-confirm-note.is-neutral {
+  color: var(--mp-text-muted, #475569);
+  font-weight: 500;
+}
+
 /* Ajustes para tema escuro herdado de [data-theme="dark"] (sem :global() para evitar truncamento no Vite 8 / LightningCSS) */
 [data-theme="dark"] .modal-card .location-box,
 [data-theme="dark"] .modal-card .urban-description-box,
@@ -6080,7 +6424,9 @@ const handleShareCreatedIncident = async () => {
   .btn-switch-photo-corner,
   .btn-zoom-preview,
   .btn-finish-adjust,
-  .btn-prominent {
+  .btn-prominent,
+  .establishment-confirm-box,
+  .btn-establishment-choice {
     transition: none;
   }
 

@@ -15,6 +15,8 @@ import {
   isValidOutOfScopeReason,
   clampEstablishmentRadius,
   normalizeEstablishmentCategory,
+  sanitizeEstablishmentFloors,
+  sanitizeSelectedEstablishmentFloor,
   type PartnerEstablishment,
   type SaveEstablishmentPayload,
   type EstablishmentOutOfScopeReason
@@ -327,6 +329,7 @@ function buildSeedMockStore(): MockFirebaseStoreState {
       latitude: Number(rawEst.latitude),
       longitude: Number(rawEst.longitude),
       raio_metros: clampEstablishmentRadius(rawEst.raio_metros),
+      pisos: sanitizeEstablishmentFloors(rawEst.pisos),
       ativo: rawEst.ativo !== false,
       createdAt: rawEst.createdAt ? String(rawEst.createdAt) : new Date().toISOString(),
       updatedAt: rawEst.updatedAt ? String(rawEst.updatedAt) : new Date().toISOString()
@@ -387,7 +390,8 @@ function buildSeedMockStore(): MockFirebaseStoreState {
       estabelecimento_id: 'mock-estab-patio-savassi',
       estabelecimento_status: 'notificada',
       estabelecimento_notificada_em: minAgo(14),
-      estabelecimento_match_distancia_m: 12
+      estabelecimento_match_distancia_m: 12,
+      estabelecimento_piso: 'Estacionamento G1'
     },
     {
       id: 'bh-estab-hoje-2',
@@ -414,7 +418,8 @@ function buildSeedMockStore(): MockFirebaseStoreState {
       estabelecimento_id: 'mock-estab-patio-savassi',
       estabelecimento_status: 'notificada',
       estabelecimento_notificada_em: minAgo(52),
-      estabelecimento_match_distancia_m: 31
+      estabelecimento_match_distancia_m: 31,
+      estabelecimento_piso: 'Piso L2'
     },
     {
       id: 'bh-estab-hoje-3',
@@ -444,7 +449,8 @@ function buildSeedMockStore(): MockFirebaseStoreState {
       estabelecimento_atuou_em: minAgo(134),
       estabelecimento_nota:
         'Equipe de segurança acionada no estacionamento G2. O responsável pelo veículo foi localizado pela sonorização interna, orientado sobre a faixa de transferência e a vaga foi liberada.',
-      estabelecimento_match_distancia_m: 18
+      estabelecimento_match_distancia_m: 18,
+      estabelecimento_piso: 'Estacionamento G2'
     },
     {
       id: 'bh-estab-fora-1',
@@ -496,7 +502,7 @@ function buildSeedMockStore(): MockFirebaseStoreState {
   const seedUpdatedAt = String(estatisticasSeedRaw?.resumo?.updatedAt || computedStats.updatedAt);
 
   return {
-    version: 2,
+    version: 3,
     ocorrencias,
     reportadas,
     resolvidos,
@@ -594,7 +600,7 @@ function getMockStore(): MockFirebaseStoreState {
         const parsed = JSON.parse(raw) as Partial<MockFirebaseStoreState>;
         if (
           parsed &&
-          parsed.version === 2 &&
+          parsed.version === 3 &&
           parsed.ocorrencias &&
           parsed.reportadas &&
           parsed.resolvidos &&
@@ -774,7 +780,8 @@ function mapMockRecordToIncident(docId: string, rawData: Record<string, any>): R
     estabelecimento_match_distancia_m:
       typeof data.estabelecimento_match_distancia_m === 'number'
         ? data.estabelecimento_match_distancia_m
-        : undefined
+        : undefined,
+    estabelecimento_piso: data.estabelecimento_piso ? String(data.estabelecimento_piso).trim() : ''
   };
 }
 
@@ -981,6 +988,11 @@ export async function mockSaveIncidentToFirebase(
   possivel_duplicidade?: boolean;
   duplicidade_de_id?: string;
   rotulo_duplicidade?: string;
+  estabelecimento_id?: string;
+  estabelecimento_status?: string;
+  estabelecimento_notificada_em?: string;
+  estabelecimento_match_distancia_m?: number;
+  estabelecimento_piso?: string;
 }> {
   const latNum = Number(incident.latitude);
   const lngNum = Number(incident.longitude);
@@ -1078,7 +1090,7 @@ export async function mockSaveIncidentToFirebase(
     ? (incident.motivo_denuncia || '').trim() || 'possível credencial a vista'
     : incident.motivo_denuncia || '';
 
-  const matchedEstablishment =
+  const rawMatchedEstablishment =
     effectiveAtivo && !isPossivelDuplicidade
       ? matchEstablishmentForIncident(
           {
@@ -1091,6 +1103,17 @@ export async function mockSaveIncidentToFirebase(
           Object.values(store.estabelecimentos || {})
         )
       : null;
+  const refusedEstId = String(incident.estabelecimento_recusado_id || '').trim();
+  const matchedEstablishment =
+    rawMatchedEstablishment && rawMatchedEstablishment.establishment.id !== refusedEstId
+      ? rawMatchedEstablishment
+      : null;
+  const resolvedEstablishmentPiso = matchedEstablishment
+    ? sanitizeSelectedEstablishmentFloor(
+        incident.estabelecimento_piso,
+        matchedEstablishment.establishment.pisos
+      )
+    : '';
 
   const docData: Record<string, any> = {
     id,
@@ -1122,7 +1145,8 @@ export async function mockSaveIncidentToFirebase(
           estabelecimento_id: matchedEstablishment.establishment.id,
           estabelecimento_status: 'notificada',
           estabelecimento_notificada_em: dataIso,
-          estabelecimento_match_distancia_m: matchedEstablishment.distanceMeters
+          estabelecimento_match_distancia_m: matchedEstablishment.distanceMeters,
+          ...(resolvedEstablishmentPiso ? { estabelecimento_piso: resolvedEstablishmentPiso } : {})
         }
       : {})
   };
@@ -1263,6 +1287,7 @@ export async function mockSaveIncidentToFirebase(
       natureza: docData.natureza,
       ocorrenciaId: id,
       estabelecimentoId: matchedEstablishment?.establishment.id,
+      piso: resolvedEstablishmentPiso || undefined,
       action: 'nova_ocorrencia'
     });
   }
@@ -1287,28 +1312,15 @@ export async function mockSaveIncidentToFirebase(
     possivel_duplicidade: isPossivelDuplicidade,
     duplicidade_de_id: duplicidadeDeId,
     rotulo_duplicidade: rotuloDuplicidade,
-    estabelecimento_id: data.estabelecimento_id ? String(data.estabelecimento_id).trim() : '',
-    estabelecimento_status: data.estabelecimento_status ? String(data.estabelecimento_status).trim() : '',
-    estabelecimento_notificada_em: data.estabelecimento_notificada_em
-      ? String(data.estabelecimento_notificada_em).trim()
-      : '',
-    estabelecimento_atuou_em: data.estabelecimento_atuou_em
-      ? String(data.estabelecimento_atuou_em).trim()
-      : '',
-    estabelecimento_nota: data.estabelecimento_nota ? String(data.estabelecimento_nota).trim() : '',
-    estabelecimento_foto_url: data.estabelecimento_foto_url
-      ? resolveMockPhotoUrl(String(data.estabelecimento_foto_url).trim())
-      : '',
-    estabelecimento_fora_motivo: data.estabelecimento_fora_motivo
-      ? String(data.estabelecimento_fora_motivo).trim()
-      : '',
-    estabelecimento_fora_em: data.estabelecimento_fora_em
-      ? String(data.estabelecimento_fora_em).trim()
-      : '',
-    estabelecimento_match_distancia_m:
-      typeof data.estabelecimento_match_distancia_m === 'number'
-        ? data.estabelecimento_match_distancia_m
-        : undefined
+    ...(matchedEstablishment
+      ? {
+          estabelecimento_id: matchedEstablishment.establishment.id,
+          estabelecimento_status: 'notificada',
+          estabelecimento_notificada_em: dataIso,
+          estabelecimento_match_distancia_m: matchedEstablishment.distanceMeters,
+          ...(resolvedEstablishmentPiso ? { estabelecimento_piso: resolvedEstablishmentPiso } : {})
+        }
+      : {})
   };
 }
 
@@ -3096,9 +3108,17 @@ export async function mockUpdateIncidentAddressInFirebase(params: {
 
 export async function mockFetchEstablishmentsFromFirebase(): Promise<PartnerEstablishment[]> {
   const store = getMockStore();
-  const list = Object.values(store.estabelecimentos || {}).map((e) => ({ ...e }));
+  const list = Object.values(store.estabelecimentos || {}).map((e) => ({
+    ...e,
+    pisos: sanitizeEstablishmentFloors(e.pisos)
+  }));
   list.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   return list;
+}
+
+export async function mockFetchActiveEstablishmentsForMatching(): Promise<PartnerEstablishment[]> {
+  const all = await mockFetchEstablishmentsFromFirebase();
+  return all.filter((e) => e.ativo);
 }
 
 export async function mockFetchEstablishmentByIdFromFirebase(
@@ -3108,7 +3128,27 @@ export async function mockFetchEstablishmentByIdFromFirebase(
   if (!cleanId) return null;
   const store = getMockStore();
   const found = store.estabelecimentos?.[cleanId];
-  return found ? { ...found } : null;
+  return found ? { ...found, pisos: sanitizeEstablishmentFloors(found.pisos) } : null;
+}
+
+export async function mockUpdateEstablishmentFloorsInFirebase(
+  id: string,
+  pisos: string[]
+): Promise<PartnerEstablishment> {
+  const cleanId = String(id || '').trim();
+  if (!cleanId) throw new Error('ID do estabelecimento inválido.');
+  const store = getMockStore();
+  const existing = store.estabelecimentos?.[cleanId];
+  if (!existing) throw new Error('Estabelecimento não encontrado.');
+  const cleanFloors = sanitizeEstablishmentFloors(pisos);
+  const updated: PartnerEstablishment = {
+    ...existing,
+    pisos: cleanFloors,
+    updatedAt: new Date().toISOString()
+  };
+  store.estabelecimentos[cleanId] = updated;
+  persistMockStore(store);
+  return { ...updated };
 }
 
 export async function mockCreateEstablishmentInFirebase(
@@ -3296,6 +3336,10 @@ export async function mockSimulateIncomingEstablishmentIncident(
   const lng = Number((est.longitude + jitterLng).toFixed(6));
   const isUrbana = Math.random() > 0.65;
 
+  const pisosList = sanitizeEstablishmentFloors(est.pisos);
+  const simulatedPiso =
+    pisosList.length > 0 ? pisosList[Math.floor(Math.random() * pisosList.length)] : '';
+
   const docData: Record<string, any> = normalizeMockPhotoFields({
     id,
     data: nowIso,
@@ -3329,7 +3373,8 @@ export async function mockSimulateIncomingEstablishmentIncident(
     estabelecimento_id: est.id,
     estabelecimento_status: 'notificada',
     estabelecimento_notificada_em: nowIso,
-    estabelecimento_match_distancia_m: Math.max(8, Math.round(Math.random() * 45))
+    estabelecimento_match_distancia_m: Math.max(8, Math.round(Math.random() * 45)),
+    ...(simulatedPiso ? { estabelecimento_piso: simulatedPiso } : {})
   });
 
   store.ocorrencias[id] = docData;
@@ -3345,6 +3390,7 @@ export async function mockSimulateIncomingEstablishmentIncident(
     natureza: docData.natureza,
     ocorrenciaId: id,
     estabelecimentoId: est.id,
+    piso: simulatedPiso || undefined,
     action: 'nova_ocorrencia'
   });
 
