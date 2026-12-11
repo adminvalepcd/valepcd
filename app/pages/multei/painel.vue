@@ -471,6 +471,23 @@
             ref="establishmentIncidentsTabRef"
             :active="adminMainSection === 'estabelecimento_fila'"
             @pending-count="establishmentPendingCount = $event"
+            @data-changed="establishmentReportTabRef?.scheduleSilentRefresh()"
+          />
+        </div>
+
+        <!-- ABA (EXCLUSIVA ESTABELECIMENTO PARCEIRO): RELATÓRIO ANUAL/MENSAL -->
+        <div
+          v-if="isEstablishmentRole"
+          v-show="adminMainSection === 'estabelecimento_relatorio'"
+          id="painel-tabpanel-estabelecimento_relatorio"
+          role="tabpanel"
+          aria-labelledby="painel-tab-estabelecimento_relatorio"
+          tabindex="0"
+          class="painel-tabpanel"
+        >
+          <PanelEstablishmentReportTab
+            ref="establishmentReportTabRef"
+            :active="adminMainSection === 'estabelecimento_relatorio'"
           />
         </div>
 
@@ -829,6 +846,7 @@ import PanelResolutionsTab from '~/components/multei/panel/PanelResolutionsTab.v
 import PanelUsersTab from '~/components/multei/panel/PanelUsersTab.vue';
 import PanelEstablishmentsTab from '~/components/multei/panel/PanelEstablishmentsTab.vue';
 import PanelEstablishmentIncidentsTab from '~/components/multei/panel/PanelEstablishmentIncidentsTab.vue';
+import PanelEstablishmentReportTab from '~/components/multei/panel/PanelEstablishmentReportTab.vue';
 import PanelIcon, { type PanelIconName } from '~/components/multei/panel/PanelIcon.vue';
 import { useModalAccessibility } from '~/composables/useModalAccessibility';
 import {
@@ -982,6 +1000,7 @@ type PanelSection =
   | 'resolucoes'
   | 'estabelecimentos'
   | 'estabelecimento_fila'
+  | 'estabelecimento_relatorio'
   | 'usuarios'
   | 'instagram';
 const VALID_PANEL_SECTIONS: PanelSection[] = [
@@ -990,6 +1009,7 @@ const VALID_PANEL_SECTIONS: PanelSection[] = [
   'resolucoes',
   'estabelecimentos',
   'estabelecimento_fila',
+  'estabelecimento_relatorio',
   'usuarios',
   'instagram'
 ];
@@ -1091,6 +1111,7 @@ const resolutionsTabRef = ref<InstanceType<typeof PanelResolutionsTab> | null>(n
 const usersTabRef = ref<InstanceType<typeof PanelUsersTab> | null>(null);
 const establishmentsTabRef = ref<InstanceType<typeof PanelEstablishmentsTab> | null>(null);
 const establishmentIncidentsTabRef = ref<InstanceType<typeof PanelEstablishmentIncidentsTab> | null>(null);
+const establishmentReportTabRef = ref<InstanceType<typeof PanelEstablishmentReportTab> | null>(null);
 
 const reportsPendingCount = ref(0);
 const partnerTabBadgeCount = ref<number | null>(null);
@@ -1113,10 +1134,17 @@ const moduleTabs = computed<PanelModuleTab[]>(() => {
     return [
       {
         id: 'estabelecimento_fila',
-        label: 'Ocorrências do estabelecimento',
+        label: 'Ocorrências',
         icon: 'store',
         badge: establishmentPendingCount.value,
         badgeSuffix: 'pendentes hoje'
+      },
+      {
+        id: 'estabelecimento_relatorio',
+        label: 'Relatório',
+        icon: 'trending-up',
+        badge: null,
+        badgeSuffix: ''
       }
     ];
   }
@@ -1631,13 +1659,18 @@ const announceSr = (msg: string) => {
   }, 50);
 };
 
+const isEstablishmentOnlySection = (section: PanelSection): boolean =>
+  section === 'estabelecimento_fila' || section === 'estabelecimento_relatorio';
+
 const resolveInitialSection = (role: MulteiPanelUserProfile['role']): PanelSection => {
+  const queryTab = String(route.query.tab || '').trim() as PanelSection;
   if (role === 'parceria_estabelecimento') {
-    return 'estabelecimento_fila';
+    return queryTab === 'estabelecimento_relatorio'
+      ? 'estabelecimento_relatorio'
+      : 'estabelecimento_fila';
   }
   const fallback: PanelSection = role === 'admin' ? 'ocorrencias' : 'denuncias';
-  const queryTab = String(route.query.tab || '').trim() as PanelSection;
-  if (VALID_PANEL_SECTIONS.includes(queryTab) && queryTab !== 'estabelecimento_fila') {
+  if (VALID_PANEL_SECTIONS.includes(queryTab) && !isEstablishmentOnlySection(queryTab)) {
     if (role === 'admin' || queryTab === 'denuncias' || queryTab === 'resolucoes') {
       return queryTab;
     }
@@ -1646,7 +1679,7 @@ const resolveInitialSection = (role: MulteiPanelUserProfile['role']): PanelSecti
     try {
       const saved = window.sessionStorage.getItem(SESSION_RESUME_KEY) as PanelSection | null;
       window.sessionStorage.removeItem(SESSION_RESUME_KEY);
-      if (saved && VALID_PANEL_SECTIONS.includes(saved) && saved !== 'estabelecimento_fila') {
+      if (saved && VALID_PANEL_SECTIONS.includes(saved) && !isEstablishmentOnlySection(saved)) {
         if (role === 'admin' || saved === 'denuncias' || saved === 'resolucoes') {
           return saved;
         }
@@ -1669,10 +1702,12 @@ const syncSectionToUrl = (section: PanelSection, mode: 'push' | 'replace' = 'pus
 
 const switchAdminMainSection = async (section: PanelSection, options?: { syncUrl?: boolean }) => {
   const resolved: PanelSection = isEstablishmentRole.value
-    ? 'estabelecimento_fila'
+    ? section === 'estabelecimento_relatorio'
+      ? 'estabelecimento_relatorio'
+      : 'estabelecimento_fila'
     : !isAdminRole.value && section !== 'denuncias' && section !== 'resolucoes'
       ? 'denuncias'
-      : section === 'estabelecimento_fila'
+      : isEstablishmentOnlySection(section)
         ? 'ocorrencias'
         : section;
   adminMainSection.value = resolved;
@@ -1688,6 +1723,8 @@ const switchAdminMainSection = async (section: PanelSection, options?: { syncUrl
     await establishmentsTabRef.value?.ensureLoaded();
   } else if (resolved === 'estabelecimento_fila') {
     await establishmentIncidentsTabRef.value?.ensureLoaded();
+  } else if (resolved === 'estabelecimento_relatorio') {
+    await establishmentReportTabRef.value?.ensureLoaded();
   } else if (resolved === 'denuncias') {
     await partnerTabRef.value?.ensureLoaded();
   } else if (resolved === 'resolucoes') {
@@ -1715,7 +1752,10 @@ provideMulteiPanelShared({
 const loadInitialPanelData = async (role: MulteiPanelUserProfile['role']) => {
   await nextTick();
   if (role === 'parceria_estabelecimento') {
-    await establishmentIncidentsTabRef.value?.refresh();
+    await Promise.all([
+      establishmentIncidentsTabRef.value?.refresh(),
+      establishmentReportTabRef.value?.refresh({ silent: true })
+    ]);
   } else if (role === 'admin') {
     await Promise.all([
       reportsTabRef.value?.refresh(),
@@ -1734,6 +1774,7 @@ const resetAllTabsState = () => {
   usersTabRef.value?.resetState();
   establishmentsTabRef.value?.resetState();
   establishmentIncidentsTabRef.value?.resetState();
+  establishmentReportTabRef.value?.resetState();
   partnerTabRef.value?.resetState();
 };
 
@@ -2013,6 +2054,7 @@ const handlePanelChange = (evt: PanelChangeEvent) => {
   if (isEstab) {
     if (evt.collection === 'ocorrencias') {
       establishmentIncidentsTabRef.value?.scheduleSilentRefresh();
+      establishmentReportTabRef.value?.scheduleSilentRefresh();
     }
     if (evt.type !== 'added') return;
     const d = evt.data || {};
@@ -2458,7 +2500,10 @@ const handleResetBhMocks = async () => {
   resolutionsTabRef.value?.clearSelection();
   partnerTabRef.value?.clearSelection();
   if (userProfile.value?.role === 'parceria_estabelecimento') {
-    await establishmentIncidentsTabRef.value?.refresh();
+    await Promise.all([
+      establishmentIncidentsTabRef.value?.refresh(),
+      establishmentReportTabRef.value?.refresh()
+    ]);
   } else if (userProfile.value?.role === 'admin') {
     await Promise.all([
       reportsTabRef.value?.refresh(),
@@ -2625,6 +2670,7 @@ onMounted(() => {
         return;
       }
       establishmentIncidentsTabRef.value?.scheduleSilentRefresh();
+      establishmentReportTabRef.value?.scheduleSilentRefresh();
       if (
         evt.delta === 1 &&
         (evt.category === 'infracoesTransito' || evt.category === 'mobilidadeUrbana')

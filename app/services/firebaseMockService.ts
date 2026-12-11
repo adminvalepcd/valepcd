@@ -493,6 +493,312 @@ function buildSeedMockStore(): MockFirebaseStoreState {
     ocorrencias[dynOc.id] = normalizeMockPhotoFields(dynOc);
   }
 
+  // Série histórica mockada para o Pátio Savassi (2025 e 2026) — alimenta o gráfico de linha por ano/mês
+  const historicalPatioSpecs: Array<{
+    id: string;
+    iso: string;
+    natureza: 'infracao_veicular' | 'urbana';
+    verificacao: string;
+    status: 'atuou' | 'sem_atuacao' | 'fora_perimetro';
+    piso?: string;
+    respMin?: number;
+    rua?: string;
+    descricao: string;
+    nota?: string;
+    foraMotivo?: 'via_publica' | 'estabelecimento_vizinho' | 'gps_impreciso';
+  }> = [
+    // 2025 — Outubro, Novembro e Dezembro (permite comparar 2025 vs 2026 no gráfico por ano e por mês)
+    {
+      id: 'bh-estab-hist-2025-10-1',
+      iso: '2025-10-14T15:20:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'exclusiva',
+      status: 'atuou',
+      piso: 'Estacionamento G1',
+      respMin: 28,
+      descricao: 'Veículo sem credencial estacionado em vaga PcD próximo ao elevador central.',
+      nota: 'Segurança orientada e motorista localizado via sonorização interna; vaga liberada.'
+    },
+    {
+      id: 'bh-estab-hist-2025-10-2',
+      iso: '2025-10-22T18:40:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'transferencia',
+      status: 'sem_atuacao',
+      piso: 'Estacionamento G2',
+      descricao: 'Faixa zebrada de transferência bloqueada próximo à saída da Rua Pernambuco.'
+    },
+    {
+      id: 'bh-estab-hist-2025-11-1',
+      iso: '2025-11-08T14:10:00-03:00',
+      natureza: 'urbana',
+      verificacao: '',
+      status: 'atuou',
+      piso: 'Piso L1',
+      respMin: 35,
+      descricao: 'Cone de limpeza obstruindo acesso à rampa de circulação do corredor principal.',
+      nota: 'Equipe de facilities recolheu os cones e desobstruiu a rampa imediatamente.'
+    },
+    {
+      id: 'bh-estab-hist-2025-11-2',
+      iso: '2025-11-19T16:50:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'exclusiva',
+      status: 'fora_perimetro',
+      rua: 'Rua Fernandes Tourinho, 412',
+      foraMotivo: 'via_publica',
+      descricao: 'Veículo parado na esquina da via pública externa.'
+    },
+    {
+      id: 'bh-estab-hist-2025-12-1',
+      iso: '2025-12-05T11:30:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'exclusiva',
+      status: 'atuou',
+      piso: 'Estacionamento G1',
+      respMin: 22,
+      descricao: 'Estacionamento irregular em vaga reservada durante movimento de fim de ano.',
+      nota: 'Agente de estacionamento orientou o condutor e a vaga foi liberada em seguida.'
+    },
+    {
+      id: 'bh-estab-hist-2025-12-2',
+      iso: '2025-12-16T19:15:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'exclusiva',
+      status: 'atuou',
+      piso: 'Estacionamento G3',
+      respMin: 19,
+      descricao: 'Vaga reservada ocupada sem credencial no setor azul do G3.',
+      nota: 'Condutor acionado pela central e vaga desocupada com orientação preventiva.'
+    },
+    {
+      id: 'bh-estab-hist-2025-12-3',
+      iso: '2025-12-21T21:05:00-03:00',
+      natureza: 'urbana',
+      verificacao: '',
+      status: 'sem_atuacao',
+      piso: 'Piso L2',
+      descricao: 'Elevador de acesso com sinalização tátil parcialmente obstruída por display.'
+    },
+    // 2026 — Série mensal (Jan, Fev, Mar, Mai, Jul, Ago, Set, Out, Nov)
+    {
+      id: 'bh-estab-hist-2026-01-1',
+      iso: '2026-01-12T13:40:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'exclusiva',
+      status: 'atuou',
+      piso: 'Estacionamento G1',
+      respMin: 18,
+      descricao: 'Vaga PcD ocupada sem credencial ao lado da entrada da praça.',
+      nota: 'Equipe de ronda acionada e motorista orientado no local; vaga liberada.'
+    },
+    {
+      id: 'bh-estab-hist-2026-02-1',
+      iso: '2026-02-09T15:10:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'transferencia',
+      status: 'atuou',
+      piso: 'Estacionamento G2',
+      respMin: 24,
+      descricao: 'Carro parcialmente sobre a área zebrada de transferência.',
+      nota: 'Condutor retornou após chamado da segurança e reposicionou o veículo corretamente.'
+    },
+    {
+      id: 'bh-estab-hist-2026-02-2',
+      iso: '2026-02-18T17:45:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'exclusiva',
+      status: 'sem_atuacao',
+      piso: 'Estacionamento G3',
+      descricao: 'Vaga reservada bloqueada no final da tarde sem identificação visível.'
+    },
+    {
+      id: 'bh-estab-hist-2026-04-1',
+      iso: '2026-04-06T11:20:00-03:00',
+      natureza: 'urbana',
+      verificacao: '',
+      status: 'atuou',
+      piso: 'Piso L1',
+      respMin: 30,
+      descricao: 'Tapete solto dificultando passagem de cadeira de rodas na entrada principal.',
+      nota: 'Manutenção fixou o tapete nivelado ao piso e validou a rota acessível.'
+    },
+    {
+      id: 'bh-estab-hist-2026-04-2',
+      iso: '2026-04-21T16:00:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'pedestre',
+      status: 'fora_perimetro',
+      rua: 'Rua Pernambuco, 1045',
+      foraMotivo: 'via_publica',
+      descricao: 'Veículo parado sobre faixa de pedestres na via pública externa.'
+    },
+    {
+      id: 'bh-estab-hist-2026-06-1',
+      iso: '2026-06-15T14:30:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'exclusiva',
+      status: 'atuou',
+      piso: 'Estacionamento G1',
+      respMin: 15,
+      descricao: 'Uso indevido de vaga exclusiva próximo ao acesso do supermercado.',
+      nota: 'Segurança atendeu em 15 minutos, orientou o motorista e liberou a vaga.'
+    },
+    {
+      id: 'bh-estab-hist-2026-06-2',
+      iso: '2026-06-27T18:10:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'exclusiva',
+      status: 'atuou',
+      piso: 'Estacionamento G2',
+      respMin: 21,
+      descricao: 'Vaga reservada para PcD ocupada sem credencial no setor verde.',
+      nota: 'Motorista localizado pela equipe do estacionamento e vaga desobstruída.'
+    },
+    {
+      id: 'bh-estab-hist-2026-08-1',
+      iso: '2026-08-11T12:25:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'exclusiva',
+      status: 'atuou',
+      piso: 'Estacionamento G1',
+      respMin: 14,
+      descricao: 'Veículo estacionado sem credencial em vaga PcD no horário de almoço.',
+      nota: 'Equipe operacional atuou imediatamente e o veículo foi retirado da vaga.'
+    },
+    {
+      id: 'bh-estab-hist-2026-08-2',
+      iso: '2026-08-23T20:15:00-03:00',
+      natureza: 'urbana',
+      verificacao: '',
+      status: 'sem_atuacao',
+      piso: 'Piso L3',
+      descricao: 'Mobiliário promocional reduzindo largura livre de passagem no corredor L3.'
+    },
+    {
+      id: 'bh-estab-hist-2026-09-1',
+      iso: '2026-09-17T15:50:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'transferencia',
+      status: 'atuou',
+      piso: 'Estacionamento G2',
+      respMin: 17,
+      descricao: 'Veículo invadindo a faixa de transferência ao lado da vaga acessível.',
+      nota: 'Condutor orientado pela equipe de piso e área de transferência liberada.'
+    },
+    {
+      id: 'bh-estab-hist-2026-10-1',
+      iso: '2026-10-08T10:45:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'exclusiva',
+      status: 'atuou',
+      piso: 'Estacionamento G1',
+      respMin: 12,
+      descricao: 'Vaga exclusiva PcD ocupada sem credencial no G1.',
+      nota: 'Ronda acionada no G1, condutor orientado e vaga liberada em 12 minutos.'
+    },
+    {
+      id: 'bh-estab-hist-2026-10-2',
+      iso: '2026-10-19T17:20:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'exclusiva',
+      status: 'atuou',
+      piso: 'Estacionamento G3',
+      respMin: 20,
+      descricao: 'Estacionamento irregular em vaga reservada no G3.',
+      nota: 'Equipe de segurança verificou no local e a vaga foi desocupada.'
+    },
+    {
+      id: 'bh-estab-hist-2026-10-3',
+      iso: '2026-10-28T19:05:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'pedestre',
+      status: 'fora_perimetro',
+      rua: 'Av. do Contorno, 6085',
+      foraMotivo: 'estabelecimento_vizinho',
+      descricao: 'Registro de estacionamento em acesso do imóvel vizinho.'
+    },
+    {
+      id: 'bh-estab-hist-2026-11-1',
+      iso: '2026-11-04T14:05:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'exclusiva',
+      status: 'atuou',
+      piso: 'Estacionamento G1',
+      respMin: 16,
+      descricao: 'Veículo sem credencial na vaga reservada do acesso principal do G1.',
+      nota: 'Segurança acionada no G1, condutor localizado e vaga liberada com orientação.'
+    },
+    {
+      id: 'bh-estab-hist-2026-11-2',
+      iso: '2026-11-15T16:40:00-03:00',
+      natureza: 'urbana',
+      verificacao: '',
+      status: 'atuou',
+      piso: 'Piso L2',
+      respMin: 26,
+      descricao: 'Sinalização provisória fora de posição na rampa do Piso L2.',
+      nota: 'Equipe de manutenção corrigiu a sinalização e desobstruiu o acesso.'
+    },
+    {
+      id: 'bh-estab-hist-2026-11-3',
+      iso: '2026-11-26T20:30:00-03:00',
+      natureza: 'infracao_veicular',
+      verificacao: 'transferencia',
+      status: 'sem_atuacao',
+      piso: 'Estacionamento G2',
+      descricao: 'Faixa de transferência bloqueada no período noturno.'
+    }
+  ];
+
+  for (const h of historicalPatioSpecs) {
+    const baseMs = new Date(h.iso).getTime();
+    const actedIso =
+      h.status === 'atuou' && Number.isFinite(baseMs)
+        ? new Date(baseMs + (h.respMin || 20) * 60_000).toISOString()
+        : '';
+    const foraIso =
+      h.status === 'fora_perimetro' && Number.isFinite(baseMs)
+        ? new Date(baseMs + 15 * 60_000).toISOString()
+        : '';
+    const scene =
+      h.natureza === 'urbana'
+        ? '/api/multei/mock-photo?scene=centro-rampa-1'
+        : '/api/multei/mock-photo?scene=savassi-vaga-1';
+    ocorrencias[h.id] = normalizeMockPhotoFields({
+      id: h.id,
+      data: h.iso,
+      latitude: -19.93642,
+      longitude: -43.93485,
+      geohash: geohashForLocation([-19.93642, -43.93485]),
+      fotoUrl: scene,
+      fotoUrl2: '',
+      fotosUrls: [scene],
+      natureza: h.natureza,
+      descricao: h.descricao,
+      rua: h.rua || 'Rua Pernambuco, 1000',
+      bairro: 'Savassi',
+      cidade: 'Belo Horizonte',
+      estado: 'MG',
+      ...buildCityStateKeys('Belo Horizonte', 'MG'),
+      classificacao: 'A',
+      verificacao: h.verificacao,
+      ativo: true,
+      motivo_denuncia: '',
+      possivel_credencial: false,
+      possivel_duplicidade: false,
+      estabelecimento_id: 'mock-estab-patio-savassi',
+      estabelecimento_status: h.status,
+      estabelecimento_notificada_em: h.iso,
+      estabelecimento_atuou_em: actedIso,
+      estabelecimento_nota: h.nota || '',
+      estabelecimento_fora_motivo: h.foraMotivo || '',
+      estabelecimento_fora_em: foraIso,
+      estabelecimento_match_distancia_m: h.status === 'fora_perimetro' ? 118 : 14,
+      ...(h.piso ? { estabelecimento_piso: h.piso } : {})
+    });
+  }
+
   const usuarios: Record<string, Record<string, any>> = {};
   for (const rawUser of usuariosSeedRaw as Record<string, any>[]) {
     const id = String(rawUser.id || rawUser.uid || '').trim();
@@ -508,7 +814,7 @@ function buildSeedMockStore(): MockFirebaseStoreState {
   const seedUpdatedAt = String(estatisticasSeedRaw?.resumo?.updatedAt || computedStats.updatedAt);
 
   return {
-    version: 3,
+    version: 4,
     ocorrencias,
     reportadas,
     resolvidos,
@@ -606,7 +912,7 @@ function getMockStore(): MockFirebaseStoreState {
         const parsed = JSON.parse(raw) as Partial<MockFirebaseStoreState>;
         if (
           parsed &&
-          parsed.version === 3 &&
+          parsed.version === 4 &&
           parsed.ocorrencias &&
           parsed.reportadas &&
           parsed.resolvidos &&

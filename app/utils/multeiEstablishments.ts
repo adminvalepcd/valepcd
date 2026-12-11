@@ -630,3 +630,276 @@ export function validateEstablishmentActionNote(raw: unknown): string {
   }
   return clean;
 }
+
+export type EstablishmentReportGranularity = 'month' | 'year';
+
+export interface EstablishmentReportBucket {
+  /** 'YYYY-MM' (modo mês) ou 'YYYY' (modo ano) */
+  key: string;
+  /** Ex.: 'Jan/2026' ou '2026' */
+  label: string;
+  /** Ex.: 'Jan' ou '2026' */
+  shortLabel: string;
+  /** Total de registros vinculados no período (resolvidas + naoResolvidas + pendentesHoje + foraPerimetro) */
+  ocorrencias: number;
+  /** Registros efetivamente dentro do perímetro (ocorrencias - foraPerimetro) */
+  noPerimetro: number;
+  /** Administração atuou dentro do dia */
+  resolvidas: number;
+  /** Passou de 23:59 sem atuação */
+  naoResolvidas: number;
+  /** Ainda dentro do prazo de hoje (até 23:59) */
+  pendentesHoje: number;
+  /** Marcadas como fora do perímetro */
+  foraPerimetro: number;
+  /** % de atuação sobre ocorrências encerradas no perímetro: resolvidas / (resolvidas + naoResolvidas) */
+  taxaResolucaoPct: number | null;
+}
+
+export interface EstablishmentFloorReportRow {
+  piso: string;
+  ocorrencias: number;
+  resolvidas: number;
+  naoResolvidas: number;
+  pendentesHoje: number;
+}
+
+export interface EstablishmentReportData {
+  granularity: EstablishmentReportGranularity;
+  selectedYear: number;
+  availableYears: number[];
+  buckets: EstablishmentReportBucket[];
+  totals: {
+    ocorrencias: number;
+    noPerimetro: number;
+    resolvidas: number;
+    naoResolvidas: number;
+    pendentesHoje: number;
+    foraPerimetro: number;
+    taxaResolucaoPct: number | null;
+    avgResponseMinutes: number | null;
+  };
+  floorsBreakdown: EstablishmentFloorReportRow[];
+}
+
+const MONTH_SHORT_PT = [
+  'Jan',
+  'Fev',
+  'Mar',
+  'Abr',
+  'Mai',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Set',
+  'Out',
+  'Nov',
+  'Dez'
+] as const;
+
+/** Extrai { year, month (1..12) } no fuso oficial de Brasília (America/Sao_Paulo). */
+export function extractEstablishmentYearMonthBrt(
+  dateLike: string | number | Date | null | undefined
+): { year: number; month: number } | null {
+  const dayKey = getBrazilDayKey(dateLike);
+  if (!dayKey || dayKey.length < 7) return null;
+  const year = Number(dayKey.slice(0, 4));
+  const month = Number(dayKey.slice(5, 7));
+  if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) {
+    return null;
+  }
+  return { year, month };
+}
+
+function classifyEstablishmentReportOutcome(
+  incident: Record<string, any>,
+  now: Date
+): 'resolvida' | 'nao_resolvida' | 'pendente' | 'fora_perimetro' | 'ignore' {
+  const rawStatus = String(incident.estabelecimento_status || '').trim().toLowerCase();
+  if (rawStatus === 'fora_perimetro') return 'fora_perimetro';
+  const pubState = resolveEstablishmentPublicState(incident, now);
+  if (pubState === 'atuou') return 'resolvida';
+  if (pubState === 'sem_atuacao') return 'nao_resolvida';
+  if (pubState === 'notificada') return 'pendente';
+  return 'ignore';
+}
+
+function createEmptyReportBucket(
+  key: string,
+  label: string,
+  shortLabel: string
+): EstablishmentReportBucket {
+  return {
+    key,
+    label,
+    shortLabel,
+    ocorrencias: 0,
+    noPerimetro: 0,
+    resolvidas: 0,
+    naoResolvidas: 0,
+    pendentesHoje: 0,
+    foraPerimetro: 0,
+    taxaResolucaoPct: null
+  };
+}
+
+function finalizeReportBucket(bucket: EstablishmentReportBucket): EstablishmentReportBucket {
+  bucket.ocorrencias =
+    bucket.resolvidas + bucket.naoResolvidas + bucket.pendentesHoje + bucket.foraPerimetro;
+  bucket.noPerimetro = bucket.resolvidas + bucket.naoResolvidas + bucket.pendentesHoje;
+  const closed = bucket.resolvidas + bucket.naoResolvidas;
+  bucket.taxaResolucaoPct = closed > 0 ? Math.round((bucket.resolvidas / closed) * 100) : null;
+  return bucket;
+}
+
+/**
+ * Agrega as ocorrências de um estabelecimento parceiro por mês (de um ano) ou por ano,
+ * devolvendo série cronológica pronta para gráfico de linha + totais + ranking de pisos.
+ */
+export function buildEstablishmentReport(
+  incidents: ReadonlyArray<Record<string, any>>,
+  options?: {
+    granularity?: EstablishmentReportGranularity;
+    year?: number;
+    now?: Date;
+  }
+): EstablishmentReportData {
+  const now = options?.now ?? new Date();
+  const nowYm = extractEstablishmentYearMonthBrt(now) ?? {
+    year: now.getFullYear(),
+    month: now.getMonth() + 1
+  };
+  const granularity: EstablishmentReportGranularity =
+    options?.granularity === 'year' ? 'year' : 'month';
+
+  const yearsSet = new Set<number>([nowYm.year]);
+  const parsedItems: Array<{
+    inc: Record<string, any>;
+    year: number;
+    month: number;
+    outcome: 'resolvida' | 'nao_resolvida' | 'pendente' | 'fora_perimetro';
+  }> = [];
+
+  for (const inc of incidents || []) {
+    if (!inc) continue;
+    const outcome = classifyEstablishmentReportOutcome(inc, now);
+    if (outcome === 'ignore') continue;
+    const refDate = inc.data || inc.timestamp || inc.estabelecimento_notificada_em;
+    const ym = extractEstablishmentYearMonthBrt(refDate);
+    if (!ym) continue;
+    yearsSet.add(ym.year);
+    parsedItems.push({ inc, year: ym.year, month: ym.month, outcome });
+  }
+
+  const availableYears = Array.from(yearsSet).sort((a, b) => b - a);
+  const requestedYear = Number(options?.year);
+  const selectedYear =
+    Number.isFinite(requestedYear) && yearsSet.has(requestedYear)
+      ? requestedYear
+      : availableYears[0] ?? nowYm.year;
+
+  const bucketMap = new Map<string, EstablishmentReportBucket>();
+  if (granularity === 'month') {
+    for (let m = 1; m <= 12; m++) {
+      const key = `${selectedYear}-${String(m).padStart(2, '0')}`;
+      const shortLabel = MONTH_SHORT_PT[m - 1] ?? String(m);
+      bucketMap.set(key, createEmptyReportBucket(key, `${shortLabel}/${selectedYear}`, shortLabel));
+    }
+  } else {
+    const ascYears = Array.from(yearsSet).sort((a, b) => a - b);
+    for (const y of ascYears) {
+      const key = String(y);
+      bucketMap.set(key, createEmptyReportBucket(key, key, key));
+    }
+  }
+
+  let totalResolvidas = 0;
+  let totalNaoResolvidas = 0;
+  let totalPendentes = 0;
+  let totalFora = 0;
+  let totalResponseMinutes = 0;
+  let responseCount = 0;
+  const floorsMap = new Map<string, EstablishmentFloorReportRow>();
+
+  for (const item of parsedItems) {
+    if (granularity === 'month' && item.year !== selectedYear) continue;
+    const bucketKey =
+      granularity === 'month'
+        ? `${item.year}-${String(item.month).padStart(2, '0')}`
+        : String(item.year);
+    const bucket = bucketMap.get(bucketKey);
+    if (!bucket) continue;
+
+    if (item.outcome === 'resolvida') {
+      bucket.resolvidas++;
+      totalResolvidas++;
+      const start = new Date(item.inc.data || item.inc.timestamp).getTime();
+      const end = new Date(item.inc.estabelecimento_atuou_em || '').getTime();
+      if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
+        totalResponseMinutes += Math.max(1, (end - start) / 60000);
+        responseCount++;
+      }
+    } else if (item.outcome === 'nao_resolvida') {
+      bucket.naoResolvidas++;
+      totalNaoResolvidas++;
+    } else if (item.outcome === 'pendente') {
+      bucket.pendentesHoje++;
+      totalPendentes++;
+    } else if (item.outcome === 'fora_perimetro') {
+      bucket.foraPerimetro++;
+      totalFora++;
+    }
+
+    if (item.outcome !== 'fora_perimetro') {
+      const floorLabel = sanitizeEstablishmentFloorLabel(item.inc.estabelecimento_piso);
+      if (floorLabel) {
+        let row = floorsMap.get(floorLabel);
+        if (!row) {
+          row = {
+            piso: floorLabel,
+            ocorrencias: 0,
+            resolvidas: 0,
+            naoResolvidas: 0,
+            pendentesHoje: 0
+          };
+          floorsMap.set(floorLabel, row);
+        }
+        row.ocorrencias++;
+        if (item.outcome === 'resolvida') row.resolvidas++;
+        else if (item.outcome === 'nao_resolvida') row.naoResolvidas++;
+        else if (item.outcome === 'pendente') row.pendentesHoje++;
+      }
+    }
+  }
+
+  const buckets = Array.from(bucketMap.values()).map(finalizeReportBucket);
+  const totalOcorrencias = totalResolvidas + totalNaoResolvidas + totalPendentes + totalFora;
+  const totalNoPerimetro = totalResolvidas + totalNaoResolvidas + totalPendentes;
+  const totalClosed = totalResolvidas + totalNaoResolvidas;
+  const taxaResolucaoPct =
+    totalClosed > 0 ? Math.round((totalResolvidas / totalClosed) * 100) : null;
+  const avgResponseMinutes =
+    responseCount > 0 ? Math.max(1, Math.round(totalResponseMinutes / responseCount)) : null;
+
+  const floorsBreakdown = Array.from(floorsMap.values()).sort(
+    (a, b) => b.ocorrencias - a.ocorrencias || a.piso.localeCompare(b.piso, 'pt-BR')
+  );
+
+  return {
+    granularity,
+    selectedYear,
+    availableYears,
+    buckets,
+    totals: {
+      ocorrencias: totalOcorrencias,
+      noPerimetro: totalNoPerimetro,
+      resolvidas: totalResolvidas,
+      naoResolvidas: totalNaoResolvidas,
+      pendentesHoje: totalPendentes,
+      foraPerimetro: totalFora,
+      taxaResolucaoPct,
+      avgResponseMinutes
+    },
+    floorsBreakdown
+  };
+}

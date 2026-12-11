@@ -538,46 +538,120 @@
                 </p>
               </div>
 
-              <!-- Foto opcional da verificação -->
+              <!-- Foto opcional da verificação (sempre com filtro automático de privacidade LGPD) -->
               <div class="estab-optional-photo-block">
                 <div class="estab-optional-photo-top">
                   <span class="field-label">Foto opcional da verificação</span>
-                  <span class="estab-optional-tag">Opcional · evite placas e rostos</span>
+                  <span class="estab-optional-tag">
+                    <PanelIcon name="shield-check" :size="13" />
+                    <span>Filtro de privacidade aplicado automaticamente</span>
+                  </span>
                 </div>
 
-                <div v-if="optionalPhotoDataUrl" class="estab-opt-photo-preview">
-                  <img :src="optionalPhotoDataUrl" alt="Prévia da foto opcional da atuação" class="estab-opt-photo-img" />
+                <div
+                  v-if="isProcessingOptPhoto"
+                  class="estab-opt-photo-processing"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span class="estab-spinner-dot" aria-hidden="true"></span>
+                  <span>Aplicando filtro de privacidade (ocultando rostos e placas)...</span>
+                </div>
+
+                <div v-else-if="optionalPhotoDataUrl" class="estab-opt-photo-preview">
                   <button
                     type="button"
-                    class="btn-user-quick btn-user-quick-danger"
-                    :disabled="isSubmittingAction"
-                    @click="optionalPhotoDataUrl = ''"
+                    class="estab-opt-photo-thumb-btn"
+                    aria-label="Ampliar foto verificada com filtro de privacidade"
+                    @click="openPanelLightbox(optionalPhotoDataUrl, 'Foto da verificação com filtro de privacidade aplicado')"
                   >
-                    <PanelIcon name="trash" :size="13" />
-                    <span>Remover foto</span>
+                    <img
+                      :src="optionalPhotoDataUrl"
+                      alt="Prévia da foto da verificação com filtro de privacidade aplicado"
+                      class="estab-opt-photo-img"
+                    />
                   </button>
+                  <div class="estab-opt-photo-meta">
+                    <span class="estab-privacy-applied-badge">
+                      <PanelIcon name="shield-check" :size="13" />
+                      <span>{{ optPhotoMaskSummary }}</span>
+                    </span>
+                    <div class="estab-opt-photo-actions">
+                      <button
+                        type="button"
+                        class="btn-user-quick"
+                        :disabled="isSubmittingAction"
+                        @click="optPhotoInputRef?.click()"
+                      >
+                        <PanelIcon name="image" :size="13" />
+                        <span>Trocar foto</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-user-quick btn-user-quick-danger"
+                        :disabled="isSubmittingAction"
+                        @click="clearOptionalPhoto"
+                      >
+                        <PanelIcon name="trash" :size="13" />
+                        <span>Remover</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <div v-else>
+
+                <div v-else class="estab-opt-photo-triggers">
                   <button
                     type="button"
                     class="btn-user-quick"
-                    :disabled="isSubmittingAction"
+                    :disabled="isSubmittingAction || isProcessingOptPhoto"
+                    @click="showOptPhotoCamera = true"
+                  >
+                    <PanelIcon name="camera" :size="14" />
+                    <span>Tirar foto</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-user-quick"
+                    :disabled="isSubmittingAction || isProcessingOptPhoto"
                     @click="optPhotoInputRef?.click()"
                   >
                     <PanelIcon name="image" :size="14" />
                     <span>Anexar foto do local verificado</span>
                   </button>
-                  <input
-                    ref="optPhotoInputRef"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    class="sr-only"
-                    tabindex="-1"
-                    aria-hidden="true"
-                    @change="handleOptionalPhotoChange"
-                  />
                 </div>
-                <p v-if="optPhotoError" class="field-inline-error" role="alert">{{ optPhotoError }}</p>
+
+                <input
+                  ref="optPhotoInputRef"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  class="sr-only"
+                  tabindex="-1"
+                  aria-hidden="true"
+                  @change="handleOptionalPhotoChange"
+                />
+
+                <div v-if="optPhotoError" class="estab-opt-photo-error-box" role="alert">
+                  <p class="field-inline-error">{{ optPhotoError }}</p>
+                  <div v-if="canRetryOptPhotoPrivacy && pendingRawOptPhoto" class="estab-opt-photo-retry-row">
+                    <button
+                      type="button"
+                      class="btn-user-quick"
+                      :disabled="isProcessingOptPhoto || isSubmittingAction"
+                      @click="retryOptionalPhotoPrivacyCheck"
+                    >
+                      <PanelIcon name="refresh" :size="13" />
+                      <span>Tentar filtro novamente</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-user-quick"
+                      :disabled="isProcessingOptPhoto || isSubmittingAction"
+                      @click="clearOptionalPhoto"
+                    >
+                      <span>Descartar foto</span>
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <p v-if="actionError" class="login-error-alert" role="alert">{{ actionError }}</p>
@@ -586,11 +660,11 @@
                 <button
                   type="button"
                   class="btn-save-user"
-                  :disabled="isSubmittingAction"
+                  :disabled="isSubmittingAction || isProcessingOptPhoto"
                   @click="goToActionConfirm"
                 >
                   <PanelIcon name="shield-check" :size="16" />
-                  <span>Revisar e publicar atuação</span>
+                  <span>{{ isProcessingOptPhoto ? 'Aplicando filtro de privacidade...' : 'Revisar e publicar atuação' }}</span>
                 </button>
               </div>
             </template>
@@ -617,6 +691,24 @@
                   <span>Administração atuou</span>
                 </span>
                 <p class="estab-preview-note-text">{{ actionNote.trim() }}</p>
+                <div v-if="optionalPhotoDataUrl" class="estab-confirm-photo-row">
+                  <button
+                    type="button"
+                    class="estab-opt-photo-thumb-btn"
+                    aria-label="Ampliar foto da atuação com filtro de privacidade"
+                    @click="openPanelLightbox(optionalPhotoDataUrl, 'Foto da atuação com filtro de privacidade aplicado')"
+                  >
+                    <img
+                      :src="optionalPhotoDataUrl"
+                      alt="Foto da atuação com filtro de privacidade aplicado"
+                      class="estab-opt-photo-img"
+                    />
+                  </button>
+                  <span class="estab-privacy-applied-badge">
+                    <PanelIcon name="shield-check" :size="13" />
+                    <span>{{ optPhotoMaskSummary }}</span>
+                  </span>
+                </div>
               </div>
 
               <p v-if="actionError" class="login-error-alert" role="alert">{{ actionError }}</p>
@@ -799,6 +891,11 @@
         </div>
       </section>
     </div>
+    <MulteiCameraCapture
+      v-if="showOptPhotoCamera"
+      @photo-taken="handleOptionalCameraPhoto"
+      @cancel="showOptPhotoCamera = false"
+    />
   </section>
 </template>
 
@@ -839,6 +936,12 @@ import {
   formatPanelDateTime,
   type PanelLightboxPhoto
 } from '~/composables/useMulteiPanelShared';
+import { initializeGeminiClient, analyzeIncidentImage } from '~/services/geminiRemote';
+import {
+  prepareImageForGemini,
+  blurSensitiveContentAndCompress,
+  resizeImageForServer
+} from '~/services/imageProcessor';
 import PanelIcon, { type PanelIconName } from './PanelIcon.vue';
 import CopyCodeButton from './CopyCodeButton.vue';
 
@@ -850,7 +953,12 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'pending-count', count: number): void;
+  (e: 'data-changed'): void;
 }>();
+
+const OPT_PHOTO_PRIVACY_BLOCK_MSG =
+  'Não foi possível aplicar o filtro de privacidade (rostos e placas). Para proteger a privacidade (LGPD), o anexo fica bloqueado até que a verificação automática seja concluída.';
+const geminiClient = initializeGeminiClient();
 
 const { userProfile, announceSr, openPanelLightbox, openMulteiLocationModalFor, registerDirtyChecker } =
   useMulteiPanelShared();
@@ -1008,6 +1116,11 @@ const noteError = ref('');
 const noteSubmitted = ref(false);
 const optionalPhotoDataUrl = ref('');
 const optPhotoError = ref('');
+const optPhotoMaskSummary = ref('Filtro de privacidade aplicado');
+const isProcessingOptPhoto = ref(false);
+const pendingRawOptPhoto = ref<File | null>(null);
+const canRetryOptPhotoPrivacy = ref(false);
+const showOptPhotoCamera = ref(false);
 const actionError = ref('');
 const actionSuccessMsg = ref('');
 const isSubmittingAction = ref(false);
@@ -1017,13 +1130,21 @@ const outOfScopeReason = ref<EstablishmentOutOfScopeReason>('via_publica');
 
 const trimmedNoteLen = computed(() => actionNote.value.trim().length);
 
+const clearOptionalPhoto = () => {
+  optionalPhotoDataUrl.value = '';
+  pendingRawOptPhoto.value = null;
+  canRetryOptPhotoPrivacy.value = false;
+  optPhotoError.value = '';
+  optPhotoMaskSummary.value = 'Filtro de privacidade aplicado';
+};
+
 const resetActionDraft = () => {
   actionStep.value = 'edit';
   actionNote.value = '';
   noteError.value = '';
   noteSubmitted.value = false;
-  optionalPhotoDataUrl.value = '';
-  optPhotoError.value = '';
+  clearOptionalPhoto();
+  showOptPhotoCamera.value = false;
   actionError.value = '';
   isOutOfScopeOpen.value = false;
   outOfScopeReason.value = 'via_publica';
@@ -1227,57 +1348,109 @@ const applyActionPreset = (text: string) => {
   void nextTick(() => noteInputRef.value?.focus());
 };
 
-const handleOptionalPhotoChange = async (event: Event) => {
+// Sempre aplica o filtro automático de privacidade (IA + borrão de rostos e placas, fail-closed LGPD)
+const processOptionalPhotoWithPrivacy = async (file: File) => {
   optPhotoError.value = '';
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = '';
-  if (!file) return;
+  actionError.value = '';
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
     optPhotoError.value = 'Envie apenas imagem JPG, PNG ou WebP.';
     return;
   }
-  if (file.size > 6 * 1024 * 1024) {
-    optPhotoError.value = 'A imagem deve ter no máximo 6 MB.';
+  if (file.size > 10 * 1024 * 1024) {
+    optPhotoError.value = 'A imagem deve ter no máximo 10 MB.';
     return;
   }
+
+  pendingRawOptPhoto.value = file;
+  canRetryOptPhotoPrivacy.value = false;
+  optionalPhotoDataUrl.value = '';
+  isProcessingOptPhoto.value = true;
   try {
-    const dataUrl = await compressPhotoToWebpDataUrl(file);
-    optionalPhotoDataUrl.value = dataUrl;
+    const optimizedBase64 = await prepareImageForGemini(file);
+
+    if (!geminiClient) {
+      optPhotoError.value = OPT_PHOTO_PRIVACY_BLOCK_MSG;
+      canRetryOptPhotoPrivacy.value = true;
+      announceSr(optPhotoError.value);
+      return;
+    }
+
+    const analysis = await analyzeIncidentImage(geminiClient, optimizedBase64, 'urbana');
+    if (analysis.apiError) {
+      optPhotoError.value = OPT_PHOTO_PRIVACY_BLOCK_MSG;
+      canRetryOptPhotoPrivacy.value = true;
+      announceSr(optPhotoError.value);
+      return;
+    }
+
+    if (analysis.isAiGenerated) {
+      pendingRawOptPhoto.value = null;
+      optPhotoError.value =
+        'Fotos geradas por inteligência artificial não são aceitas. Envie uma foto real tirada no local.';
+      announceSr(optPhotoError.value);
+      return;
+    }
+    if (!analysis.isAppropriate) {
+      pendingRawOptPhoto.value = null;
+      optPhotoError.value = 'A imagem enviada contém conteúdo impróprio e não pôde ser aceita.';
+      announceSr(optPhotoError.value);
+      return;
+    }
+
+    const plates = Array.isArray(analysis.plates) ? analysis.plates : [];
+    const faces = Array.isArray(analysis.faces) ? analysis.faces : [];
+    const maskedWebp = await blurSensitiveContentAndCompress(optimizedBase64, plates, faces);
+    optionalPhotoDataUrl.value = maskedWebp;
+    pendingRawOptPhoto.value = null;
+    canRetryOptPhotoPrivacy.value = false;
+
+    const parts: string[] = [];
+    if (faces.length > 0) parts.push(`${faces.length} ${faces.length === 1 ? 'rosto' : 'rostos'}`);
+    if (plates.length > 0) parts.push(`${plates.length} ${plates.length === 1 ? 'placa' : 'placas'}`);
+    optPhotoMaskSummary.value =
+      parts.length > 0
+        ? `Filtro de privacidade aplicado (${parts.join(' e ')} ocultado${parts.length > 1 || faces.length + plates.length > 1 ? 's' : ''})`
+        : 'Filtro de privacidade verificado (nenhum rosto ou placa exposto)';
+    announceSr(optPhotoMaskSummary.value);
   } catch {
-    optPhotoError.value = 'Não foi possível ler a imagem selecionada.';
+    optionalPhotoDataUrl.value = '';
+    optPhotoError.value = OPT_PHOTO_PRIVACY_BLOCK_MSG;
+    canRetryOptPhotoPrivacy.value = true;
+    announceSr(optPhotoError.value);
+  } finally {
+    isProcessingOptPhoto.value = false;
   }
 };
 
-const compressPhotoToWebpDataUrl = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('read-failed'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('img-failed'));
-      img.onload = () => {
-        const maxSide = 1200;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return reject(new Error('canvas-failed'));
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/webp', 0.82));
-      };
-      img.src = String(reader.result || '');
-    };
-    reader.readAsDataURL(file);
-  });
+const retryOptionalPhotoPrivacyCheck = async () => {
+  if (!pendingRawOptPhoto.value || isProcessingOptPhoto.value) return;
+  await processOptionalPhotoWithPrivacy(pendingRawOptPhoto.value);
+};
+
+const handleOptionalPhotoChange = async (event: Event) => {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  await processOptionalPhotoWithPrivacy(file);
+};
+
+const handleOptionalCameraPhoto = async (file: File) => {
+  showOptPhotoCamera.value = false;
+  if (!file) return;
+  await processOptionalPhotoWithPrivacy(file);
+};
 
 const goToActionConfirm = async () => {
   noteSubmitted.value = true;
   noteError.value = '';
   actionError.value = '';
+  if (isProcessingOptPhoto.value) return;
+  if (canRetryOptPhotoPrivacy.value && pendingRawOptPhoto.value && !optionalPhotoDataUrl.value) {
+    optPhotoError.value =
+      'Conclua o filtro de privacidade da foto anexada ou clique em “Descartar foto” para publicar sem imagem.';
+    return;
+  }
   if (trimmedNoteLen.value < MIN_ESTABLISHMENT_NOTE_LEN) {
     noteError.value = `Escreva uma nota objetiva com pelo menos ${MIN_ESTABLISHMENT_NOTE_LEN} caracteres explicando o que foi feito.`;
     await nextTick();
@@ -1291,15 +1464,18 @@ const goToActionConfirm = async () => {
 
 const submitAction = async () => {
   const target = selectedIncident.value;
-  if (!target?.id || !activeEstablishmentId.value || isSubmittingAction.value) return;
+  if (!target?.id || !activeEstablishmentId.value || isSubmittingAction.value || isProcessingOptPhoto.value) return;
   isSubmittingAction.value = true;
   actionError.value = '';
   try {
+    const serverPhoto = optionalPhotoDataUrl.value
+      ? await resizeImageForServer(optionalPhotoDataUrl.value)
+      : undefined;
     const updated = await recordEstablishmentActionInFirebase({
       ocorrenciaId: target.id,
       establishmentId: activeEstablishmentId.value,
       nota: actionNote.value,
-      fotoBase64: optionalPhotoDataUrl.value || undefined
+      fotoBase64: serverPhoto
     });
     const idx = incidents.value.findIndex((i) => i.id === updated.id);
     if (idx >= 0) incidents.value[idx] = updated;
@@ -1308,6 +1484,7 @@ const submitAction = async () => {
     selectedIncidentId.value = updated.id || null;
     actionSuccessMsg.value = 'Atuação publicada! A ocorrência agora exibe o selo “Administração atuou” no mapa público.';
     announceSr(actionSuccessMsg.value);
+    emit('data-changed');
   } catch (err: any) {
     actionError.value = err?.message || 'Não foi possível publicar a atuação agora. Tente novamente.';
   } finally {
@@ -1333,6 +1510,7 @@ const submitOutOfScope = async () => {
     selectedIncidentId.value = updated.id || null;
     actionSuccessMsg.value = 'Ocorrência marcada como fora do perímetro. O selo público de notificação foi removido.';
     announceSr(actionSuccessMsg.value);
+    emit('data-changed');
   } catch (err: any) {
     actionError.value = err?.message || 'Não foi possível atualizar a ocorrência.';
   } finally {
@@ -1392,6 +1570,7 @@ const handleSimulateLiveIncident = async () => {
     selectedIncidentId.value = created.id || null;
     resetActionDraft();
     announceSr('Nova ocorrência simulada recebida na fila pendente de hoje.');
+    emit('data-changed');
   } finally {
     isSimulating.value = false;
   }
@@ -2317,14 +2496,106 @@ defineExpose({
 }
 
 .estab-optional-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
   font-size: 0.76rem;
-  color: var(--pp-text-secondary);
+  font-weight: 600;
+  color: var(--pp-green-text);
+}
+
+.estab-opt-photo-triggers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.estab-opt-photo-processing {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 10px;
+  background: var(--pp-surface-alt);
+  border: 1px solid var(--pp-border);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--pp-text-primary);
+}
+
+.estab-spinner-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  border: 2px solid var(--pp-border-strong);
+  border-top-color: var(--pp-accent);
+  animation: estab-spin 0.75s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes estab-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .estab-opt-photo-preview {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.85rem;
+}
+
+.estab-opt-photo-thumb-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  cursor: zoom-in;
+  flex-shrink: 0;
+}
+
+.estab-opt-photo-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.estab-privacy-applied-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  align-self: flex-start;
+  padding: 0.24rem 0.6rem;
+  border-radius: 9999px;
+  background: var(--pp-green-bg);
+  border: 1px solid var(--pp-green-border);
+  color: var(--pp-green-text);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.estab-opt-photo-actions,
+.estab-opt-photo-retry-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.estab-opt-photo-error-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.estab-confirm-photo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.2rem;
 }
 
 .estab-opt-photo-img {
@@ -2333,6 +2604,7 @@ defineExpose({
   object-fit: cover;
   border-radius: 10px;
   border: 1px solid var(--pp-border);
+  display: block;
 }
 
 .estab-primary-action-row {
@@ -2559,6 +2831,12 @@ defineExpose({
 
   .estab-meta-list {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .estab-spinner-dot {
+    animation: none;
   }
 }
 </style>
