@@ -1198,8 +1198,8 @@ const bucketCounts = computed(() => {
 
 const kpis = computed(() => {
   const { pending, acted, expired } = bucketCounts.value;
-  const closedTotal = acted + expired;
-  const slaRatePct = closedTotal > 0 ? Math.round((acted / closedTotal) * 100) : null;
+  const inPerimeterTotal = acted + expired + pending;
+  const slaRatePct = inPerimeterTotal > 0 ? Math.round((acted / inPerimeterTotal) * 100) : null;
 
   let totalRespMs = 0;
   let respCount = 0;

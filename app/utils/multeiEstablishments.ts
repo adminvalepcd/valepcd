@@ -652,7 +652,7 @@ export interface EstablishmentReportBucket {
   pendentesHoje: number;
   /** Marcadas como fora do perímetro */
   foraPerimetro: number;
-  /** % de atuação sobre ocorrências encerradas no perímetro: resolvidas / (resolvidas + naoResolvidas) */
+  /** % de atuação sobre as ocorrências no perímetro: resolvidas / (ocorrencias - foraPerimetro) */
   taxaResolucaoPct: number | null;
 }
 
@@ -747,8 +747,8 @@ function finalizeReportBucket(bucket: EstablishmentReportBucket): EstablishmentR
   bucket.ocorrencias =
     bucket.resolvidas + bucket.naoResolvidas + bucket.pendentesHoje + bucket.foraPerimetro;
   bucket.noPerimetro = bucket.resolvidas + bucket.naoResolvidas + bucket.pendentesHoje;
-  const closed = bucket.resolvidas + bucket.naoResolvidas;
-  bucket.taxaResolucaoPct = closed > 0 ? Math.round((bucket.resolvidas / closed) * 100) : null;
+  bucket.taxaResolucaoPct =
+    bucket.noPerimetro > 0 ? Math.round((bucket.resolvidas / bucket.noPerimetro) * 100) : null;
   return bucket;
 }
 
@@ -875,9 +875,8 @@ export function buildEstablishmentReport(
   const buckets = Array.from(bucketMap.values()).map(finalizeReportBucket);
   const totalOcorrencias = totalResolvidas + totalNaoResolvidas + totalPendentes + totalFora;
   const totalNoPerimetro = totalResolvidas + totalNaoResolvidas + totalPendentes;
-  const totalClosed = totalResolvidas + totalNaoResolvidas;
   const taxaResolucaoPct =
-    totalClosed > 0 ? Math.round((totalResolvidas / totalClosed) * 100) : null;
+    totalNoPerimetro > 0 ? Math.round((totalResolvidas / totalNoPerimetro) * 100) : null;
   const avgResponseMinutes =
     responseCount > 0 ? Math.max(1, Math.round(totalResponseMinutes / responseCount)) : null;
 

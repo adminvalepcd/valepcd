@@ -421,7 +421,7 @@
             >
               <MulteiIcon name="bell" :size="16" />
               <span>
-                A administração do local foi notificada e pode registrar uma atuação até <strong>23:59 de hoje</strong>.
+                A administração do local foi notificada e pode verificar a situação até <strong>23:59 de hoje</strong>.
               </span>
             </div>
 
