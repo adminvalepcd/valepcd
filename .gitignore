@@ -24,3 +24,7 @@ logs
 env.local
 *.local
 !.env.example
+
+# Firebase security rules (publicadas manualmente pelo Console do Firebase)
+firestore.rules
+storage.rules

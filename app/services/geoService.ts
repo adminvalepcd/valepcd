@@ -813,6 +813,9 @@ export interface GeoSearchResult {
   formattedAddress: string;
   latitude: number;
   longitude: number;
+  rua?: string;
+  numero?: string;
+  bairro?: string;
   cidade: string;
   estado: string;
 }
@@ -877,9 +880,29 @@ export async function searchAddresses(query: string): Promise<GeoSearchResult[]>
             if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
 
             const parsed = extractCityAndStateFromText(item.formatted_address || '');
+            const comps = Array.isArray(item.address_components) ? item.address_components : [];
+            const findComp = (types: string[], useShort = false): string => {
+              const found = comps.find((c: any) =>
+                Array.isArray(c?.types) && types.some((t) => c.types.includes(t))
+              );
+              return String((useShort ? found?.short_name : found?.long_name) || '').trim();
+            };
+            const gRua = findComp(['route']);
+            const gNumero = findComp(['street_number']);
+            const gBairro =
+              findComp(['sublocality_level_1', 'sublocality', 'neighborhood']) || parsed.bairro;
+            const gCidade =
+              findComp(['administrative_area_level_2', 'locality']) || parsed.cidade;
+            const gEstado =
+              normalizeState(findComp(['administrative_area_level_1'], true) || findComp(['administrative_area_level_1'])) ||
+              parsed.estado;
+
             const parts = String(item.formatted_address || clean).split(',');
-            const label = parts[0]?.trim() || clean;
-            const sublabel = parts.slice(1).join(',').trim() || [parsed.cidade, parsed.estado].filter(Boolean).join(' • ');
+            const label =
+              (gRua ? [gRua, gNumero].filter(Boolean).join(', ') : parts[0]?.trim()) || clean;
+            const sublabel =
+              [gBairro, gCidade, gEstado].filter(Boolean).join(' • ') ||
+              parts.slice(1).join(',').trim();
 
             return {
               label,
@@ -887,8 +910,11 @@ export async function searchAddresses(query: string): Promise<GeoSearchResult[]>
               formattedAddress: item.formatted_address || label,
               latitude: lat,
               longitude: lng,
-              cidade: parsed.cidade,
-              estado: parsed.estado
+              rua: gRua || undefined,
+              numero: gNumero || undefined,
+              bairro: gBairro || undefined,
+              cidade: gCidade,
+              estado: gEstado
             };
           })
           .filter(Boolean) as GeoSearchResult[];
@@ -920,18 +946,24 @@ export async function searchAddresses(query: string): Promise<GeoSearchResult[]>
             const lng = parseFloat(String(item.lon || ''));
             if (isNaN(lat) || isNaN(lng)) return null;
             const addr = item.address || {};
-            const street = addr.road || addr.street || addr.pedestrian || addr.suburb || '';
-            const number = addr.house_number ? `, ${addr.house_number}` : '';
+            const rawRoad = addr.road || addr.street || addr.pedestrian || addr.footway || '';
+            const street = rawRoad || addr.suburb || '';
+            const houseNumber = String(addr.house_number || '').trim();
+            const number = houseNumber ? `, ${houseNumber}` : '';
+            const suburb = addr.suburb || addr.neighbourhood || addr.quarter || addr.city_district || '';
             const city = addr.city || addr.town || addr.municipality || addr.village || '';
             const state = normalizeState(addr['ISO3166-2-lvl4'] ? String(addr['ISO3166-2-lvl4']).replace(/^BR-/, '') : (addr.state || ''));
             const label = street ? `${street}${number}` : (item.name || city || String(item.display_name || '').split(',')[0]);
-            const sublabel = [addr.suburb !== street ? addr.suburb : '', city, state].filter(Boolean).join(' • ') || String(item.display_name || '');
+            const sublabel = [suburb && suburb !== street ? suburb : '', city, state].filter(Boolean).join(' • ') || String(item.display_name || '');
             return {
               label,
               sublabel,
               formattedAddress: [label, city, state].filter(Boolean).join(' - '),
               latitude: lat,
               longitude: lng,
+              rua: rawRoad || (street !== suburb ? street : ''),
+              numero: houseNumber,
+              bairro: suburb,
               cidade: city,
               estado: state
             };

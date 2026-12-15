@@ -333,7 +333,7 @@
             </div>
           </div>
 
-          <form class="estab-crud-form" novalidate @submit.prevent="handleSave">
+          <form class="estab-crud-form" novalidate @submit.prevent>
             <div class="estab-form-grid">
               <div class="form-field is-span-2">
                 <label for="estab-nome" class="field-label">Nome do estabelecimento *</label>
@@ -550,15 +550,26 @@
                 </button>
               </div>
 
-              <!-- Prévia visual: mapa Google quando disponível, ou grade esquemática de perímetro acessível -->
+              <!-- Prévia visual: mapa Google interativo (com satélite, marcador arrastável e círculo real) ou grade esquemática de fallback -->
               <div class="estab-map-preview-stage">
-                <div
-                  v-if="isGoogleMapReady"
-                  ref="googleMapElRef"
-                  class="estab-google-map-canvas"
-                  role="application"
-                  aria-label="Mapa interativo do perímetro do estabelecimento. Arraste o marcador para ajustar o centro."
-                ></div>
+                <template v-if="isGoogleMapReady">
+                  <div
+                    ref="googleMapElRef"
+                    class="estab-google-map-canvas"
+                    role="application"
+                    aria-label="Mapa interativo do perímetro do estabelecimento. Arraste o marcador ou clique no mapa para ajustar o centro."
+                  ></div>
+                  <div class="estab-schematic-caption">
+                    <span>
+                      Arraste o marcador ou clique no mapa · Raio: <strong>{{ form.raio_metros }} m</strong> (+ 75 m se o endereço bater)
+                    </span>
+                    <span class="estab-coords-mono tabular-nums">{{ formatCoordPair }}</span>
+                  </div>
+                </template>
+
+                <div v-else-if="isLoadingGoogleMap" class="estab-map-loading-state" role="status">
+                  <span>Carregando mapa interativo para ajustar o perímetro...</span>
+                </div>
 
                 <figure v-else class="estab-schematic-figure">
                   <svg
@@ -700,9 +711,10 @@
 
             <div class="estab-form-actions">
               <button
-                type="submit"
+                type="button"
                 class="btn-save-user"
                 :disabled="isSaving"
+                @click="handleSave"
               >
                 <PanelIcon name="save" :size="16" />
                 <span>
@@ -726,7 +738,12 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { BRAZIL_STATES } from '~/services/ibgeService';
-import { searchAddresses, type GeoSearchResult } from '~/services/geoService';
+import {
+  searchAddresses,
+  getAddressDetailsFromCoords,
+  normalizeState,
+  type GeoSearchResult
+} from '~/services/geoService';
 import {
   fetchEstablishmentsFromFirebase,
   createEstablishmentInFirebase,
@@ -910,32 +927,132 @@ const schematicCircleRadiusPx = computed(() => {
   return Math.round((r / ESTABLISHMENT_RADIUS_MAX_M) * 78);
 });
 
-// Mapa Google opcional (usa API já carregada na página quando disponível; caso contrário usa prévia esquemática SVG)
+// Mapa Google interativo (carrega a API sob demanda usando a mesma chave pública do Multei; cai na prévia SVG só se indisponível)
+const runtimeConfig = useRuntimeConfig();
+const GOOGLE_MAPS_CALLBACK = '__multeiGoogleMapsInit';
 const isGoogleMapReady = ref(false);
+const isLoadingGoogleMap = ref(false);
 let gMap: any = null;
 let gMarker: any = null;
 let gCircle: any = null;
+let geoApplySeq = 0;
 
-const syncGoogleMapOverlay = () => {
+const loadGoogleMapsApi = (): Promise<void> => {
+  if (typeof window === 'undefined') return Promise.reject(new Error('SSR'));
+  const win = window as any;
+
+  const ensureMapLibraries = async () => {
+    const g = win.google?.maps;
+    if (!g) throw new Error('Google Maps indisponível.');
+    if ((!g.Map || !g.Circle) && typeof g.importLibrary === 'function') {
+      await g.importLibrary('maps');
+    }
+    if (!g.Marker && typeof g.importLibrary === 'function') {
+      await g.importLibrary('marker').catch(() => {});
+    }
+  };
+
+  if (win.google?.maps) {
+    return ensureMapLibraries();
+  }
+
+  if (win.__googleMapsLoaderPromise) {
+    return Promise.resolve(win.__googleMapsLoaderPromise).then(ensureMapLibraries);
+  }
+
+  const apiKey = String(runtimeConfig.public.googleMapsApiKey || '').trim();
+  if (!apiKey) {
+    return Promise.reject(new Error('Chave do Google Maps não configurada neste ambiente.'));
+  }
+
+  win.__googleMapsLoaderPromise = new Promise<void>((resolve, reject) => {
+    const existingScript = document.getElementById('google-maps-script') as HTMLScriptElement | null;
+    if (existingScript) {
+      const checkInterval = window.setInterval(() => {
+        if (win.google?.maps) {
+          window.clearInterval(checkInterval);
+          resolve();
+        }
+      }, 100);
+      window.setTimeout(() => {
+        window.clearInterval(checkInterval);
+        if (win.google?.maps) resolve();
+        else reject(new Error('Tempo esgotado ao carregar o Google Maps.'));
+      }, 12000);
+      return;
+    }
+
+    win[GOOGLE_MAPS_CALLBACK] = () => {
+      delete win[GOOGLE_MAPS_CALLBACK];
+      resolve();
+    };
+    const script = document.createElement('script');
+    script.id = 'google-maps-script';
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=geocoding&v=quarterly&loading=async&callback=${GOOGLE_MAPS_CALLBACK}`;
+    script.async = true;
+    script.onerror = () => {
+      win.__googleMapsLoaderPromise = null;
+      reject(new Error('Não foi possível carregar o Google Maps.'));
+    };
+    document.head.appendChild(script);
+  });
+
+  return Promise.resolve(win.__googleMapsLoaderPromise).then(ensureMapLibraries);
+};
+
+const fitCircleBounds = () => {
+  if (!gMap || !gCircle) return;
+  const bounds = gCircle.getBounds?.();
+  if (!bounds) return;
+  gMap.fitBounds(bounds, 28);
+  const g = (window as any).google?.maps;
+  if (g?.event?.addListenerOnce) {
+    g.event.addListenerOnce(gMap, 'idle', () => {
+      const z = gMap?.getZoom?.();
+      if (typeof z === 'number' && z > 18) gMap.setZoom(18);
+    });
+  }
+};
+
+const syncGoogleMapOverlay = (fitBounds = false) => {
   if (!gMap || !gMarker || !gCircle) return;
   if (!hasPanelCoords(form.value.latitude, form.value.longitude)) return;
   const pos = { lat: Number(form.value.latitude), lng: Number(form.value.longitude) };
   gMarker.setPosition(pos);
   gCircle.setCenter(pos);
   gCircle.setRadius(clampEstablishmentRadius(form.value.raio_metros));
-  gMap.panTo(pos);
+  if (fitBounds) {
+    fitCircleBounds();
+  } else {
+    gMap.panTo(pos);
+  }
 };
 
 const tryMountGoogleMap = async () => {
-  if (typeof window === 'undefined') return;
-  const g = (window as any).google?.maps;
-  if (!g?.Map || !g?.Marker || !g?.Circle) {
+  if (typeof window === 'undefined' || !props.active) return;
+  if (!gMap && !isGoogleMapReady.value) {
+    isLoadingGoogleMap.value = true;
+  }
+  try {
+    await loadGoogleMapsApi();
+  } catch {
+    isLoadingGoogleMap.value = false;
     isGoogleMapReady.value = false;
     return;
   }
+
+  const g = (window as any).google?.maps;
+  if (!g?.Map || !g?.Marker || !g?.Circle) {
+    isLoadingGoogleMap.value = false;
+    isGoogleMapReady.value = false;
+    return;
+  }
+
   isGoogleMapReady.value = true;
+  isLoadingGoogleMap.value = false;
   await nextTick();
   if (!googleMapElRef.value) return;
+
   const center = hasPanelCoords(form.value.latitude, form.value.longitude)
     ? { lat: Number(form.value.latitude), lng: Number(form.value.longitude) }
     : { lat: MOCK_BH_DEFAULT_CENTER.latitude, lng: MOCK_BH_DEFAULT_CENTER.longitude };
@@ -944,7 +1061,10 @@ const tryMountGoogleMap = async () => {
     gMap = new g.Map(googleMapElRef.value, {
       center,
       zoom: 16,
-      mapTypeControl: false,
+      mapTypeControl: true,
+      mapTypeControlOptions: {
+        position: g.ControlPosition?.TOP_RIGHT
+      },
       streetViewControl: false,
       fullscreenControl: false
     });
@@ -956,7 +1076,7 @@ const tryMountGoogleMap = async () => {
       fillColor: '#86007D',
       fillOpacity: 0.16,
       strokeColor: '#86007D',
-      strokeOpacity: 0.8,
+      strokeOpacity: 0.85,
       strokeWeight: 2
     });
     gMarker.addListener('dragend', () => {
@@ -972,15 +1092,24 @@ const tryMountGoogleMap = async () => {
       form.value.longitude = Number(evt.latLng.lng().toFixed(6));
       fieldErrors.value.coords = '';
     });
+    fitCircleBounds();
   } else {
-    syncGoogleMapOverlay();
+    g.event?.trigger?.(gMap, 'resize');
+    syncGoogleMapOverlay(true);
   }
 };
 
 watch(
-  () => [form.value.latitude, form.value.longitude, form.value.raio_metros],
+  () => [form.value.latitude, form.value.longitude],
   () => {
-    syncGoogleMapOverlay();
+    syncGoogleMapOverlay(false);
+  }
+);
+
+watch(
+  () => form.value.raio_metros,
+  () => {
+    syncGoogleMapOverlay(true);
   }
 );
 
@@ -998,6 +1127,7 @@ const openMobileDetail = async () => {
   if (!isMobile.value) return;
   mobileDetailOpen.value = true;
   await nextTick();
+  void tryMountGoogleMap();
   formHeadingRef.value?.focus();
 };
 
@@ -1033,6 +1163,7 @@ const ensureLoaded = async () => {
 };
 
 const startCreate = (opts?: { openDetail?: boolean }) => {
+  geoApplySeq++;
   formMode.value = 'create';
   editingId.value = null;
   estabPendingDelete.value = null;
@@ -1046,10 +1177,16 @@ const startCreate = (opts?: { openDetail?: boolean }) => {
   const empty = createEmptyForm();
   form.value = empty;
   setSnapshot(empty);
+  if (gMap) {
+    void nextTick(() => syncGoogleMapOverlay(true));
+  } else if (props.active) {
+    void tryMountGoogleMap();
+  }
   if (opts?.openDetail) void openMobileDetail();
 };
 
 const selectForEdit = (est: PartnerEstablishment, opts?: { openDetail?: boolean }) => {
+  geoApplySeq++;
   formMode.value = 'edit';
   editingId.value = est.id;
   estabPendingDelete.value = null;
@@ -1077,6 +1214,11 @@ const selectForEdit = (est: PartnerEstablishment, opts?: { openDetail?: boolean 
   form.value = next;
   setSnapshot(next);
   geoQuery.value = [est.endereco, est.bairro, est.cidade].filter(Boolean).join(', ');
+  if (gMap) {
+    void nextTick(() => syncGoogleMapOverlay(true));
+  } else if (props.active) {
+    void tryMountGoogleMap();
+  }
   if (opts?.openDetail) void openMobileDetail();
 };
 
@@ -1136,22 +1278,65 @@ const handleGeoSearch = async () => {
   }
 };
 
-const applyGeoResult = (item: GeoSearchResult) => {
-  const street = [item.rua, item.numero].filter(Boolean).join(', ').trim() || item.label.split(',')[0]?.trim() || '';
+const applyGeoResult = async (item: GeoSearchResult) => {
+  const seq = ++geoApplySeq;
+  const labelParts = String(item.label || '')
+    .split(' - ')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const streetFromFields = [item.rua, item.numero].filter(Boolean).join(', ').trim();
+  const street = streetFromFields || labelParts[0] || '';
+  const bairroFromLabel = labelParts.length > 1 ? labelParts[1] : '';
+  const initialBairro = String(item.bairro || '').trim() || bairroFromLabel;
+
   if (street) form.value.endereco = street;
-  if (item.bairro) form.value.bairro = item.bairro;
+  form.value.bairro = initialBairro;
   if (item.estado) {
-    const uf = item.estado.trim().toUpperCase();
+    const uf = (normalizeState(item.estado) || item.estado).trim().toUpperCase();
     if ((BRAZIL_STATES as readonly string[]).includes(uf)) {
       form.value.estado = uf;
     }
   }
   if (item.cidade) form.value.cidade = item.cidade;
-  form.value.latitude = Number(Number(item.latitude).toFixed(6));
-  form.value.longitude = Number(Number(item.longitude).toFixed(6));
+
+  const lat = Number(Number(item.latitude).toFixed(6));
+  const lng = Number(Number(item.longitude).toFixed(6));
+  form.value.latitude = lat;
+  form.value.longitude = lng;
   geoResults.value = [];
   clearFieldErrors();
   announceSr(`Localização definida para ${form.value.endereco || item.label}.`);
+
+  if (gMap) {
+    void nextTick(() => syncGoogleMapOverlay(true));
+  } else {
+    void tryMountGoogleMap();
+  }
+
+  // Se o provedor de busca não retornou o bairro (ou cidade/UF/rua), complementa via geocodificação reversa
+  if (!form.value.bairro || !form.value.cidade || !form.value.estado || !form.value.endereco) {
+    try {
+      const details = await getAddressDetailsFromCoords(lat, lng);
+      if (seq !== geoApplySeq) return;
+      if (!form.value.bairro && details.bairro) {
+        form.value.bairro = details.bairro;
+      }
+      if (!form.value.endereco && details.rua) {
+        form.value.endereco = details.rua;
+      }
+      if (!form.value.estado && details.estado) {
+        const uf = (normalizeState(details.estado) || details.estado).trim().toUpperCase();
+        if ((BRAZIL_STATES as readonly string[]).includes(uf)) {
+          form.value.estado = uf;
+        }
+      }
+      if (!form.value.cidade && details.cidade) {
+        form.value.cidade = details.cidade;
+      }
+    } catch {
+      // Fallback silencioso: usuário pode preencher manualmente se desejar
+    }
+  }
 };
 
 const validateForm = async (): Promise<boolean> => {
@@ -1310,6 +1495,11 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   unregisterDirty?.();
+  gMarker?.setMap?.(null);
+  gCircle?.setMap?.(null);
+  gMap = null;
+  gMarker = null;
+  gCircle = null;
 });
 
 defineExpose({
@@ -1919,7 +2109,18 @@ defineExpose({
 
 .estab-google-map-canvas {
   width: 100%;
-  height: 210px;
+  height: 300px;
+}
+
+.estab-map-loading-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  padding: 1rem;
+  text-align: center;
+  font-size: 0.86rem;
+  color: var(--pp-text-secondary);
 }
 
 .estab-schematic-figure {

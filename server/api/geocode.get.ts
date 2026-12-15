@@ -131,9 +131,11 @@ export default defineEventHandler(async (event) => {
               if (isNaN(itemLat) || isNaN(itemLng)) return null;
 
               const addr = item.address || {};
-              const street = addr.road || addr.street || addr.pedestrian || addr.footway || addr.suburb || addr.amenity || addr.shop || '';
-              const number = addr.house_number ? `, ${addr.house_number}` : '';
-              const suburb = addr.suburb || addr.neighbourhood || addr.city_district || '';
+              const rawRoad = addr.road || addr.street || addr.pedestrian || addr.footway || '';
+              const street = rawRoad || addr.suburb || addr.amenity || addr.shop || '';
+              const houseNumber = extractCleanStreetNumber(addr.house_number || '');
+              const number = houseNumber ? `, ${houseNumber}` : '';
+              const suburb = addr.suburb || addr.neighbourhood || addr.quarter || addr.city_district || '';
               let itemCity = addr.city || addr.town || addr.municipality || addr.village || addr.county || '';
               let itemState = '';
               if (addr['ISO3166-2-lvl4']) {
@@ -167,6 +169,9 @@ export default defineEventHandler(async (event) => {
                 formattedAddress: [label, itemCity, itemState].filter(Boolean).join(' - '),
                 latitude: itemLat,
                 longitude: itemLng,
+                rua: rawRoad || (street !== suburb ? street : ''),
+                numero: houseNumber,
+                bairro: suburb,
                 cidade: itemCity,
                 estado: itemState,
                 type: item.type || item.class || ''
@@ -215,6 +220,9 @@ export default defineEventHandler(async (event) => {
               formattedAddress: [streetWithNum, suburb, itemCity, itemState].filter(Boolean).join(' - ') || String(cand.address || ''),
               latitude: cLat,
               longitude: cLng,
+              rua: parsedArc.street || '',
+              numero: parsedArc.number || '',
+              bairro: suburb,
               cidade: itemCity,
               estado: itemState,
               type: String(attrs.Addr_type || 'address')
