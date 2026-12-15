@@ -1,5 +1,9 @@
 import { inject, provide, type ComputedRef, type InjectionKey, type Ref } from 'vue';
-import type { MulteiPanelUserProfile } from '~/services/firebaseService';
+import type {
+  IncidentNatureza,
+  IncidentVerificacao,
+  MulteiPanelUserProfile
+} from '~/services/firebaseService';
 import type { PanelIconName } from '~/components/multei/panel/PanelIcon.vue';
 import type { ResolutionAlertDispatchResult } from '~/services/multeiResolutionAlerts';
 
@@ -102,27 +106,47 @@ export const getPanelCategoryMeta = (natureza?: unknown): PanelCategoryMeta => {
   };
 };
 
+export const INCIDENT_NATUREZA_OPTIONS: ReadonlyArray<{ value: IncidentNatureza; label: string }> = [
+  { value: 'infracao_veicular', label: 'Infração de trânsito' },
+  { value: 'urbana', label: 'Mobilidade urbana' }
+];
+
+export const INCIDENT_VERIFICACAO_OPTIONS: ReadonlyArray<{ value: IncidentVerificacao; label: string }> = [
+  { value: '', label: 'Não especificado' },
+  { value: 'exclusiva', label: 'Vaga exclusiva' },
+  { value: 'transferencia', label: 'Área de transferência obstruída' },
+  { value: 'pedestre', label: 'Faixa de pedestres' },
+  { value: 'rampa', label: 'Rampa obstruída' }
+];
+
+export const formatPanelVerificacao = (verificacao?: unknown): string => {
+  const ver = normalizePanelSearch(verificacao);
+  if (!ver) return '';
+  const verMap: Record<string, string> = {
+    exclusiva: 'Vaga exclusiva',
+    'vaga exclusiva': 'Vaga exclusiva',
+    transferencia: 'Área de transferência obstruída',
+    pedestre: 'Faixa de pedestres',
+    'faixa de pedestres': 'Faixa de pedestres',
+    rampa: 'Rampa obstruída',
+    'rampa obstruida': 'Rampa obstruída'
+  };
+  return verMap[ver] || String(verificacao).trim();
+};
+
 /** Traduz classificação de origem da foto (A/B/C) e enquadramento da IA para texto humano (F28). */
 export const formatPanelClassification = (classificacao?: unknown, verificacao?: unknown): string => {
   const cls = String(classificacao ?? '').trim().toUpperCase();
-  const ver = normalizePanelSearch(verificacao);
 
   const clsMap: Record<string, string> = {
     A: 'Classe A (câmera no local ou EXIF recente e próximo)',
     B: 'Classe B (EXIF parcial ou número ajustado manualmente)',
     C: 'Classe C (galeria sem EXIF recente e próximo)'
   };
-  const verMap: Record<string, string> = {
-    exclusiva: 'Vaga exclusiva',
-    'vaga exclusiva': 'Vaga exclusiva',
-    transferencia: 'Área de transferência obstruída',
-    pedestre: 'Faixa de pedestres',
-    'faixa de pedestres': 'Faixa de pedestres'
-  };
 
   const parts = [
     cls ? clsMap[cls] || `Classe ${cls}` : '',
-    ver ? verMap[ver] || String(verificacao).trim() : ''
+    formatPanelVerificacao(verificacao)
   ].filter(Boolean);
 
   return parts.length > 0 ? parts.join(' · ') : 'Registro padrão';

@@ -44,6 +44,8 @@ import {
   type CreatePanelUserPayload,
   type UpdatePanelUserPayload,
   type ReportedIncidentPanelItem,
+  type IncidentNatureza,
+  type IncidentVerificacao,
   type ReportHistoryEntry,
   type ReportReviewDecision,
   type MulteiStats,
@@ -3412,6 +3414,69 @@ export async function mockUpdateIncidentAddressInFirebase(params: {
   }
   persistMockStore(store);
   return { ...params.address, endereco_corrigido_em: nowIso };
+}
+
+/** Mock de `updateIncidentTypeInFirebase` (tipo já validado pela função real). */
+export async function mockUpdateIncidentTypeInFirebase(params: {
+  item: Pick<
+    ReportedIncidentPanelItem,
+    'id' | 'ocorrenciaId' | 'legacyDocIds' | 'cidade' | 'estado' | 'bairro' | 'rua'
+  >;
+  type: { natureza: IncidentNatureza; verificacao: IncidentVerificacao };
+  editorLabel?: string;
+}): Promise<{ natureza: IncidentNatureza; verificacao: IncidentVerificacao; tipo_corrigido_em: string }> {
+  const session = getValidMockSession();
+  if (!session?.profile || session.profile.role !== 'admin' || session.profile.ativo === false) {
+    const err = new Error('Ação permitida apenas para administradores.') as Error & { code?: string };
+    err.code = 'PERMISSION_DENIED';
+    throw err;
+  }
+  const ocorrenciaId = String(params.item.ocorrenciaId || params.item.id || '').trim();
+  if (!ocorrenciaId || ocorrenciaId.includes('/')) {
+    throw new Error('ID da ocorrência inválido para correção de tipo.');
+  }
+  const store = getMockStore();
+  const nowIso = new Date().toISOString();
+  const payload = {
+    natureza: params.type.natureza,
+    verificacao: params.type.verificacao,
+    tipo_corrigido_em: nowIso,
+    tipo_corrigido_por: String(params.editorLabel || '').trim().slice(0, 200)
+  };
+  let updatedAny = false;
+  if (store.ocorrencias[ocorrenciaId]) {
+    store.ocorrencias[ocorrenciaId] = { ...store.ocorrencias[ocorrenciaId], ...payload };
+    updatedAny = true;
+  }
+  for (const docId of [params.item.id, ocorrenciaId, ...(params.item.legacyDocIds || [])]) {
+    if (docId && store.reportadas[docId]) {
+      store.reportadas[docId] = { ...store.reportadas[docId], ...payload };
+      updatedAny = true;
+    }
+  }
+  if (!updatedAny) {
+    const err = new Error('Ocorrência não encontrada para atualização de tipo.') as Error & {
+      code?: string;
+    };
+    err.code = 'NOT_FOUND';
+    throw err;
+  }
+  if (store.resolvidos[ocorrenciaId]) {
+    store.resolvidos[ocorrenciaId] = { ...store.resolvidos[ocorrenciaId], ...payload };
+  }
+  store.estatisticas = computeStatsFromRecords(store.ocorrencias, store.resolvidos);
+  persistMockStore(store);
+  notifyMockStatsSubscribers(store.estatisticas);
+  void notifyMulteiLiveDelta('denunciasPainel', 1, {
+    cidade: String(params.item.cidade || ''),
+    estado: String(params.item.estado || ''),
+    bairro: String(params.item.bairro || ''),
+    rua: String(params.item.rua || ''),
+    natureza: params.type.natureza,
+    ocorrenciaId,
+    action: 'revisao'
+  });
+  return { ...params.type, tipo_corrigido_em: nowIso };
 }
 
 // =============================================================================

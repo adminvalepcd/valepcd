@@ -72,7 +72,7 @@ export interface ReportedIncident {
   rua?: string;
   bairro?: string;
   classificacao?: 'A' | 'B' | 'C' | string;
-  verificacao?: 'exclusiva' | 'transferencia' | 'pedestre' | '' | string;
+  verificacao?: 'exclusiva' | 'transferencia' | 'pedestre' | 'rampa' | '' | string;
   description?: string;
   ativo?: boolean;
   motivo_denuncia?: string;

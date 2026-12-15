@@ -14,15 +14,20 @@ export interface SheetRowPayload {
   rua?: string;
   bairro?: string;
   classificacao?: 'A' | 'B' | 'C' | string;
-  verificacao?: 'exclusiva' | 'transferencia' | 'pedestre' | '' | string;
+  verificacao?: 'exclusiva' | 'transferencia' | 'pedestre' | 'rampa' | '' | string;
 }
 
-export function normalizeVerificacao(raw?: unknown): 'exclusiva' | 'transferencia' | 'pedestre' | '' {
+export function normalizeVerificacao(
+  raw?: unknown
+): 'exclusiva' | 'transferencia' | 'pedestre' | 'rampa' | '' {
   if (!raw) return '';
   const v = String(raw).trim().toLowerCase();
   if (!v) return '';
   if (v.includes('transfer') || v.includes('zebrad')) {
     return 'transferencia';
+  }
+  if (v.includes('rampa') || v.includes('rebaix')) {
+    return 'rampa';
   }
   if (v.includes('exclusiv') || v.includes('vaga') || v.includes('acess') || v.includes('cadeira')) {
     return 'exclusiva';

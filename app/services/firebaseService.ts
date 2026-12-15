@@ -100,6 +100,7 @@ import {
   mockSubscribePanelChanges,
   mockRequestPanelPasswordReset,
   mockUpdateIncidentAddressInFirebase,
+  mockUpdateIncidentTypeInFirebase,
   mockFetchEstablishmentsFromFirebase,
   mockFetchActiveEstablishmentsForMatching,
   mockFetchEstablishmentByIdFromFirebase,
@@ -468,7 +469,7 @@ export interface SaveFirebaseIncidentPayload {
   rua?: string;
   bairro?: string;
   classificacao?: 'A' | 'B' | 'C' | string;
-  verificacao?: 'exclusiva' | 'transferencia' | 'pedestre' | '' | string;
+  verificacao?: 'exclusiva' | 'transferencia' | 'pedestre' | 'rampa' | '' | string;
   natureza?: string;
   descricao?: string;
   possivel_duplicidade?: boolean;
@@ -481,12 +482,17 @@ export interface SaveFirebaseIncidentPayload {
   estabelecimento_recusado_id?: string;
 }
 
-export function normalizeVerificacao(raw?: unknown): 'exclusiva' | 'transferencia' | 'pedestre' | '' {
+export function normalizeVerificacao(
+  raw?: unknown
+): 'exclusiva' | 'transferencia' | 'pedestre' | 'rampa' | '' {
   if (!raw) return '';
   const v = String(raw).trim().toLowerCase();
   if (!v) return '';
   if (v.includes('transfer') || v.includes('zebrad')) {
     return 'transferencia';
+  }
+  if (v.includes('rampa') || v.includes('rebaix')) {
+    return 'rampa';
   }
   if (v.includes('exclusiv') || v.includes('vaga') || v.includes('acess') || v.includes('cadeira')) {
     return 'exclusiva';
@@ -4695,23 +4701,273 @@ export async function updateIncidentAddressInFirebase(params: {
   } catch {}
 
   // 3. Caches locais do mapa refletem o novo endereço imediatamente
-  if (typeof window !== 'undefined') {
-    const patch = (inc: ReportedIncident): ReportedIncident =>
-      inc.id === ocorrenciaId
-        ? ({ ...inc, ...address, description: [address.rua, address.bairro, address.cidade, address.estado].filter(Boolean).join(' - ') } as ReportedIncident)
-        : inc;
-    try {
-      const cached = loadIncidentsFromLocalCache().map(patch);
-      localStorage.setItem('multei_cached_incidents', JSON.stringify(cached));
-    } catch {}
-    try {
-      saveRegionCacheEntries(
-        loadRegionCacheEntries().map((entry) => ({ ...entry, incidents: (entry.incidents || []).map(patch) }))
-      );
-    } catch {}
-  }
+  patchIncidentInLocalCaches(ocorrenciaId, (inc) => ({
+    ...inc,
+    ...address,
+    description: [address.rua, address.bairro, address.cidade, address.estado].filter(Boolean).join(' - ')
+  }));
 
   return { ...address, endereco_corrigido_em: nowIso };
+}
+
+function patchIncidentInLocalCaches(
+  ocorrenciaId: string,
+  patchItem: (inc: ReportedIncident) => ReportedIncident
+): void {
+  if (typeof window === 'undefined') return;
+  const patch = (inc: ReportedIncident): ReportedIncident =>
+    inc.id === ocorrenciaId ? patchItem(inc) : inc;
+  try {
+    const cached = loadIncidentsFromLocalCache().map(patch);
+    localStorage.setItem('multei_cached_incidents', JSON.stringify(cached));
+  } catch {}
+  try {
+    saveRegionCacheEntries(
+      loadRegionCacheEntries().map((entry) => ({ ...entry, incidents: (entry.incidents || []).map(patch) }))
+    );
+  } catch {}
+}
+
+export type IncidentNatureza = 'infracao_veicular' | 'urbana';
+export type IncidentVerificacao = 'exclusiva' | 'transferencia' | 'pedestre' | 'rampa' | '';
+
+export interface IncidentTypeInput {
+  natureza: IncidentNatureza;
+  verificacao?: IncidentVerificacao | string;
+}
+
+const ALLOWED_INCIDENT_NATUREZAS: ReadonlySet<string> = new Set<IncidentNatureza>([
+  'infracao_veicular',
+  'urbana'
+]);
+const ALLOWED_INCIDENT_VERIFICACOES: ReadonlySet<string> = new Set<IncidentVerificacao>([
+  '',
+  'exclusiva',
+  'transferencia',
+  'pedestre',
+  'rampa'
+]);
+
+/**
+ * Valida e normaliza o tipo de ocorrência (e enquadramento opcional de trânsito) contra allow-lists
+ * estritas. Lança erro com `code = 'INVALID_TYPE'` quando o valor não é permitido.
+ */
+export function sanitizeIncidentTypeInput(input: Partial<IncidentTypeInput>): {
+  natureza: IncidentNatureza;
+  verificacao: IncidentVerificacao;
+} {
+  const fail = (message: string) => {
+    const err = new Error(message) as Error & { code?: string };
+    err.code = 'INVALID_TYPE';
+    return err;
+  };
+  const rawNatureza = typeof input.natureza === 'string' ? input.natureza.trim() : '';
+  if (!ALLOWED_INCIDENT_NATUREZAS.has(rawNatureza)) {
+    throw fail('Selecione um tipo de ocorrência válido.');
+  }
+  const natureza = rawNatureza as IncidentNatureza;
+  if (natureza === 'urbana') {
+    return { natureza, verificacao: '' };
+  }
+  const rawVerificacao =
+    input.verificacao === undefined || input.verificacao === null
+      ? ''
+      : typeof input.verificacao === 'string'
+        ? input.verificacao.trim()
+        : '__invalid__';
+  if (!ALLOWED_INCIDENT_VERIFICACOES.has(rawVerificacao)) {
+    throw fail('Selecione um tipo de infração válido.');
+  }
+  return { natureza, verificacao: rawVerificacao as IncidentVerificacao };
+}
+
+/**
+ * Moderação (admin) corrige o tipo de ocorrência (`natureza` e, quando trânsito, `verificacao`)
+ * no próprio registro, sem duplicar: atualiza `ocorrencias/{id}`, os documentos de `reportadas`
+ * e `resolvidos` ligados a ela, ajusta `estatisticas/resumo` quando a ocorrência já está
+ * contabilizada e sincroniza os caches locais do mapa. Grava trilha de auditoria.
+ */
+export async function updateIncidentTypeInFirebase(params: {
+  item: Pick<
+    ReportedIncidentPanelItem,
+    | 'id'
+    | 'ocorrenciaId'
+    | 'legacyDocIds'
+    | 'natureza'
+    | 'verificacao'
+    | 'ativo'
+    | 'possivel_duplicidade'
+    | 'cidade'
+    | 'estado'
+    | 'bairro'
+    | 'rua'
+  >;
+  type: Partial<IncidentTypeInput>;
+  editorLabel?: string;
+}): Promise<{ natureza: IncidentNatureza; verificacao: IncidentVerificacao; tipo_corrigido_em: string }> {
+  const sanitized = sanitizeIncidentTypeInput(params.type);
+  if (isFirebaseMockEnabled()) {
+    return mockUpdateIncidentTypeInFirebase({ ...params, type: sanitized });
+  }
+  const ocorrenciaId = String(params.item.ocorrenciaId || params.item.id || '').trim();
+  if (!ocorrenciaId || ocorrenciaId.includes('/')) {
+    throw new Error('ID da ocorrência inválido para correção de tipo.');
+  }
+
+  const { db, auth } = getFirebaseServices();
+  // TODO(security): seguindo `updateIncidentAddressInFirebase` e `reviewReportedIncidentInFirebase`,
+  // a escrita vai direto ao Firestore via Firebase SDK autenticado; a verificação de papel `admin`
+  // no servidor depende das Firestore Security Rules. Abaixo garantimos fail-closed sem sessão ativa.
+  if (!auth?.currentUser) {
+    const err = new Error('Sessão administrativa expirada. Faça login novamente no painel.') as Error & {
+      code?: string;
+    };
+    err.code = 'PERMISSION_DENIED';
+    throw err;
+  }
+
+  const ocorrenciaRef = doc(db, OCORRENCIAS_COLLECTION, ocorrenciaId);
+  const ocorrenciaSnap = await getDoc(ocorrenciaRef);
+  const hasOcorrencia = ocorrenciaSnap.exists();
+  const ocData = hasOcorrencia ? ocorrenciaSnap.data() || {} : null;
+
+  const previousNatureza: IncidentNatureza =
+    (hasOcorrencia ? String(ocData?.natureza || '').trim() : String(params.item.natureza || '').trim()) ===
+    'urbana'
+      ? 'urbana'
+      : 'infracao_veicular';
+  const previousVerificacao: IncidentVerificacao = hasOcorrencia
+    ? normalizeVerificacao(ocData?.verificacao ?? ocData?.verification)
+    : normalizeVerificacao(params.item.verificacao);
+
+  const itemNatureza: IncidentNatureza =
+    String(params.item.natureza || '').trim() === 'urbana' ? 'urbana' : 'infracao_veicular';
+  const itemVerificacao: IncidentVerificacao = normalizeVerificacao(params.item.verificacao);
+
+  const nowIso = new Date().toISOString();
+  const naturezaChanged = previousNatureza !== sanitized.natureza;
+  const verificacaoChanged = previousVerificacao !== sanitized.verificacao;
+  if (
+    hasOcorrencia &&
+    !naturezaChanged &&
+    !verificacaoChanged &&
+    itemNatureza === sanitized.natureza &&
+    itemVerificacao === sanitized.verificacao
+  ) {
+    return { ...sanitized, tipo_corrigido_em: nowIso };
+  }
+
+  const wasActive = hasOcorrencia
+    ? ocData?.ativo !== undefined && ocData?.ativo !== ''
+      ? ocData.ativo === true || String(ocData.ativo).toLowerCase() === 'true'
+      : true
+    : Boolean(params.item.ativo);
+  const wasPossivelDuplicidade = Boolean(
+    hasOcorrencia
+      ? ocData?.possivel_duplicidade === true ||
+          String(ocData.possivel_duplicidade).toLowerCase() === 'true'
+      : params.item.possivel_duplicidade
+  );
+  const isCountedInStats = wasActive && !wasPossivelDuplicidade;
+
+  const editor = cleanAddressText(params.editorLabel, 200);
+  const payload = {
+    natureza: sanitized.natureza,
+    verificacao: sanitized.verificacao,
+    tipo_corrigido_em: nowIso,
+    tipo_corrigido_por: editor
+  };
+
+  let updatedAnyDoc = false;
+  // 1. Documento principal da ocorrência (sem criar documento fantasma se não existir)
+  if (hasOcorrencia) {
+    await setDoc(ocorrenciaRef, payload, { merge: true });
+    updatedAnyDoc = true;
+  }
+
+  // 2. Cópias ligadas: reportadas (inclui IDs legados) e resolvidos, se existir
+  const reportDocIds = Array.from(
+    new Set(
+      [params.item.id, ocorrenciaId, ...(params.item.legacyDocIds || [])]
+        .map((v) => String(v || '').trim())
+        .filter((v) => v && !v.includes('/'))
+    )
+  );
+  const reportResults = await Promise.all(
+    reportDocIds.map(async (docId) => {
+      try {
+        const ref = doc(db, REPORTADAS_COLLECTION, docId);
+        const snap = await getDoc(ref);
+        if (snap.exists()) {
+          await setDoc(ref, payload, { merge: true });
+          return true;
+        }
+      } catch {}
+      return false;
+    })
+  );
+  if (reportResults.some(Boolean)) updatedAnyDoc = true;
+
+  if (!updatedAnyDoc) {
+    const err = new Error('Ocorrência não encontrada para atualização de tipo.') as Error & {
+      code?: string;
+    };
+    err.code = 'NOT_FOUND';
+    throw err;
+  }
+
+  try {
+    const resolvedRef = doc(db, RESOLVIDOS_COLLECTION, ocorrenciaId);
+    const resolvedSnap = await getDoc(resolvedRef);
+    if (resolvedSnap.exists()) await setDoc(resolvedRef, payload, { merge: true });
+  } catch {}
+
+  // 3. Ajusta contadores por categoria sem alterar totalGeral quando já contabilizada
+  if (naturezaChanged && isCountedInStats) {
+    const infracoesTransitoDelta = sanitized.natureza === 'urbana' ? -1 : 1;
+    const mobilidadeUrbanaDelta = sanitized.natureza === 'urbana' ? 1 : -1;
+    adjustCachedStats({
+      totalGeralDelta: 0,
+      infracoesTransitoDelta,
+      mobilidadeUrbanaDelta,
+      resolvidosDelta: 0
+    });
+    try {
+      const statsRef = doc(db, ESTATISTICAS_COLLECTION, ESTATISTICAS_DOC_ID);
+      await setDoc(
+        statsRef,
+        {
+          infracoesTransito: increment(infracoesTransitoDelta),
+          mobilidadeUrbana: increment(mobilidadeUrbanaDelta),
+          updatedAt: nowIso
+        },
+        { merge: true }
+      );
+    } catch {
+      console.warn('[firebaseService] Aviso ao ajustar estatísticas após correção de tipo.');
+    }
+  }
+
+  // 4. Caches locais do mapa refletem o novo tipo imediatamente
+  patchIncidentInLocalCaches(ocorrenciaId, (inc) => ({
+    ...inc,
+    natureza: sanitized.natureza,
+    verificacao: sanitized.verificacao
+  }));
+
+  if (naturezaChanged || verificacaoChanged) {
+    void notifyMulteiLiveDelta('denunciasPainel', 1, {
+      cidade: String(params.item.cidade || ''),
+      estado: String(params.item.estado || ''),
+      bairro: String(params.item.bairro || ''),
+      rua: String(params.item.rua || ''),
+      natureza: sanitized.natureza,
+      ocorrenciaId,
+      action: 'revisao'
+    });
+  }
+
+  return { ...sanitized, tipo_corrigido_em: nowIso };
 }
 
 /**

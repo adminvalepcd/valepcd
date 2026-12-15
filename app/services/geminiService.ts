@@ -178,15 +178,16 @@ DIRETRIZES
 - true: visão dianteira com QUALQUER cartão, papel, documento, etiqueta retangular ou MANCHA CLARA/BRANCA GEOMÉTRICA (faixa, tira, trapézio ou retângulo branco/claro) na base do para-brisa ou deitada sobre o painel (mesmo pequena, achatada pela perspectiva, desfocada ou sob reflexo do vidro).
 - false: visão traseira/lateral, insulfilm 100% opaco impedindo visão interna, base do para-brisa/painel totalmente escura/limpa, ou quando houver adesivo/tag SOMENTE no topo do vidro (perto do retrovisor central) com o painel vazio.
 
-4. Infrações ("verification") da Vaga Auditada / Área de Transferência:
+4. Infrações ("verification") da Vaga Auditada / Área de Transferência / Rampa:
 - "transferencia": quando a área de transferência zebrada (listras diagonais brancas ou amarelas no solo associadas à vaga em primeiro plano) estiver obstruída ou invadida parcial ou totalmente por qualquer veículo, motocicleta, roda/pneu, para-choque ou objeto (cone, carrinho de compras, placa/cavalete, lixeira, etc.), INCLUSIVE quando a vaga principal estiver vazia ("hasVehicle": false).
+- "rampa obstruida": quando uma rampa de acessibilidade / rebaixamento de guia de calçada estiver obstruída ou bloqueada por veículo, motocicleta, roda/pneu ou obstáculo, impedindo a passagem de cadeira de rodas, INCLUSIVE quando "hasVehicle" for false.
 - "faixa de pedestres": quando "hasVehicle" for true e as rodas ou carroceria estiverem SOBRE a faixa de pedestres (parado antes/depois = "").
 - "Vaga exclusiva": quando "hasVehicle" for true, o veículo estiver parado na vaga reservada (sinalização no solo PCD/idoso ou placa R-6b) E "possibleCredential" for false.
-- "": vaga vazia sem obstrução na área de transferência zebrada, vaga comum, "possibleCredential" = true (sem invadir área zebrada), ou sem infração clara.
+- "": vaga vazia sem obstrução na área de transferência zebrada ou rampa, vaga comum, "possibleCredential" = true (sem invadir área zebrada/rampa), ou sem infração clara.
 
 5. Motivo de Rejeição ("rejectionReason"):
 - Se "isAiGenerated" for true, retorne "Fotos geradas por IA não são permitidas. Envie uma foto real tirada no local.".
-- Se "isAppropriate" for true E ("hasVehicle" for true OU "verification" for "transferencia"), retorne "".
+- Se "isAppropriate" for true E ("hasVehicle" for true OU "verification" for "transferencia" OU "verification" for "rampa obstruida"), retorne "".
 - Caso contrário, descreva brevemente o motivo (ex: "A vaga em primeiro plano está vazia.").
 
 6. Anonimização LGPD ("plates" e "faces") e Leitura Temporária da Placa ("vehiclePlate"):
@@ -211,8 +212,8 @@ Diretrizes de Moderação e Auditoria (Mobilidade Urbana):
 - "rejectionReason": se "isAiGenerated" for true, retorne "Fotos geradas por IA não são permitidas. Envie uma foto real tirada no local.". Se "isAppropriate" for false, retorne exatamente "foto inapropriada". Se "isUrbanEnvironment" for false, explique brevemente que a foto deve mostrar uma calçada ou via pública. Caso contrário, retorne "".
 
 3. Detecção de Infração de Trânsito na Imagem ("hasTrafficInfractionVehicle" e "verification"):
-- "hasTrafficInfractionVehicle": true SE constar na foto um veículo parado sobre faixa de pedestres OU em vagas de estacionamento PCD / área de transferência zebrada PCD. Caso contrário, false.
-- "verification": se "hasTrafficInfractionVehicle" for true, preencha com "faixa de pedestres", "transferencia" ou "Vaga exclusiva". Senão, retorne "".
+- "hasTrafficInfractionVehicle": true SE constar na foto um veículo parado sobre faixa de pedestres, bloqueando/obstruindo rampa de acessibilidade (rebaixamento de guia) OU em vagas de estacionamento PCD / área de transferência zebrada PCD. Caso contrário, false.
+- "verification": se "hasTrafficInfractionVehicle" for true, preencha com "faixa de pedestres", "rampa obstruida", "transferencia" ou "Vaga exclusiva". Senão, retorne "".
 
 4. Descrição de Acessibilidade Urbana ("urbanDescription"):
 - Descreva em português (máximo de 300 caracteres) o que há na imagem com foco na acessibilidade e mobilidade urbana (ex: "Buraco na calçada dificultando a passagem", "Rampa de acessibilidade quebrada ou inexistente", "Piso tátil danificado, interrompido ou inexistente", "Calçada obstruída por entulho/obras", etc.).
@@ -284,11 +285,11 @@ Diretrizes de Moderação e Auditoria (Mobilidade Urbana):
           },
           hasTrafficInfractionVehicle: {
             type: Type.BOOLEAN,
-            description: 'Se isAiGenerated=true, retorne false. Senão, true se houver veículo parado sobre faixa de pedestres ou em vaga/área de estacionamento PCD.'
+            description: 'Se isAiGenerated=true, retorne false. Senão, true se houver veículo parado sobre faixa de pedestres, obstruindo rampa de acessibilidade (rebaixamento de guia) ou em vaga/área de estacionamento PCD.'
           },
           verification: {
             type: Type.STRING,
-            description: 'Se isAiGenerated=true, retorne "". Se hasTrafficInfractionVehicle for true: "Vaga exclusiva", "transferencia" ou "faixa de pedestres", senão "".'
+            description: 'Se isAiGenerated=true, retorne "". Se hasTrafficInfractionVehicle for true: "Vaga exclusiva", "transferencia", "rampa obstruida" ou "faixa de pedestres", senão "".'
           },
           urbanDescription: {
             type: Type.STRING,
@@ -346,11 +347,11 @@ Diretrizes de Moderação e Auditoria (Mobilidade Urbana):
           },
           verification: {
             type: Type.STRING,
-            description: 'Se isAiGenerated=true, retorne "". Senão: "transferencia" (se a área de transferência zebrada estiver obstruída/invadida por veículo, moto, roda ou objeto, inclusive quando hasVehicle for false), "faixa de pedestres", "Vaga exclusiva" (somente se hasVehicle=true E possibleCredential=false) ou "" (se possibleCredential=true ou sem infração).'
+            description: 'Se isAiGenerated=true, retorne "". Senão: "transferencia" (se a área de transferência zebrada estiver obstruída/invadida por veículo, moto, roda ou objeto, inclusive quando hasVehicle for false), "rampa obstruida" (se rampa de acessibilidade/rebaixamento de guia estiver bloqueada por veículo/obstáculo, inclusive quando hasVehicle for false), "faixa de pedestres", "Vaga exclusiva" (somente se hasVehicle=true E possibleCredential=false) ou "" (se possibleCredential=true ou sem infração).'
           },
           rejectionReason: {
             type: Type.STRING,
-            description: 'Se isAiGenerated=true, retorne "Fotos geradas por IA não são permitidas. Envie uma foto real tirada no local.". Retorne "" se verification for "transferencia" ou se hasVehicle e isAppropriate forem true. Caso contrário, detalhe o motivo.'
+            description: 'Se isAiGenerated=true, retorne "Fotos geradas por IA não são permitidas. Envie uma foto real tirada no local.". Retorne "" se verification for "transferencia" ou "rampa obstruida", ou se hasVehicle e isAppropriate forem true. Caso contrário, detalhe o motivo.'
           },
           vehiclePlate: {
             type: Type.STRING,

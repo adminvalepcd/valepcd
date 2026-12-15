@@ -1149,6 +1149,13 @@ const verificationBadge = computed(() => {
       label: 'Faixa de pedestres'
     };
   }
+  if (type === 'rampa') {
+    return {
+      type: 'rampa',
+      icon: 'alert-triangle',
+      label: 'Rampa obstruída'
+    };
+  }
   return null;
 });
 

@@ -998,6 +998,16 @@ export function getShareHeadlineInfo(options: {
     };
   }
 
+  if (verif.includes('rampa')) {
+    return {
+      line1: 'Denúncia de',
+      line2: 'Rampa Obstruída',
+      badgeIcon: '♿',
+      badgeBg: '#86007D',
+      shareTitlePlain: 'Denúncia de Rampa Obstruída'
+    };
+  }
+
   return {
     line1: 'Denúncia de',
     line2: 'Infração de Trânsito',
@@ -2104,6 +2114,8 @@ function buildShareCardFilename(options: IncidentShareCardOptions, isPng: boolea
     tipo = 'Área de Transferência';
   } else if (verif.includes('pedestre')) {
     tipo = 'Faixa de Pedestres';
+  } else if (verif.includes('rampa')) {
+    tipo = 'Rampa Obstruída';
   }
 
   let cidade = String(options.cidade || '').trim();

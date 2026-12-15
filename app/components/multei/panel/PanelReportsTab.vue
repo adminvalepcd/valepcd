@@ -579,7 +579,7 @@
                 <dt>Descrição da ocorrência</dt>
                 <dd>{{ selectedItem.descricao || 'Não informada' }}</dd>
               </div>
-              <div v-if="hasCoords(selectedItem) || !isEditingAddress" class="detail-quick-summary-actions">
+              <div v-if="hasCoords(selectedItem) || !isEditingAddress || !isEditingType" class="detail-quick-summary-actions">
                 <button
                   v-if="hasCoords(selectedItem)"
                   type="button"
@@ -597,6 +597,15 @@
                 >
                   <PanelIcon name="edit" :size="15" />
                   <span>Corrigir endereço</span>
+                </button>
+                <button
+                  v-if="!isEditingType"
+                  type="button"
+                  class="btn-open-multei-map"
+                  @click="startTypeEdit"
+                >
+                  <PanelIcon name="edit" :size="15" />
+                  <span>Corrigir tipo</span>
                 </button>
               </div>
             </dl>
@@ -1214,6 +1223,112 @@
                 </form>
               </div>
               <div class="meta-item meta-item-full">
+                <span class="meta-label">Tipo de ocorrência</span>
+                <div class="meta-value address-value-row">
+                  <span class="type-value-display">
+                    <span
+                      class="natureza-pill"
+                      :class="getPanelCategoryMeta(selectedItem.natureza).pillClass"
+                    >
+                      <PanelIcon :name="getPanelCategoryMeta(selectedItem.natureza).icon" :size="13" />
+                      {{ getPanelCategoryMeta(selectedItem.natureza).label }}
+                    </span>
+                    <span
+                      v-if="selectedItem.natureza !== 'urbana' && selectedItem.verificacao"
+                      class="type-verificacao-text"
+                    >
+                      · {{ formatPanelVerificacao(selectedItem.verificacao) }}
+                    </span>
+                  </span>
+                  <button
+                    v-if="!isEditingType"
+                    id="reports-edit-type-btn"
+                    type="button"
+                    class="btn-edit-address btn-edit-address-inline"
+                    @click="startTypeEdit"
+                  >
+                    <PanelIcon name="edit" :size="14" />
+                    <span>Editar tipo</span>
+                  </button>
+                </div>
+                <p v-if="typeSuccess" class="address-feedback is-success" role="status">
+                  <PanelIcon name="check-circle" :size="15" />
+                  <span>{{ typeSuccess }}</span>
+                </p>
+              </div>
+              <div v-if="isEditingType" class="meta-item-full">
+                <form
+                  class="address-edit-form"
+                  aria-labelledby="reports-type-form-title"
+                  novalidate
+                  @submit.prevent="saveType"
+                  @keydown.esc.prevent="cancelTypeEdit"
+                >
+                  <p id="reports-type-form-title" class="address-form-title">Corrigir tipo de ocorrência</p>
+                  <p class="address-form-hint">
+                    Altera o tipo desta mesma ocorrência (não cria outro registro). Quando ativa no mapa, as estatísticas por categoria são ajustadas automaticamente.
+                  </p>
+                  <div class="type-form-grid">
+                    <div class="address-field">
+                      <label for="reports-type-natureza" class="field-label">
+                        Tipo de ocorrência <span class="address-required">(obrigatório)</span>
+                      </label>
+                      <select
+                        id="reports-type-natureza"
+                        ref="typeFirstInputRef"
+                        v-model="typeForm.natureza"
+                        required
+                        class="field-input filter-select"
+                        :aria-invalid="typeError ? 'true' : undefined"
+                        :aria-describedby="typeError ? 'reports-type-error' : undefined"
+                        :disabled="isSavingType"
+                        @change="handleTypeNaturezaChange"
+                      >
+                        <option v-for="opt in INCIDENT_NATUREZA_OPTIONS" :key="opt.value" :value="opt.value">
+                          {{ opt.label }}
+                        </option>
+                      </select>
+                    </div>
+                    <div v-if="typeForm.natureza === 'infracao_veicular'" class="address-field">
+                      <label for="reports-type-verificacao" class="field-label">
+                        Tipo de infração <span class="address-required">(opcional)</span>
+                      </label>
+                      <select
+                        id="reports-type-verificacao"
+                        v-model="typeForm.verificacao"
+                        class="field-input filter-select"
+                        :disabled="isSavingType"
+                      >
+                        <option
+                          v-for="opt in INCIDENT_VERIFICACAO_OPTIONS"
+                          :key="opt.value || 'nao-especificado'"
+                          :value="opt.value"
+                        >
+                          {{ opt.label }}
+                        </option>
+                      </select>
+                    </div>
+                  </div>
+                  <p v-if="typeError" id="reports-type-error" class="address-feedback is-error" role="alert">
+                    {{ typeError }}
+                  </p>
+                  <div class="address-form-actions">
+                    <span class="address-actions-spacer" aria-hidden="true"></span>
+                    <button
+                      type="button"
+                      class="btn-address-secondary"
+                      :disabled="isSavingType"
+                      @click="cancelTypeEdit"
+                    >
+                      Cancelar
+                    </button>
+                    <button type="submit" class="btn-address-primary" :disabled="isSavingType">
+                      {{ isSavingType ? 'Salvando...' : 'Salvar tipo' }}
+                    </button>
+                  </div>
+                </form>
+              </div>
+              <div class="meta-item meta-item-full">
                 <span class="meta-label">Origem da foto e enquadramento</span>
                 <span class="meta-value">
                   {{ formatPanelClassification(selectedItem.classificacao, selectedItem.verificacao) }}
@@ -1263,19 +1378,26 @@ import {
   fetchReportedIncidentsForPanel,
   reviewReportedIncidentInFirebase,
   updateIncidentAddressInFirebase,
+  updateIncidentTypeInFirebase,
+  normalizeVerificacao,
   isAddressOnlyReportReason,
   type ReportedIncidentPanelItem,
-  type ReportReviewDecision
+  type ReportReviewDecision,
+  type IncidentNatureza,
+  type IncidentVerificacao
 } from '~/services/firebaseService';
 import {
   useMulteiPanelShared,
   formatPanelDateTime as formatDateTime,
   formatPanelClassification,
+  formatPanelVerificacao,
   formatPanelCoords,
   formatPanelUpdatedAt,
   getPanelCategoryMeta,
   hasPanelCoords,
   normalizePanelSearch,
+  INCIDENT_NATUREZA_OPTIONS,
+  INCIDENT_VERIFICACAO_OPTIONS,
   type PanelLightboxPhoto
 } from '~/composables/useMulteiPanelShared';
 import PanelIcon, { type PanelIconName } from './PanelIcon.vue';
@@ -1454,17 +1576,34 @@ const geocodeInfo = ref('');
 const addressForm = ref<AddressFormState>({ rua: '', bairro: '', cidade: '', estado: '' });
 const addressFirstInputRef = ref<HTMLInputElement | null>(null);
 
+// Correção de tipo de ocorrência
+interface TypeFormState {
+  natureza: IncidentNatureza;
+  verificacao: IncidentVerificacao;
+}
+const isEditingType = ref(false);
+const isSavingType = ref(false);
+const typeError = ref('');
+const typeSuccess = ref('');
+const typeForm = ref<TypeFormState>({ natureza: 'infracao_veicular', verificacao: '' });
+const typeFirstInputRef = ref<HTMLSelectElement | null>(null);
+
 const hasDirtyEditsFor = (item?: ReportedIncidentPanelItem | null): boolean => {
   if (!item) return false;
   return Boolean(
     Object.prototype.hasOwnProperty.call(noteDrafts.value, item.ocorrenciaId) ||
       isEditingAddress.value ||
+      isEditingType.value ||
       pendingConfirm.value
   );
 };
 
 const hasAnyDirtyState = computed(
-  () => Object.keys(noteDrafts.value).length > 0 || isEditingAddress.value || Boolean(pendingConfirm.value)
+  () =>
+    Object.keys(noteDrafts.value).length > 0 ||
+    isEditingAddress.value ||
+    isEditingType.value ||
+    Boolean(pendingConfirm.value)
 );
 
 const isAddressReport = computed(() => {
@@ -1599,6 +1738,90 @@ const saveAddress = async () => {
   }
 };
 
+const resetTypeEditState = () => {
+  isEditingType.value = false;
+  isSavingType.value = false;
+  typeError.value = '';
+  typeSuccess.value = '';
+};
+
+const handleTypeNaturezaChange = () => {
+  if (typeForm.value.natureza === 'urbana') {
+    typeForm.value.verificacao = '';
+  }
+  typeError.value = '';
+};
+
+const startTypeEdit = async () => {
+  const item = selectedItem.value;
+  if (!item) return;
+  const natureza: IncidentNatureza =
+    String(item.natureza || '').trim() === 'urbana' ? 'urbana' : 'infracao_veicular';
+  typeForm.value = {
+    natureza,
+    verificacao: natureza === 'urbana' ? '' : normalizeVerificacao(item.verificacao)
+  };
+  typeError.value = '';
+  typeSuccess.value = '';
+  isEditingType.value = true;
+  await nextTick();
+  typeFirstInputRef.value?.scrollIntoView({ block: 'nearest' });
+  typeFirstInputRef.value?.focus();
+};
+
+const focusEditTypeButton = async () => {
+  await nextTick();
+  document.getElementById('reports-edit-type-btn')?.focus();
+};
+
+const cancelTypeEdit = () => {
+  if (isSavingType.value) return;
+  isEditingType.value = false;
+  typeError.value = '';
+  void focusEditTypeButton();
+};
+
+const saveType = async () => {
+  const item = selectedItem.value;
+  if (!item || isSavingType.value) return;
+  if (userProfile.value?.role !== 'admin') {
+    typeError.value = 'Ação permitida apenas para administradores.';
+    return;
+  }
+  typeError.value = '';
+  isSavingType.value = true;
+  try {
+    const saved = await updateIncidentTypeInFirebase({
+      item,
+      type: { ...typeForm.value },
+      editorLabel: getReviewerLabel()
+    });
+    const fields = { natureza: saved.natureza, verificacao: saved.verificacao };
+    const idx = allReports.value.findIndex((i) => i.ocorrenciaId === item.ocorrenciaId);
+    if (idx !== -1) {
+      allReports.value[idx] = { ...allReports.value[idx], ...fields } as ReportedIncidentPanelItem;
+    }
+    selectedItem.value = (idx !== -1 ? allReports.value[idx] : null) || { ...item, ...fields };
+    const msg =
+      item.revisada || isDuplicityReviewItem(item)
+        ? 'Tipo de ocorrência salvo.'
+        : 'Tipo de ocorrência salvo. Para encerrar este reporte, escolha “Manter no mapa e mostrar a foto”.';
+    isEditingType.value = false;
+    typeSuccess.value = msg;
+    announceSr(msg);
+    void focusEditTypeButton();
+  } catch (err) {
+    const e = err as { code?: string; message?: string };
+    typeError.value =
+      (e?.code === 'INVALID_TYPE' || e?.code === 'PERMISSION_DENIED' || e?.code === 'NOT_FOUND') &&
+      e.message
+        ? e.message
+        : 'Não foi possível salvar o tipo de ocorrência. Verifique sua conexão e tente novamente.';
+  } finally {
+    isSavingType.value = false;
+  }
+};
+
 const adminSelectedPhotoIndex = ref(0);
 const adminOrigDuplicityPhotoIndex = ref(0);
 
@@ -1614,6 +1837,7 @@ watch(
     isSelectedItemStale.value = false;
     staleNoticeMessage.value = '';
     resetAddressEditState();
+    resetTypeEditState();
   }
 );
 
@@ -2351,6 +2575,8 @@ const resetState = () => {
   mobileDetailOpen.value = false;
   lastUpdatedAt.value = null;
   resetTransientDecisionState();
+  resetAddressEditState();
+  resetTypeEditState();
 };
 
 const unregisterDirty = registerDirtyChecker?.('reports', () => hasAnyDirtyState.value);
@@ -3015,6 +3241,26 @@ defineExpose({
   align-items: end;
 }
 
+.type-value-display {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.type-verificacao-text {
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--pp-text-secondary);
+}
+
+.type-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  align-items: end;
+}
+
 .address-field {
   display: flex;
   flex-direction: column;
@@ -3090,7 +3336,8 @@ defineExpose({
 
 /* F76: breakpoint unificado em 520px */
 @media (max-width: 520px) {
-  .address-form-grid {
+  .address-form-grid,
+  .type-form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

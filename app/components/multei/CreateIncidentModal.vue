@@ -164,7 +164,7 @@
             </span>
             <div class="category-info">
               <strong class="category-title">Infração de trânsito</strong>
-              <span class="category-sub">Vaga exclusiva sem credencial, área zebrada, calçada bloqueada ou faixa</span>
+              <span class="category-sub">Vaga exclusiva sem credencial, área zebrada, rampa obstruída ou faixa de pedestres</span>
             </div>
             <MulteiIcon name="arrow-right" :size="18" class="category-arrow" />
           </button>
@@ -193,10 +193,24 @@
 
       <!-- Etapa 1: Captura / Upload da Foto -->
       <div v-if="isGpsEnabled && step === 'upload'" class="step-upload" :inert="hasActiveSubOverlay || undefined">
-        <button type="button" class="btn-back-step" @click="step = 'category'">
-          <MulteiIcon name="arrow-left" :size="16" />
-          <span>{{ isAutoCategoryMode ? 'Escolher tipo manualmente' : 'Alterar tipo de ocorrência' }}</span>
-        </button>
+        <div class="preview-natureza-row" role="region" aria-label="Tipo de ocorrência selecionado">
+          <div class="preview-natureza-info">
+            <span class="preview-natureza-label">
+              {{ isAutoCategoryMode ? 'Tipo de ocorrência' : 'Tipo selecionado' }}
+            </span>
+            <span
+              class="verification-photo-badge"
+              :class="isAutoCategoryMode ? 'is-auto' : (selectedNatureza === 'urbana' ? 'is-urbana' : 'is-traffic')"
+            >
+              <MulteiIcon :name="isAutoCategoryMode ? 'shield-check' : (selectedNatureza === 'urbana' ? 'alert-triangle' : 'car')" :size="14" />
+              <span>{{ isAutoCategoryMode ? 'Identificação automática (IA)' : (selectedNatureza === 'urbana' ? 'Mobilidade urbana' : 'Infração de trânsito') }}</span>
+            </span>
+          </div>
+          <button type="button" class="btn-switch-natureza-inline" @click="step = 'category'">
+            <MulteiIcon name="arrows-swap" :size="14" />
+            <span>{{ isAutoCategoryMode ? 'Escolher manualmente' : 'Alterar tipo' }}</span>
+          </button>
+        </div>
 
         <div v-if="!isLocationInBrazil" class="alert alert-error mb-4" role="alert">
           <MulteiIcon name="alert-triangle" :size="16" />
@@ -399,16 +413,27 @@
             </div>
           </div>
 
-          <div class="preview-natureza-row">
-            <span
-              class="verification-photo-badge"
-              :class="selectedNatureza === 'urbana' ? 'is-urbana' : 'is-traffic'"
+          <div class="preview-natureza-row" role="region" aria-label="Tipo de ocorrência selecionado">
+            <div class="preview-natureza-info">
+              <span class="preview-natureza-label">
+                {{ isAutoCategoryMode ? 'Tipo detectado pela IA' : 'Tipo de ocorrência' }}
+              </span>
+              <span
+                class="verification-photo-badge"
+                :class="selectedNatureza === 'urbana' ? 'is-urbana' : 'is-traffic'"
+              >
+                <MulteiIcon :name="selectedNatureza === 'urbana' ? 'alert-triangle' : 'car'" :size="14" />
+                <span>{{ selectedNatureza === 'urbana' ? 'Mobilidade urbana' : 'Infração de trânsito' }}</span>
+              </span>
+            </div>
+            <button
+              type="button"
+              class="btn-switch-natureza-inline"
+              :aria-label="`Alterar tipo de ocorrência para ${selectedNatureza === 'urbana' ? 'Infração de trânsito' : 'Mobilidade urbana'}`"
+              @click="toggleDetectedNatureza"
             >
-              <MulteiIcon :name="selectedNatureza === 'urbana' ? 'alert-triangle' : 'car'" :size="14" />
-              <span>{{ isAutoCategoryMode ? 'Detectado: ' : '' }}{{ selectedNatureza === 'urbana' ? 'Mobilidade urbana' : 'Infração de trânsito' }}</span>
-            </span>
-            <button type="button" class="btn-switch-natureza-inline" @click="toggleDetectedNatureza">
-              Alterar tipo
+              <MulteiIcon name="arrows-swap" :size="14" />
+              <span>Alterar tipo</span>
             </button>
           </div>
 
@@ -1307,6 +1332,7 @@ const isSaving = ref(false);
         { value: 'exclusiva', icon: '', label: 'Vaga exclusiva' },
         { value: 'transferencia', icon: '', label: 'Área de transferência' },
         { value: 'pedestre', icon: '', label: 'Faixa de pedestres' },
+        { value: 'rampa', icon: '', label: 'Rampa obstruída' },
         { value: '', icon: '', label: 'Não sei' }
       ];
 
@@ -1435,6 +1461,13 @@ const previewVerificationBadge = computed(() => {
       type: 'pedestre',
       icon: '🚷',
       label: 'Faixa de pedestres'
+    };
+  }
+  if (type === 'rampa') {
+    return {
+      type: 'rampa',
+      icon: '♿',
+      label: 'Rampa obstruída'
     };
   }
   return null;
@@ -1907,7 +1940,7 @@ const GEMINI_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
         return analysis.isUrbanEnvironment === false;
       }
       const normalizedVerif = normalizeVerificacao(analysis.verification);
-      return !analysis.hasVehicle && normalizedVerif !== 'transferencia';
+      return !analysis.hasVehicle && normalizedVerif !== 'transferencia' && normalizedVerif !== 'rampa';
     };
 
     const isSecondPhotoAnalysisRejected = (secondAnalysis, expectedPlate) => {
@@ -3166,7 +3199,7 @@ const processSelectedImage = async (file, { skipAdGate = false } = {}) => {
         return;
       }
 
-      if (!analysis.hasVehicle && normalizedVerif !== 'transferencia') {
+      if (!analysis.hasVehicle && normalizedVerif !== 'transferencia' && normalizedVerif !== 'rampa') {
         isApiError.value = false;
         canReanalyzeRejectedPhoto.value = attemptsUsed < MAX_GEMINI_ANALYSIS_ATTEMPTS;
         step.value = 'error';
@@ -3662,7 +3695,8 @@ const handleSaveIncident = async () => {
   isLocationInBrazil.value = true;
 
   const classificacao = computeIncidentClassification();
-  const verificacao = normalizeVerificacao(detectedVerificacao.value);
+  const verificacao =
+    selectedNatureza.value === 'urbana' ? '' : normalizeVerificacao(detectedVerificacao.value);
   const finalDescricao = selectedNatureza.value === 'urbana'
     ? (urbanDescricao.value || '').trim().slice(0, 300)
     : '';
@@ -4403,24 +4437,18 @@ const handleShareCreatedIncident = async () => {
 }
 
 .verification-photo-badge {
-  position: absolute;
-  top: 12px;
-  left: 12px;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.35rem 0.75rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.32rem 0.78rem;
   border-radius: 9999px;
   font-size: 0.8125rem;
   font-weight: 700;
+  line-height: 1.25;
   color: #ffffff;
   background-color: var(--mp-primary, #86007d);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  pointer-events: none;
-  z-index: 5;
 }
 
 .verification-badge-icon {
@@ -5181,6 +5209,11 @@ const handleShareCreatedIncident = async () => {
 .verification-photo-badge.is-urbana {
   background-color: var(--mp-urban-bg, #854d0e);
   color: var(--mp-urban-fg, #ffffff);
+}
+
+.verification-photo-badge.is-auto {
+  background-color: #334155;
+  color: #ffffff;
 }
 
 .urban-description-box {
@@ -5949,8 +5982,28 @@ const handleShareCreatedIncident = async () => {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 0.65rem;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  margin-bottom: 0.75rem;
+  border-radius: 14px;
+  border: 1px solid var(--mp-border, #e2e8f0);
+  background: var(--mp-surface-subtle, #f8fafc);
+}
+
+.preview-natureza-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.preview-natureza-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--mp-text-muted, #475569);
 }
 
 .btn-switch-natureza-inline {
@@ -6359,9 +6412,20 @@ const handleShareCreatedIncident = async () => {
 [data-theme="dark"] .modal-card .urban-description-box,
 [data-theme="dark"] .modal-card .verificacao-card,
 [data-theme="dark"] .modal-card .edit-address-panel,
-[data-theme="dark"] .modal-card .switch-natureza-card {
+[data-theme="dark"] .modal-card .switch-natureza-card,
+[data-theme="dark"] .modal-card .preview-natureza-row {
   background: var(--mp-surface-subtle, #1e293b);
   border-color: var(--mp-border, rgba(148, 163, 184, 0.25));
+  color: var(--mp-text, #f8fafc);
+}
+
+[data-theme="dark"] .modal-card .preview-natureza-label {
+  color: var(--mp-text-muted, #cbd5e1);
+}
+
+[data-theme="dark"] .modal-card .btn-switch-natureza-inline {
+  background: var(--mp-surface, #0f172a);
+  border-color: var(--mp-border-strong, #475569);
   color: var(--mp-text, #f8fafc);
 }
 
