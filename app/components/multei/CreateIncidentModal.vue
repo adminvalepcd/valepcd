@@ -520,7 +520,7 @@
                 </div>
               </template>
               <p v-else class="second-photo-unavailable-note">
-                2ª foto indisponível: {{ isAutoCategoryMode ? 'para enviar frente e traseira, selecione "Tipo → Infração de trânsito" na câmera com a placa legível.' : 'a placa do veículo não ficou legível na 1ª foto.' }}
+                2ª foto indisponível: a placa do veículo não ficou legível na 1ª foto.
               </p>
             </div>
 
@@ -1146,6 +1146,8 @@ const hasActiveSubOverlay = computed(
   () => Boolean(showSwitchToTrafficModal.value || isPreviewLightboxOpen.value || showCamera.value)
 );
 const pendingVehicleVerification = ref('');
+const pendingVehicleIsRearView = ref(false);
+const pendingVehiclePossibleCredential = ref(false);
 const showCamera = ref(false);
 const isCapturingSecondPhoto = ref(false);
 const isActivatingGpsForReport = ref(false);
@@ -1201,9 +1203,16 @@ const toggleDetectedNatureza = () => {
       detectedVerificacao.value = pendingVehicleVerification.value;
       aiSuggestedVerificacao.value = pendingVehicleVerification.value;
     }
+    firstPhotoPossibleCredential.value = Boolean(pendingVehiclePossibleCredential.value);
+    detectedPossibleCredential.value = Boolean(
+      firstPhotoPossibleCredential.value || secondPhotoPossibleCredential.value
+    );
+    detectedIsRearView.value = Boolean(pendingVehicleIsRearView.value);
   } else {
     selectedNatureza.value = 'urbana';
+    activePreviewPhotoIndex.value = 0;
     detectedPossibleCredential.value = false;
+    detectedIsRearView.value = false;
   }
 };
 
@@ -1308,6 +1317,9 @@ const confirmSwitchToTraffic = () => {
   selectedNatureza.value = 'infracao_veicular';
   detectedVerificacao.value = pendingVehicleVerification.value;
   aiSuggestedVerificacao.value = pendingVehicleVerification.value;
+  firstPhotoPossibleCredential.value = Boolean(pendingVehiclePossibleCredential.value);
+  detectedPossibleCredential.value = Boolean(firstPhotoPossibleCredential.value);
+  detectedIsRearView.value = Boolean(pendingVehicleIsRearView.value);
   urbanDescricao.value = '';
   showSwitchToTrafficModal.value = false;
 };
@@ -2646,7 +2658,10 @@ onMounted(async () => {
 });
 
     const previewPhotosList = computed(() => {
-      return [processedImageWebp.value, secondProcessedImageWebp.value].filter(Boolean);
+      return [
+        processedImageWebp.value,
+        selectedNatureza.value !== 'urbana' ? secondProcessedImageWebp.value : ''
+      ].filter(Boolean);
     });
 
     const currentPreviewPhoto = computed(() => {
@@ -2802,6 +2817,8 @@ const resetToUpload = (reopenCamera = false) => {
   savedForCredentialReview.value = false;
   urbanDescricao.value = '';
   pendingVehicleVerification.value = '';
+  pendingVehicleIsRearView.value = false;
+  pendingVehiclePossibleCredential.value = false;
   showSwitchToTrafficModal.value = false;
   addressText.value = '';
   gpsStatusMessage.value = '';
@@ -2964,6 +2981,9 @@ const processSelectedImage = async (file, { skipAdGate = false } = {}) => {
   secondPhotoPossibleCredential.value = false;
   detectedPossibleCredential.value = false;
   detectedIsRearView.value = false;
+  pendingVehicleVerification.value = '';
+  pendingVehicleIsRearView.value = false;
+  pendingVehiclePossibleCredential.value = false;
   analyzingStatusText.value = 'Identificando localização...';
 
   try {
@@ -3064,7 +3084,7 @@ const processSelectedImage = async (file, { skipAdGate = false } = {}) => {
     let computedHash = '';
     try {
       computedHash = await computeFileSha256(file);
-      cacheKey = `${computedHash}_${effectiveNaturezaForAi}`;
+      cacheKey = `${computedHash}_${effectiveNaturezaForAi === 'urbana' ? 'urbana_v2' : effectiveNaturezaForAi}`;
       const cachedAiRejection = getCachedAiGeneratedRejection(computedHash);
       if (cachedAiRejection) {
         analysis = cachedAiRejection;
@@ -3078,8 +3098,10 @@ const processSelectedImage = async (file, { skipAdGate = false } = {}) => {
         const isAiGenerated = isAiGeneratedPhotoRejection(cachedData);
         const needsPlateRefreshAfterReload =
           !wasRejected &&
-          effectiveNaturezaForAi !== 'urbana' &&
-          cachedData.vehiclePlate === undefined;
+          (cachedData.vehiclePlate === undefined ||
+            (effectiveNaturezaForAi === 'urbana' &&
+              cachedData.hasTrafficInfractionVehicle &&
+              cachedData.isRearView === undefined));
 
         const canAttemptAgain =
           wasRejected &&
@@ -3165,6 +3187,8 @@ const processSelectedImage = async (file, { skipAdGate = false } = {}) => {
       firstPhotoVehiclePlate.value = normalizeVehiclePlate(analysis.vehiclePlate);
       const suggestedVerif = normalizeVerificacao(analysis.verification);
       const suggestedDesc = (analysis.urbanDescription || '').trim().slice(0, 300);
+      pendingVehicleIsRearView.value = Boolean(analysis.isRearView);
+      pendingVehiclePossibleCredential.value = Boolean(analysis.possibleCredential);
 
       if (isAutoCategoryMode.value && analysis.hasTrafficInfractionVehicle) {
         selectedNatureza.value = 'infracao_veicular';
@@ -3173,9 +3197,9 @@ const processSelectedImage = async (file, { skipAdGate = false } = {}) => {
         pendingVehicleVerification.value = suggestedVerif;
         urbanDescricao.value = suggestedDesc;
         wasUrbanDescSuggestedByAi.value = Boolean(suggestedDesc);
-        firstPhotoPossibleCredential.value = Boolean(analysis.possibleCredential);
+        firstPhotoPossibleCredential.value = pendingVehiclePossibleCredential.value;
         detectedPossibleCredential.value = firstPhotoPossibleCredential.value;
-        detectedIsRearView.value = Boolean(analysis.isRearView);
+        detectedIsRearView.value = pendingVehicleIsRearView.value;
         showSwitchToTrafficModal.value = false;
       } else {
         selectedNatureza.value = 'urbana';
@@ -3221,6 +3245,8 @@ const processSelectedImage = async (file, { skipAdGate = false } = {}) => {
       urbanDescricao.value = '';
       wasUrbanDescSuggestedByAi.value = false;
       pendingVehicleVerification.value = '';
+      pendingVehicleIsRearView.value = Boolean(analysis.isRearView);
+      pendingVehiclePossibleCredential.value = Boolean(analysis.possibleCredential);
       showSwitchToTrafficModal.value = false;
     }
 

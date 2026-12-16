@@ -197,13 +197,13 @@ DIRETRIZES
 
   const urbanPrompt = `
 Audite a imagem (LGPD/Mobilidade e Acessibilidade Urbana) e retorne o JSON:
-{"isAiGenerated": bool, "isAppropriate": bool, "isUrbanEnvironment": bool, "hasTrafficInfractionVehicle": bool, "verification": str, "urbanDescription": str, "rejectionReason": str, "plates": [{x,y,width,height}], "faces": [{x,y,width,height}]}
+{"isAiGenerated": bool, "isAppropriate": bool, "isUrbanEnvironment": bool, "hasTrafficInfractionVehicle": bool, "isRearView": bool, "possibleCredential": bool, "verification": str, "vehiclePlate": str, "urbanDescription": str, "rejectionReason": str, "plates": [{x,y,width,height}], "faces": [{x,y,width,height}]}
 
 Diretrizes de Moderação e Auditoria (Mobilidade Urbana):
 
 1. PRIMEIRA VERIFICAÇÃO OBRIGATÓRIA — Detecção de Imagem Gerada por IA ("isAiGenerated"):
 - Avalie PRIMEIRO se a imagem foi gerada, renderizada ou criada/manipulada sinteticamente por Inteligência Artificial (ex: modelos de difusão como Midjourney/DALL-E/Imagen/Flux, GANs, CGI/renderização 3D, texturas plásticas/artificiais em calçadas/asfalto/vegetação, caracteres incoerentes/deformados típicos de IA em placas/letreiros, geometria/perspectiva/iluminação sintética inconsistente ou marcas d'água de geradores de IA). Fotos reais de câmera de celular (mesmo com compressão JPEG/WhatsApp, HDR comum ou baixa luz) devem receber "isAiGenerated": false.
-- REGRA DE INTERRUPÇÃO IMEDIATA (CURTO-CIRCUITO): Se "isAiGenerated" for true, NÃO ANALISE O RESTANTE DA IMAGEM. Interrompa imediatamente as demais verificações e retorne valores padrão neutros nos demais campos: "isAppropriate": true, "isUrbanEnvironment": false, "hasTrafficInfractionVehicle": false, "verification": "", "urbanDescription": "", "rejectionReason": "Fotos geradas por IA não são permitidas. Envie uma foto real tirada no local.", "plates": [], "faces": [].
+- REGRA DE INTERRUPÇÃO IMEDIATA (CURTO-CIRCUITO): Se "isAiGenerated" for true, NÃO ANALISE O RESTANTE DA IMAGEM. Interrompa imediatamente as demais verificações e retorne valores padrão neutros nos demais campos: "isAppropriate": true, "isUrbanEnvironment": false, "hasTrafficInfractionVehicle": false, "isRearView": false, "possibleCredential": false, "verification": "", "vehiclePlate": "", "urbanDescription": "", "rejectionReason": "Fotos geradas por IA não são permitidas. Envie uma foto real tirada no local.", "plates": [], "faces": [].
 - SOMENTE se "isAiGenerated" for false, prossiga com os itens 2 a 5 abaixo.
 
 2. Moderação e Pertinência da Imagem:
@@ -211,9 +211,12 @@ Diretrizes de Moderação e Auditoria (Mobilidade Urbana):
 - "isUrbanEnvironment": true se a foto mostrar ambiente urbano, calçada, rua, rampa, faixa de travessia, piso tátil, estacionamento ou espaço público/coletivo. false se a imagem claramente não tiver relação com ambiente urbano/calçada/via pública (ex: foto interna de quarto, selfie fechada, tela de computador, objeto doméstico).
 - "rejectionReason": se "isAiGenerated" for true, retorne "Fotos geradas por IA não são permitidas. Envie uma foto real tirada no local.". Se "isAppropriate" for false, retorne exatamente "foto inapropriada". Se "isUrbanEnvironment" for false, explique brevemente que a foto deve mostrar uma calçada ou via pública. Caso contrário, retorne "".
 
-3. Detecção de Infração de Trânsito na Imagem ("hasTrafficInfractionVehicle" e "verification"):
-- "hasTrafficInfractionVehicle": true SE constar na foto um veículo parado sobre faixa de pedestres, bloqueando/obstruindo rampa de acessibilidade (rebaixamento de guia) OU em vagas de estacionamento PCD / área de transferência zebrada PCD. Caso contrário, false.
+3. Detecção de Infração de Trânsito na Imagem ("hasTrafficInfractionVehicle", "isRearView", "possibleCredential", "verification" e "vehiclePlate"):
+- "hasTrafficInfractionVehicle": true SE constar na foto um veículo parado sobre faixa de pedestres, bloqueando/obstruindo rampa de acessibilidade (rebaixamento de guia) OU em vagas de estacionamento reservadas (PCD/idoso) / área de transferência zebrada. Caso contrário, false.
+- "isRearView": true SOMENTE se houver um veículo em primeiro plano na imagem mostrando a TRASEIRA (porta-malas/tampa traseira, lanternas traseiras, vidro traseiro) E esse veículo NÃO for motocicleta/moto (apenas carros, SUVs, picapes/caminhonetes, vans, caminhões ou ônibus). Se for moto, visão dianteira ou sem veículo principal em primeiro plano, retorne false.
+- "possibleCredential": se houver um veículo em primeiro plano em visão dianteira com QUALQUER cartão, papel, documento, etiqueta retangular ou mancha clara/branca geométrica na base do para-brisa ou sobre o painel (mesmo pequeno, desfocado ou sob reflexo), retorne true. Se for visão traseira/lateral, painel limpo ou sem veículo principal, retorne false.
 - "verification": se "hasTrafficInfractionVehicle" for true, preencha com "faixa de pedestres", "rampa obstruida", "transferencia" ou "Vaga exclusiva". Senão, retorne "".
+- "vehiclePlate": texto alfanumérico (apenas letras e números em maiúsculas, sem espaços ou hífens, ex: "ABC1D23") da placa do veículo principal em primeiro plano, se estiver visível e legível na foto. Se não houver veículo em primeiro plano ou a placa não estiver legível, retorne "".
 
 4. Descrição de Acessibilidade Urbana ("urbanDescription"):
 - Descreva em português (máximo de 300 caracteres) o que há na imagem com foco na acessibilidade e mobilidade urbana (ex: "Buraco na calçada dificultando a passagem", "Rampa de acessibilidade quebrada ou inexistente", "Piso tátil danificado, interrompido ou inexistente", "Calçada obstruída por entulho/obras", etc.).
@@ -285,11 +288,23 @@ Diretrizes de Moderação e Auditoria (Mobilidade Urbana):
           },
           hasTrafficInfractionVehicle: {
             type: Type.BOOLEAN,
-            description: 'Se isAiGenerated=true, retorne false. Senão, true se houver veículo parado sobre faixa de pedestres, obstruindo rampa de acessibilidade (rebaixamento de guia) ou em vaga/área de estacionamento PCD.'
+            description: 'Se isAiGenerated=true, retorne false. Senão, true se houver veículo parado sobre faixa de pedestres, obstruindo rampa de acessibilidade (rebaixamento de guia) ou em vaga/área de estacionamento reservada (PCD/idoso).'
+          },
+          isRearView: {
+            type: Type.BOOLEAN,
+            description: 'Se isAiGenerated=true, retorne false. Senão, true SOMENTE se houver veículo em primeiro plano mostrando a traseira (porta-malas, lanternas traseiras, vidro traseiro) e NÃO for moto/motocicleta. Caso contrário, false.'
+          },
+          possibleCredential: {
+            type: Type.BOOLEAN,
+            description: 'Se isAiGenerated=true, retorne false. Senão, true se houver veículo em primeiro plano em visão dianteira com cartão, papel, documento ou mancha clara/branca geométrica na base do para-brisa ou sobre o painel. Caso contrário, false.'
           },
           verification: {
             type: Type.STRING,
             description: 'Se isAiGenerated=true, retorne "". Se hasTrafficInfractionVehicle for true: "Vaga exclusiva", "transferencia", "rampa obstruida" ou "faixa de pedestres", senão "".'
+          },
+          vehiclePlate: {
+            type: Type.STRING,
+            description: 'Se isAiGenerated=true, retorne "". Senão, texto alfanumérico (apenas letras e números em maiúsculas, sem espaços ou hífens, ex: "ABC1D23") da placa do veículo principal em primeiro plano, se visível e legível. Caso contrário, "".'
           },
           urbanDescription: {
             type: Type.STRING,
@@ -315,7 +330,10 @@ Diretrizes de Moderação e Auditoria (Mobilidade Urbana):
           'isAppropriate',
           'isUrbanEnvironment',
           'hasTrafficInfractionVehicle',
+          'isRearView',
+          'possibleCredential',
           'verification',
+          'vehiclePlate',
           'urbanDescription',
           'rejectionReason',
           'plates',
@@ -452,15 +470,15 @@ Diretrizes de Moderação e Auditoria (Mobilidade Urbana):
         }
 
         console.log(
-          `[geminiService] Sucesso (Urbana) com ${model}. Apropriada: ${isAppropriate}, Ambiente urbano: ${isUrbanEnvironment}, Veículo infração: ${hasTrafficInfractionVehicle}, Placas: ${plates.length}, Rostos: ${faces.length}`
+          `[geminiService] Sucesso (Urbana/Auto) com ${model}. Apropriada: ${isAppropriate}, Ambiente urbano: ${isUrbanEnvironment}, Veículo infração: ${hasTrafficInfractionVehicle}, Traseira: ${isRearView}, Possível credencial: ${possibleCredential}, Placas: ${plates.length}, Rostos: ${faces.length}`
         );
 
         return {
           isAiGenerated: false,
           hasVehicle: hasTrafficInfractionVehicle,
           isAppropriate,
-          possibleCredential: false,
-          isRearView: false,
+          possibleCredential,
+          isRearView,
           isUrbanEnvironment,
           hasTrafficInfractionVehicle,
           urbanDescription,
@@ -468,7 +486,7 @@ Diretrizes de Moderação e Auditoria (Mobilidade Urbana):
           plates,
           faces,
           verification,
-          vehiclePlate: '',
+          vehiclePlate,
           apiError: false
         };
       }
@@ -479,7 +497,11 @@ Diretrizes de Moderação e Auditoria (Mobilidade Urbana):
 
       const parsedRejectionReason = typeof parsed.rejectionReason === 'string' ? parsed.rejectionReason.trim().slice(0, 300) : '';
 
-      const isTransferencia = verification.toLowerCase().includes('transfer');
+      const verifLower = verification.toLowerCase();
+      const isTransferenciaOrRampa =
+        verifLower.includes('transfer') ||
+        verifLower.includes('rampa') ||
+        verifLower.includes('rebaix');
 
       return {
         isAiGenerated: false,
@@ -490,7 +512,7 @@ Diretrizes de Moderação e Auditoria (Mobilidade Urbana):
         rejectionReason:
           !parsed.isAppropriate
             ? parsedRejectionReason || 'A imagem enviada não atende às diretrizes de uso.'
-            : !parsed.hasVehicle && !isTransferencia
+            : !parsed.hasVehicle && !isTransferenciaOrRampa
               ? parsedRejectionReason || 'Nenhum veículo identificado na imagem.'
               : '',
         plates,
