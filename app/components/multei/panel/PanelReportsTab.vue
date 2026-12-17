@@ -507,14 +507,26 @@
                       <span aria-hidden="true">{{ adminSelectedPhotoIndex + 1 }}/{{ selectedItemPhotosList.length }}</span>
                       <PanelIcon name="arrows-swap" :size="12" />
                     </button>
-                    <button
-                      type="button"
-                      class="btn-expand-photo"
-                      @click="openDuplicityGallery('current')"
-                    >
-                      <PanelIcon name="zoom-in" :size="15" />
-                      <span>Ampliar 2ª ocorrência</span>
-                    </button>
+                    <div class="photo-wrapper-actions">
+                      <button
+                        type="button"
+                        class="btn-expand-photo"
+                        @click="openDuplicityGallery('current')"
+                      >
+                        <PanelIcon name="zoom-in" :size="15" />
+                        <span>Ampliar 2ª ocorrência</span>
+                      </button>
+                      <button
+                        v-if="userProfile?.role === 'admin'"
+                        id="reports-edit-photo-btn"
+                        type="button"
+                        class="btn-expand-photo is-photo-blur-edit"
+                        @click="openPhotoBlurEditor"
+                      >
+                        <PanelIcon name="shield" :size="15" />
+                        <span>Editar desfoque</span>
+                      </button>
+                    </div>
                   </div>
                   <div v-else class="photo-missing">
                     <PanelIcon name="image" :size="18" />
@@ -547,19 +559,35 @@
                   <span aria-hidden="true">Foto {{ adminSelectedPhotoIndex + 1 }}/{{ selectedItemPhotosList.length }}</span>
                   <PanelIcon name="arrows-swap" :size="12" />
                 </button>
-                <button
-                  type="button"
-                  class="btn-expand-photo"
-                  @click="openSelectedGallery"
-                >
-                  <PanelIcon name="zoom-in" :size="15" />
-                  <span>Ampliar foto</span>
-                </button>
+                <div class="photo-wrapper-actions">
+                  <button
+                    type="button"
+                    class="btn-expand-photo"
+                    @click="openSelectedGallery"
+                  >
+                    <PanelIcon name="zoom-in" :size="15" />
+                    <span>Ampliar foto</span>
+                  </button>
+                  <button
+                    v-if="userProfile?.role === 'admin'"
+                    id="reports-edit-photo-btn"
+                    type="button"
+                    class="btn-expand-photo is-photo-blur-edit"
+                    @click="openPhotoBlurEditor"
+                  >
+                    <PanelIcon name="shield" :size="15" />
+                    <span>Editar desfoque</span>
+                  </button>
+                </div>
               </div>
               <div v-else class="photo-missing">
                 <PanelIcon name="image" :size="18" />
                 <span>Sem foto disponível</span>
               </div>
+              <p v-if="photoEditSuccess" class="address-feedback is-success photo-edit-feedback" role="status">
+                <PanelIcon name="check-circle" :size="15" />
+                <span>{{ photoEditSuccess }}</span>
+              </p>
             </div>
 
             <!-- Resumo compacto de contexto antes da decisão (F31) -->
@@ -674,6 +702,30 @@
                   >
                     <PanelIcon name="edit" :size="14" />
                     <span>Corrigir endereço agora</span>
+                  </button>
+                </div>
+
+                <div
+                  v-if="isPrivacyBlurReport && currentAdminSelectedPhotoUrl && userProfile?.role === 'admin'"
+                  class="address-report-hint"
+                >
+                  <p>
+                    <PanelIcon name="shield-alert" :size="15" />
+                    <span>
+                      <strong>Reporte de falha no desfoque (LGPD).</strong>
+                      Aplique o desfoque manual na foto para ocultar rostos ou placas expostos e substituir a imagem.
+                      <template v-if="!selectedItem.revisada">
+                        Depois, para encerrar, escolha “Manter no mapa e mostrar a foto”.
+                      </template>
+                    </span>
+                  </p>
+                  <button
+                    type="button"
+                    class="btn-edit-address"
+                    @click="openPhotoBlurEditor"
+                  >
+                    <PanelIcon name="shield" :size="14" />
+                    <span>Editar desfoque agora</span>
                   </button>
                 </div>
               </div>
@@ -1365,6 +1417,19 @@
         </div>
       </section>
     </div>
+
+    <PanelPhotoBlurEditorModal
+      :open="isPhotoBlurEditorOpen"
+      :ocorrencia-id="selectedItem?.ocorrenciaId || ''"
+      :photo-url="photoBlurEditorTargetUrl"
+      :photo-index="photoBlurEditorTargetIndex"
+      :total-photos="selectedItemPhotosList.length"
+      :location-label="selectedItem ? formatShortLocation(selectedItem) : ''"
+      :is-saving="isSavingEditedPhoto"
+      :save-error="photoEditError"
+      @close="closePhotoBlurEditor"
+      @save="handleSaveEditedPhoto"
+    />
   </section>
 </template>
 
@@ -1379,8 +1444,10 @@ import {
   reviewReportedIncidentInFirebase,
   updateIncidentAddressInFirebase,
   updateIncidentTypeInFirebase,
+  replaceIncidentPhotoInFirebase,
   normalizeVerificacao,
   isAddressOnlyReportReason,
+  isPrivacyBlurReportReason,
   type ReportedIncidentPanelItem,
   type ReportReviewDecision,
   type IncidentNatureza,
@@ -1402,6 +1469,7 @@ import {
 } from '~/composables/useMulteiPanelShared';
 import PanelIcon, { type PanelIconName } from './PanelIcon.vue';
 import CopyCodeButton from './CopyCodeButton.vue';
+import PanelPhotoBlurEditorModal from './PanelPhotoBlurEditorModal.vue';
 
 const props = defineProps<{ active: boolean }>();
 
@@ -1588,12 +1656,21 @@ const typeSuccess = ref('');
 const typeForm = ref<TypeFormState>({ natureza: 'infracao_veicular', verificacao: '' });
 const typeFirstInputRef = ref<HTMLSelectElement | null>(null);
 
+// Edição manual de desfoque na foto (LGPD)
+const isPhotoBlurEditorOpen = ref(false);
+const isSavingEditedPhoto = ref(false);
+const photoEditError = ref('');
+const photoEditSuccess = ref('');
+const photoBlurEditorTargetIndex = ref<0 | 1>(0);
+const photoBlurEditorTargetUrl = ref('');
+
 const hasDirtyEditsFor = (item?: ReportedIncidentPanelItem | null): boolean => {
   if (!item) return false;
   return Boolean(
     Object.prototype.hasOwnProperty.call(noteDrafts.value, item.ocorrenciaId) ||
       isEditingAddress.value ||
       isEditingType.value ||
+      isPhotoBlurEditorOpen.value ||
       pendingConfirm.value
   );
 };
@@ -1603,6 +1680,7 @@ const hasAnyDirtyState = computed(
     Object.keys(noteDrafts.value).length > 0 ||
     isEditingAddress.value ||
     isEditingType.value ||
+    isPhotoBlurEditorOpen.value ||
     Boolean(pendingConfirm.value)
 );
 
@@ -1611,6 +1689,13 @@ const isAddressReport = computed(() => {
   if (!item) return false;
   if (isAddressOnlyReportReason(item.motivo_report) || isAddressOnlyReportReason(item.motivo_denuncia)) return true;
   return (item.historico_reports || []).some((entry) => isAddressOnlyReportReason(entry?.motivo));
+});
+
+const isPrivacyBlurReport = computed(() => {
+  const item = selectedItem.value;
+  if (!item) return false;
+  if (isPrivacyBlurReportReason(item.motivo_report) || isPrivacyBlurReportReason(item.motivo_denuncia)) return true;
+  return (item.historico_reports || []).some((entry) => isPrivacyBlurReportReason(entry?.motivo));
 });
 
 const resetAddressEditState = () => {
@@ -1822,6 +1907,90 @@ const saveType = async () => {
   }
 };
 
+const resetPhotoEditState = () => {
+  isPhotoBlurEditorOpen.value = false;
+  isSavingEditedPhoto.value = false;
+  photoEditError.value = '';
+  photoEditSuccess.value = '';
+  photoBlurEditorTargetIndex.value = 0;
+  photoBlurEditorTargetUrl.value = '';
+};
+
+const openPhotoBlurEditor = () => {
+  const item = selectedItem.value;
+  if (!item || userProfile.value?.role !== 'admin') return;
+  const list = selectedItemPhotosList.value;
+  const targetIdx: 0 | 1 = adminSelectedPhotoIndex.value === 1 && list.length > 1 ? 1 : 0;
+  const targetUrl = list[targetIdx] || currentAdminSelectedPhotoUrl.value || '';
+  if (!targetUrl) return;
+  photoEditError.value = '';
+  photoEditSuccess.value = '';
+  photoBlurEditorTargetIndex.value = targetIdx;
+  photoBlurEditorTargetUrl.value = targetUrl;
+  isPhotoBlurEditorOpen.value = true;
+};
+
+const closePhotoBlurEditor = () => {
+  if (isSavingEditedPhoto.value) return;
+  isPhotoBlurEditorOpen.value = false;
+  photoEditError.value = '';
+};
+
+const focusEditPhotoButton = async () => {
+  await nextTick();
+  document.getElementById('reports-edit-photo-btn')?.focus();
+};
+
+const handleSaveEditedPhoto = async (payload: {
+  imageDataUrl: string;
+  photoIndex: 0 | 1;
+  regionsCount: number;
+}) => {
+  const item = selectedItem.value;
+  if (!item || isSavingEditedPhoto.value) return;
+  if (userProfile.value?.role !== 'admin') {
+    photoEditError.value = 'Ação permitida apenas para administradores.';
+    return;
+  }
+  photoEditError.value = '';
+  isSavingEditedPhoto.value = true;
+  try {
+    const saved = await replaceIncidentPhotoInFirebase({
+      item,
+      photoIndex: payload.photoIndex,
+      imageDataUrl: payload.imageDataUrl,
+      editorLabel: getReviewerLabel()
+    });
+    const fields = {
+      fotoUrl: saved.fotoUrl,
+      fotoUrl2: saved.fotoUrl2,
+      fotosUrls: saved.fotosUrls
+    };
+    const idx = allReports.value.findIndex((i) => i.ocorrenciaId === item.ocorrenciaId);
+    if (idx !== -1) {
+      allReports.value[idx] = { ...allReports.value[idx], ...fields } as ReportedIncidentPanelItem;
+    }
+    selectedItem.value = (idx !== -1 ? allReports.value[idx] : null) || { ...item, ...fields };
+    isPhotoBlurEditorOpen.value = false;
+    const msg =
+      item.revisada || isDuplicityReviewItem(item)
+        ? 'Nova foto com desfoque manual salva no lugar da anterior.'
+        : 'Nova foto com desfoque manual salva no lugar da anterior. Para encerrar este reporte, escolha “Manter no mapa e mostrar a foto”.';
+    photoEditSuccess.value = msg;
+    announceSr(msg);
+    void focusEditPhotoButton();
+  } catch (err) {
+    const e = err as { code?: string; message?: string };
+    photoEditError.value =
+      (e?.code === 'INVALID_IMAGE' || e?.code === 'PERMISSION_DENIED' || e?.code === 'NOT_FOUND') &&
+      e.message
+        ? e.message
+        : 'Não foi possível salvar a nova foto. Verifique sua conexão e tente novamente.';
+  } finally {
+    isSavingEditedPhoto.value = false;
+  }
+};
+
 const adminSelectedPhotoIndex = ref(0);
 const adminOrigDuplicityPhotoIndex = ref(0);
 
@@ -1838,6 +2007,7 @@ watch(
     staleNoticeMessage.value = '';
     resetAddressEditState();
     resetTypeEditState();
+    resetPhotoEditState();
   }
 );
 
@@ -2577,6 +2747,7 @@ const resetState = () => {
   resetTransientDecisionState();
   resetAddressEditState();
   resetTypeEditState();
+  resetPhotoEditState();
 };
 
 const unregisterDirty = registerDirtyChecker?.('reports', () => hasAnyDirtyState.value);
@@ -3316,6 +3487,36 @@ defineExpose({
   flex: 1 1 auto;
 }
 
+.photo-wrapper-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--pp-border);
+  background: var(--pp-surface-alt);
+}
+
+.photo-wrapper-actions .btn-expand-photo {
+  border-top: none;
+  border-radius: 0;
+}
+
+.photo-wrapper-actions .btn-expand-photo + .btn-expand-photo {
+  border-left: 1px solid var(--pp-border);
+}
+
+.photo-wrapper-actions .btn-expand-photo.is-photo-blur-edit {
+  color: var(--pp-accent-ink);
+}
+
+.photo-wrapper-actions .btn-expand-photo.is-photo-blur-edit:hover {
+  background: var(--pp-selected-bg);
+}
+
+.photo-edit-feedback {
+  margin-top: 0.55rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
 @media (max-width: 960px) {
   .header-refresh-group {
     align-items: flex-start;
@@ -3339,6 +3540,15 @@ defineExpose({
   .address-form-grid,
   .type-form-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .photo-wrapper-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .photo-wrapper-actions .btn-expand-photo + .btn-expand-photo {
+    border-left: none;
+    border-top: 1px solid var(--pp-border);
   }
 }
 </style>

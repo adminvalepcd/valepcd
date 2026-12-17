@@ -539,6 +539,352 @@ export function blurSensitiveContentAndCompress(
   });
 }
 
+export interface ManualBlurPoint {
+  x: number;
+  y: number;
+}
+
+export interface ManualBlurRectRegion {
+  id: string;
+  shape: 'rect';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ManualBlurBrushRegion {
+  id: string;
+  shape: 'brush';
+  /** Raio normalizado em relação ao menor lado da imagem (0.005..0.18). */
+  radius: number;
+  points: ManualBlurPoint[];
+}
+
+export type ManualBlurRegion = ManualBlurRectRegion | ManualBlurBrushRegion;
+
+function runBoxBlurPassesOnCanvas(
+  miniCtx: CanvasRenderingContext2D,
+  miniW: number,
+  miniH: number,
+  passes = 3
+) {
+  try {
+    const imgData = miniCtx.getImageData(0, 0, miniW, miniH);
+    const data = imgData.data;
+    for (let pass = 0; pass < passes; pass++) {
+      const copy = new Uint8ClampedArray(data);
+      for (let py = 0; py < miniH; py++) {
+        for (let px = 0; px < miniW; px++) {
+          let r = 0;
+          let g = 0;
+          let b = 0;
+          let count = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const nx = Math.min(miniW - 1, Math.max(0, px + dx));
+              const ny = Math.min(miniH - 1, Math.max(0, py + dy));
+              const idx = (ny * miniW + nx) * 4;
+              r += copy[idx] || 0;
+              g += copy[idx + 1] || 0;
+              b += copy[idx + 2] || 0;
+              count++;
+            }
+          }
+          const outIdx = (py * miniW + px) * 4;
+          data[outIdx] = Math.round(r / count);
+          data[outIdx + 1] = Math.round(g / count);
+          data[outIdx + 2] = Math.round(b / count);
+          data[outIdx + 3] = 255;
+        }
+      }
+    }
+    miniCtx.putImageData(imgData, 0, 0);
+  } catch {
+    // Fallback silencioso caso getImageData não esteja disponível
+  }
+}
+
+/**
+ * Aplica regiões de desfoque manual (retângulos e traços de pincel) diretamente sobre um Canvas 2D,
+ * usando o mesmo pipeline irreversível multi-estágio do filtro LGPD automático (downscale extremo +
+ * box blur em múltiplas passadas + blur pesado + camada fosca), sem alterar a área escolhida.
+ */
+export function applyManualPrivacyBlurRegions(
+  ctx: CanvasRenderingContext2D,
+  targetW: number,
+  targetH: number,
+  regions: ReadonlyArray<ManualBlurRegion>,
+  options?: { showOutline?: boolean; highlightOutlines?: boolean }
+): void {
+  if (!ctx || targetW <= 0 || targetH <= 0 || !regions.length) return;
+  const sourceCanvas = ctx.canvas;
+  const scaleFactor = Math.max(0.5, Math.max(targetW, targetH) / MAX_LONG_EDGE);
+  const showOutline = options?.showOutline !== false;
+  const highlightOutlines = Boolean(options?.highlightOutlines);
+
+  for (const region of regions) {
+    if (region.shape === 'rect') {
+      const rx = Math.max(0, Math.min(1, Number(region.x) || 0));
+      const ry = Math.max(0, Math.min(1, Number(region.y) || 0));
+      const rw = Math.max(0, Math.min(1 - rx, Number(region.width) || 0));
+      const rh = Math.max(0, Math.min(1 - ry, Number(region.height) || 0));
+
+      const x = Math.max(0, Math.floor(rx * targetW));
+      const y = Math.max(0, Math.floor(ry * targetH));
+      const w = Math.min(targetW - x, Math.ceil(rw * targetW));
+      const h = Math.min(targetH - y, Math.ceil(rh * targetH));
+      if (w <= 2 || h <= 2) continue;
+
+      const midW = Math.max(4, Math.round(w / Math.max(2, 4 * scaleFactor)));
+      const midH = Math.max(3, Math.round(h / Math.max(2, 4 * scaleFactor)));
+      const midCanvas = document.createElement('canvas');
+      midCanvas.width = midW;
+      midCanvas.height = midH;
+      const midCtx = midCanvas.getContext('2d');
+
+      const miniW = Math.max(2, Math.min(5, Math.round(w / Math.max(12, 28 * scaleFactor))));
+      const miniH = Math.max(2, Math.min(3, Math.round(h / Math.max(10, 22 * scaleFactor))));
+      const miniCanvas = document.createElement('canvas');
+      miniCanvas.width = miniW;
+      miniCanvas.height = miniH;
+      const miniCtx = miniCanvas.getContext('2d');
+
+      if (!midCtx || !miniCtx) continue;
+
+      midCtx.imageSmoothingEnabled = true;
+      midCtx.imageSmoothingQuality = 'high';
+      midCtx.drawImage(sourceCanvas, x, y, w, h, 0, 0, midW, midH);
+
+      miniCtx.imageSmoothingEnabled = true;
+      miniCtx.imageSmoothingQuality = 'high';
+      miniCtx.drawImage(midCanvas, 0, 0, midW, midH, 0, 0, miniW, miniH);
+      runBoxBlurPassesOnCanvas(miniCtx, miniW, miniH, 3);
+
+      const cornerRadius = Math.min(Math.round(6 * scaleFactor), Math.floor(Math.min(w, h) / 4));
+      const innerPad = Math.max(4, Math.round(12 * scaleFactor));
+      const blurPx = Math.max(10, Math.round(28 * scaleFactor));
+      const bleed = Math.max(12, Math.round(32 * scaleFactor));
+
+      ctx.save();
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(x, y, w, h, cornerRadius);
+      } else {
+        ctx.rect(x, y, w, h);
+      }
+      ctx.clip();
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
+      try {
+        ctx.filter = 'none';
+      } catch {}
+      ctx.drawImage(miniCanvas, 0, 0, miniW, miniH, x - innerPad, y - innerPad, w + innerPad * 2, h + innerPad * 2);
+
+      try {
+        ctx.filter = `blur(${blurPx}px)`;
+      } catch {}
+      ctx.drawImage(miniCanvas, 0, 0, miniW, miniH, x - bleed, y - bleed, w + bleed * 2, h + bleed * 2);
+      ctx.drawImage(miniCanvas, 0, 0, miniW, miniH, x - bleed, y - bleed, w + bleed * 2, h + bleed * 2);
+
+      try {
+        ctx.filter = 'none';
+      } catch {}
+      ctx.fillStyle = 'rgba(140, 140, 140, 0.22)';
+      ctx.fillRect(x, y, w, h);
+      ctx.restore();
+
+      if (showOutline || highlightOutlines) {
+        ctx.save();
+        ctx.strokeStyle = highlightOutlines ? 'rgba(245, 184, 240, 0.92)' : 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = Math.max(1.5, (highlightOutlines ? 2 : 1.5) * scaleFactor);
+        if (highlightOutlines) {
+          ctx.setLineDash([Math.max(4, 6 * scaleFactor), Math.max(3, 4 * scaleFactor)]);
+        }
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(x, y, w, h, cornerRadius);
+        } else {
+          ctx.rect(x, y, w, h);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      continue;
+    }
+
+    if (region.shape === 'brush' && Array.isArray(region.points) && region.points.length > 0) {
+      const clampedRadiusNorm = Math.min(0.18, Math.max(0.005, Number(region.radius) || 0.035));
+      const rPx = Math.max(4, Math.round(clampedRadiusNorm * Math.min(targetW, targetH)));
+
+      let minX = targetW;
+      let minY = targetH;
+      let maxX = 0;
+      let maxY = 0;
+      const pts = region.points.map((pt) => {
+        const px = Math.max(0, Math.min(targetW, (Number(pt.x) || 0) * targetW));
+        const py = Math.max(0, Math.min(targetH, (Number(pt.y) || 0) * targetH));
+        if (px < minX) minX = px;
+        if (py < minY) minY = py;
+        if (px > maxX) maxX = px;
+        if (py > maxY) maxY = py;
+        return { x: px, y: py };
+      });
+
+      const bx = Math.max(0, Math.floor(minX - rPx - 2));
+      const by = Math.max(0, Math.floor(minY - rPx - 2));
+      const bw = Math.min(targetW - bx, Math.ceil(maxX - minX + (rPx + 2) * 2));
+      const bh = Math.min(targetH - by, Math.ceil(maxY - minY + (rPx + 2) * 2));
+      if (bw <= 2 || bh <= 2) continue;
+
+      // Célula grossa proporcional ao raio do pincel garante destruição irreversível
+      // de caracteres e traços faciais preservando apenas a tonalidade ambiente local.
+      const cellSize = Math.max(16 * scaleFactor, rPx * 0.72);
+      const miniW = Math.max(2, Math.min(36, Math.round(bw / cellSize)));
+      const miniH = Math.max(2, Math.min(36, Math.round(bh / cellSize)));
+      const midW = Math.max(miniW, Math.round(bw / Math.max(2, 4 * scaleFactor)));
+      const midH = Math.max(miniH, Math.round(bh / Math.max(2, 4 * scaleFactor)));
+
+      const midCanvas = document.createElement('canvas');
+      midCanvas.width = midW;
+      midCanvas.height = midH;
+      const midCtx = midCanvas.getContext('2d');
+
+      const miniCanvas = document.createElement('canvas');
+      miniCanvas.width = miniW;
+      miniCanvas.height = miniH;
+      const miniCtx = miniCanvas.getContext('2d');
+
+      const patchCanvas = document.createElement('canvas');
+      patchCanvas.width = bw;
+      patchCanvas.height = bh;
+      const patchCtx = patchCanvas.getContext('2d');
+
+      if (!midCtx || !miniCtx || !patchCtx) continue;
+
+      midCtx.imageSmoothingEnabled = true;
+      midCtx.imageSmoothingQuality = 'high';
+      midCtx.drawImage(sourceCanvas, bx, by, bw, bh, 0, 0, midW, midH);
+
+      miniCtx.imageSmoothingEnabled = true;
+      miniCtx.imageSmoothingQuality = 'high';
+      miniCtx.drawImage(midCanvas, 0, 0, midW, midH, 0, 0, miniW, miniH);
+      runBoxBlurPassesOnCanvas(miniCtx, miniW, miniH, 4);
+
+      // 1. Desenha a máscara sólida do traço de pincel no patchCanvas
+      patchCtx.fillStyle = '#ffffff';
+      patchCtx.strokeStyle = '#ffffff';
+      patchCtx.lineCap = 'round';
+      patchCtx.lineJoin = 'round';
+      patchCtx.lineWidth = rPx * 2;
+      if (pts.length === 1) {
+        patchCtx.beginPath();
+        patchCtx.arc(pts[0]!.x - bx, pts[0]!.y - by, rPx, 0, Math.PI * 2);
+        patchCtx.fill();
+      } else {
+        patchCtx.beginPath();
+        patchCtx.moveTo(pts[0]!.x - bx, pts[0]!.y - by);
+        for (let i = 1; i < pts.length; i++) {
+          patchCtx.lineTo(pts[i]!.x - bx, pts[i]!.y - by);
+        }
+        patchCtx.stroke();
+      }
+
+      // 2. Recorta a camada pesadamente desfocada exatamente dentro da máscara do traço
+      const innerPad = Math.max(4, Math.round(10 * scaleFactor));
+      const blurPx = Math.max(10, Math.round(24 * scaleFactor));
+      const bleed = Math.max(12, Math.round(28 * scaleFactor));
+
+      patchCtx.globalCompositeOperation = 'source-in';
+      patchCtx.imageSmoothingEnabled = true;
+      patchCtx.imageSmoothingQuality = 'high';
+
+      try {
+        patchCtx.filter = 'none';
+      } catch {}
+      patchCtx.drawImage(miniCanvas, 0, 0, miniW, miniH, -innerPad, -innerPad, bw + innerPad * 2, bh + innerPad * 2);
+
+      try {
+        patchCtx.filter = `blur(${blurPx}px)`;
+      } catch {}
+      patchCtx.drawImage(miniCanvas, 0, 0, miniW, miniH, -bleed, -bleed, bw + bleed * 2, bh + bleed * 2);
+      patchCtx.drawImage(miniCanvas, 0, 0, miniW, miniH, -bleed, -bleed, bw + bleed * 2, bh + bleed * 2);
+
+      try {
+        patchCtx.filter = 'none';
+      } catch {}
+      patchCtx.fillStyle = 'rgba(140, 140, 140, 0.2)';
+      patchCtx.fillRect(0, 0, bw, bh);
+
+      // 3. Compõe o traço desfocado sobre o canvas principal
+      ctx.drawImage(patchCanvas, bx, by);
+
+      if (highlightOutlines) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(245, 184, 240, 0.72)';
+        ctx.lineWidth = Math.max(1.5, 2 * scaleFactor);
+        ctx.setLineDash([Math.max(4, 6 * scaleFactor), Math.max(3, 4 * scaleFactor)]);
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.restore();
+      }
+    }
+  }
+}
+
+/**
+ * Renderiza a foto editada manualmente em resolução Full HD (limite padrão do Multei)
+ * com os desfoques irreversíveis queimados na imagem, pronta para envio ao Firebase Storage.
+ */
+export function renderManualBlurredImageDataUrl(
+  sourceImage: HTMLImageElement,
+  regions: ReadonlyArray<ManualBlurRegion>
+): { dataUrl: string; contentType: 'image/webp' | 'image/jpeg' } {
+  const naturalW = Math.max(1, sourceImage.naturalWidth || sourceImage.width || MAX_SHORT_EDGE);
+  const naturalH = Math.max(1, sourceImage.naturalHeight || sourceImage.height || MAX_LONG_EDGE);
+  const { width: targetW, height: targetH } = calculateFullHdDimensions(naturalW, naturalH);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Contexto 2D do Canvas indisponível.');
+  }
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(sourceImage, 0, 0, targetW, targetH);
+
+  applyManualPrivacyBlurRegions(ctx, targetW, targetH, regions, {
+    showOutline: true,
+    highlightOutlines: false
+  });
+
+  // Tenta WebP (padrão do Multei) com fallback para JPEG se o navegador não suportar codificação WebP
+  const maxBase64Chars = 12_500_000; // ~9.3 MB binário (abaixo do teto de 10 MB nas Storage Rules)
+  const qualities = [0.95, 0.88, 0.8];
+  for (const q of qualities) {
+    const webp = canvas.toDataURL('image/webp', q);
+    if (webp.startsWith('data:image/webp;base64,')) {
+      if (webp.length <= maxBase64Chars || q === qualities[qualities.length - 1]) {
+        return { dataUrl: webp, contentType: 'image/webp' };
+      }
+      continue;
+    }
+    const jpeg = canvas.toDataURL('image/jpeg', Math.min(0.92, q));
+    if (jpeg.startsWith('data:image/jpeg;base64,')) {
+      if (jpeg.length <= maxBase64Chars || q === qualities[qualities.length - 1]) {
+        return { dataUrl: jpeg, contentType: 'image/jpeg' };
+      }
+    }
+  }
+
+  const fallbackJpeg = canvas.toDataURL('image/jpeg', 0.82);
+  return { dataUrl: fallbackJpeg, contentType: 'image/jpeg' };
+}
+
 /**
  * Redimensiona a imagem já anonimizada (com os boxes já aplicados na posição exata)
  * para o limite máximo de 1080x1920 (retrato) ou 1920x1080 (paisagem) em WebP
@@ -716,6 +1062,13 @@ function drawRoundedRectPath(
 }
 
 const shareImageMemoryCache = new Map<string, string>();
+
+/** Remove uma URL antiga do cache em memória de imagens de compartilhamento/canvas. */
+export function evictShareImageCache(url: string): void {
+  const clean = String(url || '').trim();
+  if (!clean) return;
+  shareImageMemoryCache.delete(clean);
+}
 
 export interface PhotoCropAdjustment {
   zoom?: number;

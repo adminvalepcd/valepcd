@@ -3479,6 +3479,95 @@ export async function mockUpdateIncidentTypeInFirebase(params: {
   return { ...params.type, tipo_corrigido_em: nowIso };
 }
 
+/** Mock de `replaceIncidentPhotoInFirebase` (imagem já validada pela função real). */
+export async function mockReplaceIncidentPhotoInFirebase(params: {
+  item: Pick<
+    ReportedIncidentPanelItem,
+    | 'id'
+    | 'ocorrenciaId'
+    | 'legacyDocIds'
+    | 'fotoUrl'
+    | 'fotoUrl2'
+    | 'fotosUrls'
+    | 'cidade'
+    | 'estado'
+    | 'bairro'
+    | 'rua'
+    | 'natureza'
+  >;
+  photoIndex: 0 | 1;
+  imageDataUrl: string;
+  editorLabel?: string;
+}): Promise<{ fotoUrl: string; fotoUrl2: string; fotosUrls: string[]; foto_editada_em: string }> {
+  const session = getValidMockSession();
+  if (!session?.profile || session.profile.role !== 'admin' || session.profile.ativo === false) {
+    const err = new Error('Ação permitida apenas para administradores.') as Error & { code?: string };
+    err.code = 'PERMISSION_DENIED';
+    throw err;
+  }
+  const ocorrenciaId = String(params.item.ocorrenciaId || params.item.id || '').trim();
+  if (!ocorrenciaId || ocorrenciaId.includes('/')) {
+    throw new Error('ID da ocorrência inválido para atualização de foto.');
+  }
+
+  const store = getMockStore();
+  const oc = store.ocorrencias[ocorrenciaId];
+  const existingFoto1 = String(oc?.fotoUrl || params.item.fotoUrl || '').trim();
+  const existingFoto2 = String(oc?.fotoUrl2 || params.item.fotoUrl2 || '').trim();
+
+  const nextFotoUrl = params.photoIndex === 0 ? params.imageDataUrl : existingFoto1;
+  const nextFotoUrl2 = params.photoIndex === 1 ? params.imageDataUrl : existingFoto2;
+  const nextFotosUrls = [nextFotoUrl, nextFotoUrl2].filter(Boolean);
+  const nowIso = new Date().toISOString();
+  const payload = {
+    fotoUrl: nextFotoUrl,
+    fotoUrl2: nextFotoUrl2,
+    fotosUrls: nextFotosUrls,
+    foto_editada_em: nowIso,
+    foto_editada_por: String(params.editorLabel || '').trim().slice(0, 200)
+  };
+
+  let updatedAny = false;
+  if (store.ocorrencias[ocorrenciaId]) {
+    store.ocorrencias[ocorrenciaId] = { ...store.ocorrencias[ocorrenciaId], ...payload };
+    updatedAny = true;
+  }
+  for (const docId of [params.item.id, ocorrenciaId, ...(params.item.legacyDocIds || [])]) {
+    if (docId && store.reportadas[docId]) {
+      store.reportadas[docId] = { ...store.reportadas[docId], ...payload };
+      updatedAny = true;
+    }
+  }
+  if (!updatedAny) {
+    const err = new Error('Ocorrência não encontrada para atualização de foto.') as Error & { code?: string };
+    err.code = 'NOT_FOUND';
+    throw err;
+  }
+
+  try {
+    persistMockStore(store);
+  } catch {
+    // Em modo mock, localStorage pode atingir cota com Data URL grande; mantém em memória
+  }
+
+  void notifyMulteiLiveDelta('denunciasPainel', 1, {
+    cidade: String(params.item.cidade || ''),
+    estado: String(params.item.estado || ''),
+    bairro: String(params.item.bairro || ''),
+    rua: String(params.item.rua || ''),
+    natureza: String(params.item.natureza || 'infracao_veicular'),
+    ocorrenciaId,
+    action: 'revisao'
+  });
+
+  return {
+    fotoUrl: nextFotoUrl,
+    fotoUrl2: nextFotoUrl2,
+    fotosUrls: nextFotosUrls,
+    foto_editada_em: nowIso
+  };
+}
+
 // =============================================================================
 // PARCERIA DE ESTABELECIMENTOS (MOCK LOCAL BH)
 // =============================================================================

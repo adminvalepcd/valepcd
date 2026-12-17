@@ -64,6 +64,7 @@ import {
   isValidBrazilUF,
   checkIfCoordsInBrazil
 } from './geoService';
+import { evictShareImageCache } from './imageProcessor';
 import {
   isFirebaseMockEnabled,
   resetFirebaseMockStore,
@@ -101,6 +102,7 @@ import {
   mockRequestPanelPasswordReset,
   mockUpdateIncidentAddressInFirebase,
   mockUpdateIncidentTypeInFirebase,
+  mockReplaceIncidentPhotoInFirebase,
   mockFetchEstablishmentsFromFirebase,
   mockFetchActiveEstablishmentsForMatching,
   mockFetchEstablishmentByIdFromFirebase,
@@ -227,6 +229,31 @@ export function isAddressOnlyReportReason(reason: unknown): boolean {
   const clean = String(reason ?? '').trim();
   return REPORT_REASON_PRESETS.some(
     (p) => ADDRESS_ONLY_REASON_CODES.has(p.code) && (clean === p.label || clean.startsWith(`${p.label}: `))
+  );
+}
+
+const PRIVACY_BLUR_REASON_CODES: ReadonlySet<ReportReasonCode> = new Set(['rosto_placa']);
+
+export function isPrivacyBlurReportReason(reason: unknown): boolean {
+  const clean = String(reason ?? '').trim();
+  if (!clean) return false;
+  if (
+    REPORT_REASON_PRESETS.some(
+      (p) => PRIVACY_BLUR_REASON_CODES.has(p.code) && (clean === p.label || clean.startsWith(`${p.label}: `))
+    )
+  ) {
+    return true;
+  }
+  const normalized = clean
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return (
+    normalized.includes('sem desfoque') ||
+    normalized.includes('desfoque') ||
+    normalized.includes('placa visivel') ||
+    normalized.includes('rosto visivel') ||
+    normalized.includes('lgpd')
   );
 }
 
@@ -4968,6 +4995,408 @@ export async function updateIncidentTypeInFirebase(params: {
   }
 
   return { ...sanitized, tipo_corrigido_em: nowIso };
+}
+
+const SAFE_INCIDENT_ID_PATTERN = /^[A-Za-z0-9_-]{3,128}$/;
+const SAFE_STORAGE_INCIDENT_PATH_PATTERN = /^ocorrencias\/[A-Za-z0-9_-]+\.(?:webp|jpe?g|png)$/i;
+const ALLOWED_REPLACE_IMAGE_DATA_URL_PATTERN = /^data:(image\/(?:webp|jpeg|png));base64,/i;
+const MAX_REPLACE_IMAGE_BYTES = Math.floor(9.5 * 1024 * 1024); // Margem segura abaixo dos 10 MB nas Storage Rules
+
+function extractIncidentStoragePathFromUrl(rawUrl: string): string | null {
+  const clean = String(rawUrl || '').trim();
+  if (!clean) return null;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname.toLowerCase();
+    if (host !== 'firebasestorage.googleapis.com' && !host.endsWith('.firebasestorage.app')) {
+      return null;
+    }
+    const marker = '/o/';
+    const idx = parsed.pathname.indexOf(marker);
+    if (idx < 0) return null;
+    const encodedPath = parsed.pathname.slice(idx + marker.length);
+    const decodedPath = decodeURIComponent(encodedPath).replace(/^\/+/, '');
+    if (decodedPath.includes('..') || !SAFE_STORAGE_INCIDENT_PATH_PATTERN.test(decodedPath)) {
+      return null;
+    }
+    return decodedPath;
+  } catch {
+    return null;
+  }
+}
+
+function hasValidImageMagicBytes(bytes: Uint8Array, contentType: string): boolean {
+  if (!bytes || bytes.byteLength < 12) return false;
+  if (contentType === 'image/webp') {
+    return (
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    );
+  }
+  if (contentType === 'image/jpeg') {
+    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (contentType === 'image/png') {
+    return bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  }
+  return false;
+}
+
+async function evictIncidentImageCaches(urls: Array<string | undefined>, ocorrenciaId?: string): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const cleanUrls = Array.from(new Set(urls.map((u) => String(u || '').trim()).filter(Boolean)));
+  if (ocorrenciaId) {
+    recentIncidentBase64Memory.delete(ocorrenciaId);
+  }
+  for (const url of cleanUrls) {
+    recentIncidentBase64Memory.delete(url);
+    evictShareImageCache(url);
+    const memBlobUrl = inMemoryImageBlobUrls.get(url);
+    if (memBlobUrl) {
+      inMemoryImageBlobUrls.delete(url);
+      if (memBlobUrl.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(memBlobUrl);
+        } catch {}
+      }
+    }
+  }
+  if ('caches' in window && cleanUrls.length > 0) {
+    try {
+      const cache = await window.caches.open(IMAGE_CACHE_NAME);
+      await Promise.all(cleanUrls.map((url) => cache.delete(url, { ignoreVary: true }).catch(() => false)));
+    } catch {}
+  }
+}
+
+/**
+ * Carrega a foto de uma ocorrência como `blob:` (ou `data:`) de mesma origem para edição
+ * em Canvas 2D sem taint de CORS, priorizando o SDK autenticado do Firebase Storage.
+ */
+export async function fetchIncidentPhotoBlobUrlForEditing(params: {
+  ocorrenciaId: string;
+  photoIndex: 0 | 1;
+  photoUrl: string;
+}): Promise<{ objectUrl: string; revoke: () => void }> {
+  if (typeof window === 'undefined') {
+    throw new Error('Edição de foto disponível apenas no navegador.');
+  }
+  const rawUrl = String(params.photoUrl || '').trim();
+  const ocorrenciaId = String(params.ocorrenciaId || '').trim();
+  const photoIndex: 0 | 1 = params.photoIndex === 1 ? 1 : 0;
+
+  if (rawUrl.startsWith('data:image/')) {
+    return { objectUrl: rawUrl, revoke: () => {} };
+  }
+
+  const wrapBlob = (blob: Blob) => {
+    const objectUrl = URL.createObjectURL(blob);
+    return {
+      objectUrl,
+      revoke: () => {
+        try {
+          URL.revokeObjectURL(objectUrl);
+        } catch {}
+      }
+    };
+  };
+
+  if (isFirebaseMockEnabled() || rawUrl.startsWith('/api/multei/mock-photo') || rawUrl.startsWith('blob:')) {
+    const resolved = rawUrl.startsWith('/api/multei/mock-photo') ? resolveMockPhotoUrl(rawUrl) : rawUrl;
+    if (resolved.startsWith('data:image/')) {
+      return { objectUrl: resolved, revoke: () => {} };
+    }
+    const resp = await fetch(resolved, { credentials: 'same-origin', cache: 'no-store' });
+    if (resp.ok) {
+      const blob = await resp.blob();
+      if (blob.size > 0) return wrapBlob(blob);
+    }
+  }
+
+  // 1. SDK autenticado do Firebase Storage (usa o caminho exato da URL ou o caminho canônico)
+  if (!isFirebaseMockEnabled()) {
+    const pathFromUrl = extractIncidentStoragePathFromUrl(rawUrl);
+    const canonicalPath =
+      SAFE_INCIDENT_ID_PATTERN.test(ocorrenciaId)
+        ? photoIndex === 1
+          ? `ocorrencias/${ocorrenciaId}_2.webp`
+          : `ocorrencias/${ocorrenciaId}.webp`
+        : null;
+    const candidatePaths = Array.from(new Set([pathFromUrl, canonicalPath].filter(Boolean) as string[]));
+    if (candidatePaths.length > 0) {
+      try {
+        const { storage } = getFirebaseServices();
+        for (const storagePath of candidatePaths) {
+          try {
+            const blob = await getBlob(storageRef(storage, storagePath));
+            if (blob && blob.size > 0) {
+              return wrapBlob(blob);
+            }
+          } catch {}
+        }
+      } catch {}
+    }
+  }
+
+  // 2. Fallback: fetch CORS direto na URL pública (força reload para não reaproveitar resposta sem CORS)
+  if (rawUrl && /^https:\/\//i.test(rawUrl)) {
+    try {
+      const resp = await fetch(rawUrl, { mode: 'cors', credentials: 'omit', cache: 'reload' });
+      if (resp.ok) {
+        const blob = await resp.blob();
+        if (blob.size > 0) return wrapBlob(blob);
+      }
+    } catch {}
+  }
+
+  // 3. Fallback: CacheStorage não-opaco (caso a foto já esteja em cache local válido)
+  if (rawUrl && 'caches' in window) {
+    try {
+      const cache = await window.caches.open(IMAGE_CACHE_NAME);
+      const cached = await cache.match(rawUrl, { ignoreVary: true });
+      if (cached && cached.ok && cached.type !== 'opaque') {
+        const blob = await cached.blob();
+        if (blob.size > 0) return wrapBlob(blob);
+      }
+    } catch {}
+  }
+
+  const err = new Error(
+    'Não foi possível carregar a imagem para edição (verifique conexão ou CORS do Storage).'
+  ) as Error & { code?: string };
+  err.code = 'IMAGE_LOAD_FAILED';
+  throw err;
+}
+
+/**
+ * Moderação (admin) substitui uma foto (1ª ou 2ª) de uma ocorrência reportada por uma nova versão
+ * com desfoque manual LGPD:
+ * 1. Valida sessão/papel `admin`, ID da ocorrência, formato (allow-list + magic bytes) e tamanho (< 9,5 MB).
+ * 2. Sobrescreve o arquivo canônico no Firebase Storage (`ocorrencias/{id}.webp` ou `_2.webp`),
+ *    gerando nova `downloadURL` (novo token) e removendo arquivo legado caso o caminho tenha mudado.
+ * 3. Atualiza `fotoUrl`, `fotoUrl2`, `fotosUrls` e trilha de auditoria em `ocorrencias/{id}` e `reportadas`.
+ * 4. Limpa a URL antiga dos caches locais e atualiza o mapa/painel.
+ */
+export async function replaceIncidentPhotoInFirebase(params: {
+  item: Pick<
+    ReportedIncidentPanelItem,
+    | 'id'
+    | 'ocorrenciaId'
+    | 'legacyDocIds'
+    | 'fotoUrl'
+    | 'fotoUrl2'
+    | 'fotosUrls'
+    | 'cidade'
+    | 'estado'
+    | 'bairro'
+    | 'rua'
+    | 'natureza'
+  >;
+  photoIndex: 0 | 1;
+  imageDataUrl: string;
+  editorLabel?: string;
+}): Promise<{ fotoUrl: string; fotoUrl2: string; fotosUrls: string[]; foto_editada_em: string }> {
+  const ocorrenciaId = String(params.item.ocorrenciaId || params.item.id || '').trim();
+  if (!SAFE_INCIDENT_ID_PATTERN.test(ocorrenciaId)) {
+    const err = new Error('ID da ocorrência inválido para atualização de foto.') as Error & { code?: string };
+    err.code = 'INVALID_IMAGE';
+    throw err;
+  }
+  const photoIndex: 0 | 1 = params.photoIndex === 1 ? 1 : 0;
+
+  const rawDataUrl = String(params.imageDataUrl || '').trim();
+  const mimeMatch = rawDataUrl.match(ALLOWED_REPLACE_IMAGE_DATA_URL_PATTERN);
+  if (!mimeMatch) {
+    const err = new Error('Formato de imagem não permitido. Use WebP, JPEG ou PNG.') as Error & { code?: string };
+    err.code = 'INVALID_IMAGE';
+    throw err;
+  }
+
+  let bytes: Uint8Array;
+  let contentType: string;
+  try {
+    const decoded = base64ToUint8Array(rawDataUrl);
+    bytes = decoded.bytes;
+    contentType = decoded.contentType;
+  } catch {
+    const err = new Error('Não foi possível decodificar a imagem editada.') as Error & { code?: string };
+    err.code = 'INVALID_IMAGE';
+    throw err;
+  }
+
+  if (
+    bytes.byteLength < 100 ||
+    bytes.byteLength > MAX_REPLACE_IMAGE_BYTES ||
+    !hasValidImageMagicBytes(bytes, contentType)
+  ) {
+    const err = new Error('A imagem editada é inválida ou excede o limite de tamanho permitido.') as Error & {
+      code?: string;
+    };
+    err.code = 'INVALID_IMAGE';
+    throw err;
+  }
+
+  if (isFirebaseMockEnabled()) {
+    const res = await mockReplaceIncidentPhotoInFirebase({
+      ...params,
+      photoIndex,
+      imageDataUrl: rawDataUrl
+    });
+    const oldUrl = photoIndex === 1 ? params.item.fotoUrl2 : params.item.fotoUrl;
+    await evictIncidentImageCaches([oldUrl], ocorrenciaId);
+    return res;
+  }
+
+  const { db, storage, auth } = getFirebaseServices();
+  // TODO(security): seguindo `updateIncidentTypeInFirebase` e `reviewReportedIncidentInFirebase`,
+  // a escrita vai direto ao Firebase Storage e Firestore via SDK autenticado; a validação no servidor
+  // depende das Firestore/Storage Security Rules. Abaixo garantimos fail-closed para sessão + papel admin.
+  if (!auth?.currentUser) {
+    const err = new Error('Sessão administrativa expirada. Faça login novamente no painel.') as Error & {
+      code?: string;
+    };
+    err.code = 'PERMISSION_DENIED';
+    throw err;
+  }
+
+  const profile = await resolveMulteiPanelUserProfile(auth.currentUser);
+  if (!profile || profile.role !== 'admin' || profile.ativo === false) {
+    const err = new Error('Ação permitida apenas para administradores.') as Error & { code?: string };
+    err.code = 'PERMISSION_DENIED';
+    throw err;
+  }
+
+  const ocorrenciaRef = doc(db, OCORRENCIAS_COLLECTION, ocorrenciaId);
+  const ocorrenciaSnap = await getDoc(ocorrenciaRef);
+  const hasOcorrencia = ocorrenciaSnap.exists();
+  const ocData = hasOcorrencia ? ocorrenciaSnap.data() || {} : null;
+
+  const reportDocIds = Array.from(
+    new Set(
+      [params.item.id, ocorrenciaId, ...(params.item.legacyDocIds || [])]
+        .map((v) => String(v || '').trim())
+        .filter((v) => SAFE_INCIDENT_ID_PATTERN.test(v))
+    )
+  );
+  const existingReportSnaps = await Promise.all(
+    reportDocIds.map(async (docId) => {
+      try {
+        const ref = doc(db, REPORTADAS_COLLECTION, docId);
+        const snap = await getDoc(ref);
+        return snap.exists() ? { docId, ref, data: snap.data() || {} } : null;
+      } catch {
+        return null;
+      }
+    })
+  );
+  const existingReports = existingReportSnaps.filter(Boolean) as Array<{
+    docId: string;
+    ref: ReturnType<typeof doc>;
+    data: Record<string, any>;
+  }>;
+
+  if (!hasOcorrencia && existingReports.length === 0) {
+    const err = new Error('Ocorrência não encontrada para substituição de foto.') as Error & { code?: string };
+    err.code = 'NOT_FOUND';
+    throw err;
+  }
+
+  const existingFotoUrl = String(
+    ocData?.fotoUrl || existingReports[0]?.data?.fotoUrl || params.item.fotoUrl || ''
+  ).trim();
+  const existingFotoUrl2 = String(
+    ocData?.fotoUrl2 ||
+      (Array.isArray(ocData?.fotosUrls) ? ocData.fotosUrls[1] : '') ||
+      existingReports[0]?.data?.fotoUrl2 ||
+      params.item.fotoUrl2 ||
+      ''
+  ).trim();
+  const oldUrl = photoIndex === 1 ? existingFotoUrl2 : existingFotoUrl;
+
+  const ext = contentType === 'image/jpeg' ? 'jpg' : contentType === 'image/png' ? 'png' : 'webp';
+  const targetPath = photoIndex === 1 ? `ocorrencias/${ocorrenciaId}_2.${ext}` : `ocorrencias/${ocorrenciaId}.${ext}`;
+  const targetRef = storageRef(storage, targetPath);
+  const uploadMeta = {
+    contentType,
+    cacheControl: 'public, max-age=31536000, immutable'
+  };
+
+  try {
+    await uploadBytes(targetRef, bytes, uploadMeta);
+  } catch {
+    await new Promise((r) => setTimeout(r, 600));
+    await uploadBytes(targetRef, bytes, uploadMeta);
+  }
+
+  const newFotoUrl = await getDownloadURL(targetRef);
+  if (!newFotoUrl || !newFotoUrl.startsWith('https://firebasestorage.googleapis.com/')) {
+    throw new Error('URL de armazenamento inválida retornada após o envio da nova foto.');
+  }
+
+  const nextFotoUrl = photoIndex === 0 ? newFotoUrl : existingFotoUrl;
+  const nextFotoUrl2 = photoIndex === 1 ? newFotoUrl : existingFotoUrl2;
+  const nextFotosUrls = [nextFotoUrl, nextFotoUrl2].filter(Boolean);
+  const nowIso = new Date().toISOString();
+  const editor = cleanAddressText(params.editorLabel, 200);
+  const payload = {
+    fotoUrl: nextFotoUrl,
+    fotoUrl2: nextFotoUrl2,
+    fotosUrls: nextFotosUrls,
+    foto_editada_em: nowIso,
+    foto_editada_por: editor
+  };
+
+  if (hasOcorrencia) {
+    await setDoc(ocorrenciaRef, payload, { merge: true });
+  }
+  await Promise.all(
+    existingReports.map(({ ref }) => setDoc(ref, payload, { merge: true }).catch(() => {}))
+  );
+
+  // Se o arquivo antigo tinha outro caminho dentro de `ocorrencias/` (ex.: extensão diferente), remove-o do Storage (LGPD)
+  const oldStoragePath = extractIncidentStoragePathFromUrl(oldUrl);
+  if (oldStoragePath && oldStoragePath !== targetPath) {
+    await deleteObject(storageRef(storage, oldStoragePath)).catch(() => {});
+  }
+
+  await evictIncidentImageCaches([oldUrl], ocorrenciaId);
+  await seedIncidentImageCache(newFotoUrl, bytes, contentType);
+  if (photoIndex === 0) {
+    recentIncidentBase64Memory.set(ocorrenciaId, rawDataUrl);
+  }
+  recentIncidentBase64Memory.set(newFotoUrl, rawDataUrl);
+
+  patchIncidentInLocalCaches(ocorrenciaId, (inc) => ({
+    ...inc,
+    fotoUrl: nextFotoUrl,
+    fotoUrl2: nextFotoUrl2,
+    fotosUrls: nextFotosUrls,
+    maskedImageUrl: nextFotoUrl
+  }));
+
+  void notifyMulteiLiveDelta('denunciasPainel', 1, {
+    cidade: String(params.item.cidade || ''),
+    estado: String(params.item.estado || ''),
+    bairro: String(params.item.bairro || ''),
+    rua: String(params.item.rua || ''),
+    natureza: String(params.item.natureza || 'infracao_veicular'),
+    ocorrenciaId,
+    action: 'revisao'
+  });
+
+  return {
+    fotoUrl: nextFotoUrl,
+    fotoUrl2: nextFotoUrl2,
+    fotosUrls: nextFotosUrls,
+    foto_editada_em: nowIso
+  };
 }
 
 /**
