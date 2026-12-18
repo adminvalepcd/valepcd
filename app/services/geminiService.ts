@@ -116,6 +116,14 @@ function parseBase64Image(rawBase64: string): { data: string; mimeType: string }
   };
 }
 
+const CREDENTIAL_DETECTION_GUIDELINES = `- Avalie EXCLUSIVAMENTE a porção inferior interna do para-brisa dianteiro (base do vidro e topo do painel, voltado para fora) do veículo principal em primeiro plano.
+- Referência visual da credencial brasileira de estacionamento especial (PcD ou Idoso — padrão CONTRAN): cartão/folha retangular de porte médio (~meia folha A4 / A5), predominantemente branco/claro com layout de documento oficial impresso (costuma ter faixa lateral preta/escura com "ESTACIONAMENTO", ícone de cadeirante/PcD ou idoso/60+, brasões ou cabeçalho escuro e linhas/campos de texto como "ESTACIONAMENTO VAGA ESPECIAL", "VALIDADE", "Nº DO REGISTRO"), posicionado de forma intencional e visível atrás da parte inferior do para-brisa ou apoiado sobre o painel.
+- true SOMENTE se houver claramente na porção inferior do para-brisa ou sobre o painel um cartão/documento retangular impresso (tamanho aproximado de credencial/meia folha) que se pareça visualmente com uma credencial de estacionamento especial (mesmo ligeiramente inclinado, desfocado pela distância ou sob reflexo leve do vidro, mas claramente sendo um cartão/credencial real e distinto no interior do carro).
+- false OBRIGATORIAMENTE para: reflexos no para-brisa (céu, nuvens, luminárias/lâmpadas, teto, pilares, prédios ou manchas/faixas claras de luz no vidro); partes do carro (painel, volante, bancos claros, encostos, para-sol, limpadores, multimídia, etiqueta de chassi/VIN); adesivos/tags de pedágio ou condomínio; tíquetes pequenos de estacionamento ou comprovantes; objetos soltos sem aspecto de credencial; visão traseira/lateral; vidro escuro/opaco sem visibilidade interna; ou painel limpo. Na dúvida (sem formato claro de cartão/credencial impresso), retorne false.`;
+
+const CREDENTIAL_SCHEMA_DESCRIPTION =
+  'Se isAiGenerated=true, retorne false. Senão, true SOMENTE se o veículo principal em visão dianteira tiver na porção inferior interna do para-brisa ou sobre o painel um cartão/documento retangular impresso (~meia folha A4/A5) que se pareça com uma credencial de estacionamento especial (PcD/Idoso, padrão CONTRAN: fundo claro/branco com faixa lateral ou cabeçalho escuro, ícone de acessibilidade/idoso ou texto impresso). Retorne false para reflexos no vidro, partes do carro, adesivos/tags, tíquetes pequenos ou na dúvida.';
+
 /**
  * Análise unificada da ocorrência:
  * 1. Verifica se há veículo automotor (carro, caminhão, moto, van ou ônibus), mesmo parcial.
@@ -174,9 +182,7 @@ DIRETRIZES
 
 3. Credencial no Para-brisa / Painel ("possibleCredential"):
 - Se "hasVehicle" for false, defina obrigatoriamente "possibleCredential": false.
-- Se "hasVehicle" for true, inspecione a BASE (parte inferior) do para-brisa e o topo do painel do veículo em primeiro plano em 3 zonas: esquerda, centro e direita (acima do volante).
-- true: visão dianteira com QUALQUER cartão, papel, documento, etiqueta retangular ou MANCHA CLARA/BRANCA GEOMÉTRICA (faixa, tira, trapézio ou retângulo branco/claro) na base do para-brisa ou deitada sobre o painel (mesmo pequena, achatada pela perspectiva, desfocada ou sob reflexo do vidro).
-- false: visão traseira/lateral, insulfilm 100% opaco impedindo visão interna, base do para-brisa/painel totalmente escura/limpa, ou quando houver adesivo/tag SOMENTE no topo do vidro (perto do retrovisor central) com o painel vazio.
+${CREDENTIAL_DETECTION_GUIDELINES}
 
 4. Infrações ("verification") da Vaga Auditada / Área de Transferência / Rampa:
 - "transferencia": quando a área de transferência zebrada (listras diagonais brancas ou amarelas no solo associadas à vaga em primeiro plano) estiver obstruída ou invadida parcial ou totalmente por qualquer veículo, motocicleta, roda/pneu, para-choque ou objeto (cone, carrinho de compras, placa/cavalete, lixeira, etc.), INCLUSIVE quando a vaga principal estiver vazia ("hasVehicle": false).
@@ -214,7 +220,8 @@ Diretrizes de Moderação e Auditoria (Mobilidade Urbana):
 3. Detecção de Infração de Trânsito na Imagem ("hasTrafficInfractionVehicle", "isRearView", "possibleCredential", "verification" e "vehiclePlate"):
 - "hasTrafficInfractionVehicle": true SE constar na foto um veículo parado sobre faixa de pedestres, bloqueando/obstruindo rampa de acessibilidade (rebaixamento de guia) OU em vagas de estacionamento reservadas (PCD/idoso) / área de transferência zebrada. Caso contrário, false.
 - "isRearView": true SOMENTE se houver um veículo em primeiro plano na imagem mostrando a TRASEIRA (porta-malas/tampa traseira, lanternas traseiras, vidro traseiro) E esse veículo NÃO for motocicleta/moto (apenas carros, SUVs, picapes/caminhonetes, vans, caminhões ou ônibus). Se for moto, visão dianteira ou sem veículo principal em primeiro plano, retorne false.
-- "possibleCredential": se houver um veículo em primeiro plano em visão dianteira com QUALQUER cartão, papel, documento, etiqueta retangular ou mancha clara/branca geométrica na base do para-brisa ou sobre o painel (mesmo pequeno, desfocado ou sob reflexo), retorne true. Se for visão traseira/lateral, painel limpo ou sem veículo principal, retorne false.
+- "possibleCredential": avalie seguindo rigorosamente estas regras (se não houver veículo principal em primeiro plano em visão dianteira, retorne false):
+${CREDENTIAL_DETECTION_GUIDELINES}
 - "verification": se "hasTrafficInfractionVehicle" for true, preencha com "faixa de pedestres", "rampa obstruida", "transferencia" ou "Vaga exclusiva". Senão, retorne "".
 - "vehiclePlate": texto alfanumérico (apenas letras e números em maiúsculas, sem espaços ou hífens, ex: "ABC1D23") da placa do veículo principal em primeiro plano, se estiver visível e legível na foto. Se não houver veículo em primeiro plano ou a placa não estiver legível, retorne "".
 
@@ -296,7 +303,7 @@ Diretrizes de Moderação e Auditoria (Mobilidade Urbana):
           },
           possibleCredential: {
             type: Type.BOOLEAN,
-            description: 'Se isAiGenerated=true, retorne false. Senão, true se houver veículo em primeiro plano em visão dianteira com cartão, papel, documento ou mancha clara/branca geométrica na base do para-brisa ou sobre o painel. Caso contrário, false.'
+            description: CREDENTIAL_SCHEMA_DESCRIPTION
           },
           verification: {
             type: Type.STRING,
@@ -361,7 +368,7 @@ Diretrizes de Moderação e Auditoria (Mobilidade Urbana):
           },
           possibleCredential: {
             type: Type.BOOLEAN,
-            description: 'Se isAiGenerated=true, retorne false. Senão, avalie ANTES de verification: True se hasVehicle for true em visão dianteira com QUALQUER cartão, papel, documento ou mancha clara/branca geométrica (faixa, tira, trapézio ou retângulo claro) na base do para-brisa ou sobre o painel (mesmo pequeno, desfocado ou sob reflexo).'
+            description: `Avalie ANTES de verification (se hasVehicle=false, retorne false). ${CREDENTIAL_SCHEMA_DESCRIPTION}`
           },
           verification: {
             type: Type.STRING,
@@ -574,9 +581,7 @@ DIRETRIZES:
 2. Moderação ("isAppropriate"):
 - "isAppropriate": true (imagem adequada). false APENAS para conteúdo impróprio (pornografia, violência, gore).
 3. Credencial no Para-brisa / Painel ("possibleCredential"):
-- Inspecione a BASE (parte inferior) do para-brisa e o topo do painel do veículo principal em 3 zonas: esquerda, centro e direita (acima do volante).
-- true: visão dianteira/frontal com QUALQUER cartão, papel, documento, etiqueta retangular ou MANCHA CLARA/BRANCA GEOMÉTRICA (faixa, tira, trapézio ou retângulo branco/claro) na base do para-brisa ou deitada sobre o painel (mesmo pequena, achatada pela perspectiva, desfocada ou sob reflexo do vidro).
-- false: visão traseira/lateral sem visão do painel, insulfilm 100% opaco impedindo visão interna, base do para-brisa/painel totalmente escura/limpa, ou quando houver adesivo/tag SOMENTE no topo do vidro (perto do retrovisor central) com o painel vazio.
+${CREDENTIAL_DETECTION_GUIDELINES}
 4. Leitura da Placa para Conferência ("vehiclePlate"):
 - "vehiclePlate": texto alfanumérico (apenas letras e números em maiúsculas, sem espaços ou hífens, ex: "ABC1D23") da placa do veículo principal na foto, se estiver visível e legível. Se a placa não estiver visível ou legível, retorne "".
 5. Máscaras de Privacidade LGPD ("plates" e "faces"):
@@ -628,7 +633,7 @@ DIRETRIZES:
       },
       possibleCredential: {
         type: Type.BOOLEAN,
-        description: 'Se isAiGenerated=true, retorne false. Senão, true se em visão dianteira/frontal houver QUALQUER cartão, papel, documento ou mancha clara/branca geométrica (faixa, tira, trapézio ou retângulo claro) na base do para-brisa ou sobre o painel do veículo (mesmo pequeno, desfocado ou sob reflexo).'
+        description: CREDENTIAL_SCHEMA_DESCRIPTION
       },
       vehiclePlate: {
         type: Type.STRING,

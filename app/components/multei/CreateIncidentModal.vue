@@ -3084,7 +3084,7 @@ const processSelectedImage = async (file, { skipAdGate = false } = {}) => {
     let computedHash = '';
     try {
       computedHash = await computeFileSha256(file);
-      cacheKey = `${computedHash}_${effectiveNaturezaForAi === 'urbana' ? 'urbana_v2' : effectiveNaturezaForAi}`;
+      cacheKey = `${computedHash}_${effectiveNaturezaForAi === 'urbana' ? 'urbana_v3' : 'infracao_veicular_v2'}`;
       const cachedAiRejection = getCachedAiGeneratedRejection(computedHash);
       if (cachedAiRejection) {
         analysis = cachedAiRejection;
@@ -3342,7 +3342,7 @@ const processSelectedImage = async (file, { skipAdGate = false } = {}) => {
           }
         }
 
-        const secondCacheKey = secondHash ? `${secondHash}_second_traffic` : null;
+        const secondCacheKey = secondHash ? `${secondHash}_second_traffic_v2` : null;
         let secondAnalysis = null;
         let secondAttemptsUsed = 0;
         const cachedSecondAiRejection = getCachedAiGeneratedRejection(secondHash);
