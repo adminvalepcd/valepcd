@@ -1036,6 +1036,7 @@ function mapMockRecordToIncident(docId: string, rawData: Record<string, any>): R
     bairro: bairroVal,
     cidade: cidadeVal,
     estado: estadoVal,
+    endereco_corrigido_em: data.endereco_corrigido_em ? String(data.endereco_corrigido_em).trim() : '',
     cidade_key: data.cidade_key ? String(data.cidade_key) : normalizeCityKey(cidadeVal),
     estado_key: data.estado_key ? String(data.estado_key) : buildCityStateKeys('', estadoVal).estado_key,
     classificacao: classificacaoVal,
@@ -1045,7 +1046,7 @@ function mapMockRecordToIncident(docId: string, rawData: Record<string, any>): R
     fotosUrls: isUnderReportReview ? [] : fotosUrls,
     maskedImageUrl: isUnderReportReview ? '' : fotoUrl,
     description:
-      data.description || (descParts.length > 0 ? descParts.join(' - ') : 'Infração registrada'),
+      descParts.length > 0 ? descParts.join(' - ') : (data.description || 'Infração registrada'),
     ativo: true,
     em_revisao_denuncia: isUnderReportReview,
     data_revisao_denuncia:
@@ -3413,6 +3414,14 @@ export async function mockUpdateIncidentAddressInFirebase(params: {
     store.resolvidos[ocorrenciaId] = { ...store.resolvidos[ocorrenciaId], ...payload };
   }
   persistMockStore(store);
+  void notifyMulteiLiveDelta('denunciasPainel', 1, {
+    cidade: params.address.cidade,
+    estado: params.address.estado,
+    bairro: params.address.bairro,
+    rua: params.address.rua,
+    ocorrenciaId,
+    action: 'revisao'
+  });
   return { ...params.address, endereco_corrigido_em: nowIso };
 }
 

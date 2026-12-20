@@ -401,6 +401,7 @@ export interface ReportedIncidentPanelItem {
   bairro: string;
   cidade: string;
   estado: string;
+  endereco_corrigido_em?: string;
   classificacao: string;
   verificacao: string;
   ativo: boolean;
@@ -696,6 +697,7 @@ function mapDocToIncident(docId: string, data: Record<string, any>): ReportedInc
     bairro: bairroVal,
     cidade: cidadeVal,
     estado: estadoVal,
+    endereco_corrigido_em: data.endereco_corrigido_em ? String(data.endereco_corrigido_em).trim() : '',
     cidade_key: data.cidade_key ? String(data.cidade_key) : normalizeCityKey(cidadeVal),
     estado_key: data.estado_key ? String(data.estado_key) : normalizeStateKey(estadoVal),
     classificacao: classificacaoVal,
@@ -704,7 +706,7 @@ function mapDocToIncident(docId: string, data: Record<string, any>): ReportedInc
     fotoUrl2: isUnderReportReview ? '' : fotoUrl2,
     fotosUrls: isUnderReportReview ? [] : fotosUrls,
     maskedImageUrl: isUnderReportReview ? '' : fotoUrl,
-    description: data.description || (descParts.length > 0 ? descParts.join(' - ') : 'Infração registrada'),
+    description: descParts.length > 0 ? descParts.join(' - ') : (data.description || 'Infração registrada'),
     ativo: true,
     em_revisao_denuncia: isUnderReportReview,
     data_revisao_denuncia:
@@ -4084,6 +4086,7 @@ export async function fetchReportedIncidentsForPanel(): Promise<ReportedIncident
         bairro: String(d.bairro || ''),
         cidade: String(d.cidade || ''),
         estado: String(d.estado || ''),
+        endereco_corrigido_em: d.endereco_corrigido_em ? String(d.endereco_corrigido_em) : undefined,
         classificacao: String(d.classificacao || ''),
         verificacao: normalizeVerificacao(d.verificacao ?? d.verification),
         ativo: Boolean(d.ativo === true || String(d.ativo).toLowerCase() === 'true'),
@@ -4211,6 +4214,7 @@ export async function fetchReportedIncidentsForPanel(): Promise<ReportedIncident
         bairro: String(d.bairro || ''),
         cidade: String(d.cidade || ''),
         estado: String(d.estado || ''),
+        endereco_corrigido_em: d.endereco_corrigido_em ? String(d.endereco_corrigido_em) : undefined,
         classificacao: String(d.classificacao || ''),
         verificacao: normalizeVerificacao(d.verificacao ?? d.verification),
         ativo: isAtivo,
@@ -4271,6 +4275,7 @@ export async function fetchReportedIncidentsForPanel(): Promise<ReportedIncident
         bairro: String(d.bairro || ''),
         cidade: String(d.cidade || ''),
         estado: String(d.estado || ''),
+        endereco_corrigido_em: d.endereco_corrigido_em ? String(d.endereco_corrigido_em) : undefined,
         classificacao: String(d.classificacao || ''),
         verificacao: normalizeVerificacao(d.verificacao ?? d.verification),
         ativo: isAtivo,
@@ -4731,10 +4736,67 @@ export async function updateIncidentAddressInFirebase(params: {
   patchIncidentInLocalCaches(ocorrenciaId, (inc) => ({
     ...inc,
     ...address,
+    ...buildCityStateKeys(address.cidade, address.estado),
+    endereco_corrigido_em: nowIso,
     description: [address.rua, address.bairro, address.cidade, address.estado].filter(Boolean).join(' - ')
   }));
 
+  void notifyMulteiLiveDelta('denunciasPainel', 1, {
+    cidade: address.cidade,
+    estado: address.estado,
+    bairro: address.bairro,
+    rua: address.rua,
+    ocorrenciaId,
+    action: 'revisao'
+  });
+
   return { ...address, endereco_corrigido_em: nowIso };
+}
+
+/**
+ * Reconcilia uma lista de ocorrências em memória (ex.: snapshot SPA do mapa) com os caches locais
+ * mais recentes atualizados por edições feitas no painel (endereço, tipo, foto ou revisão).
+ */
+export function applyLocalIncidentCachePatches(list: ReportedIncident[]): ReportedIncident[] {
+  if (!Array.isArray(list) || list.length === 0 || typeof window === 'undefined') return list;
+  const cachedById = new Map<string, ReportedIncident>();
+  try {
+    for (const entry of loadRegionCacheEntries()) {
+      for (const inc of entry.incidents || []) {
+        if (inc?.id) cachedById.set(String(inc.id).trim(), inc);
+      }
+    }
+    for (const inc of loadIncidentsFromLocalCache()) {
+      if (inc?.id) cachedById.set(String(inc.id).trim(), inc);
+    }
+  } catch {
+    return list;
+  }
+  if (cachedById.size === 0) return list;
+  return list.map((inc) => {
+    const id = String(inc?.id || '').trim();
+    if (!id) return inc;
+    const cached = cachedById.get(id);
+    if (!cached) return inc;
+    return {
+      ...inc,
+      rua: cached.rua ?? inc.rua,
+      bairro: cached.bairro ?? inc.bairro,
+      cidade: cached.cidade ?? inc.cidade,
+      estado: cached.estado ?? inc.estado,
+      cidade_key: cached.cidade_key ?? inc.cidade_key,
+      estado_key: cached.estado_key ?? inc.estado_key,
+      endereco_corrigido_em: cached.endereco_corrigido_em ?? inc.endereco_corrigido_em,
+      description: cached.description ?? inc.description,
+      natureza: cached.natureza ?? inc.natureza,
+      verificacao: cached.verificacao ?? inc.verificacao,
+      fotoUrl: cached.fotoUrl ?? inc.fotoUrl,
+      fotoUrl2: cached.fotoUrl2 ?? inc.fotoUrl2,
+      fotosUrls: cached.fotosUrls ?? inc.fotosUrls,
+      maskedImageUrl: cached.maskedImageUrl ?? inc.maskedImageUrl,
+      em_revisao_denuncia: cached.em_revisao_denuncia ?? inc.em_revisao_denuncia
+    };
+  });
 }
 
 function patchIncidentInLocalCaches(

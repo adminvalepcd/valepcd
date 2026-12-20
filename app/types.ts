@@ -71,6 +71,7 @@ export interface ReportedIncident {
   estado_key?: string;
   rua?: string;
   bairro?: string;
+  endereco_corrigido_em?: string;
   classificacao?: 'A' | 'B' | 'C' | string;
   verificacao?: 'exclusiva' | 'transferencia' | 'pedestre' | 'rampa' | '' | string;
   description?: string;

@@ -1229,8 +1229,26 @@ const formattedResolutionDate = computed(() => {
   return formatDateTimeValue(activeIncident.value?.data_resolucao);
 });
 
+const isAddressFromStructuredFields = ref(false);
+
+const buildStoredStreetAndNeighborhood = (inc) => {
+  if (!inc) return '';
+  const rua = String(inc.rua || '').trim();
+  const bairro = String(inc.bairro || '').trim();
+  if (rua && bairro) {
+    if (rua.toLowerCase().includes(bairro.toLowerCase())) {
+      return rua;
+    }
+    return `${rua} - ${bairro}`;
+  }
+  return rua || bairro;
+};
+
 const displayAddress = computed(() => {
   if (!addressText.value) return '';
+  if (isAddressFromStructuredFields.value) {
+    return addressText.value.trim();
+  }
   return cleanStreetAndNeighborhood(addressText.value, activeIncident.value?.cidade || '');
 });
 
@@ -1412,6 +1430,21 @@ const resolveAddress = async () => {
   const requestId = ++latestAddressRequestId;
   const inc = activeIncident.value;
   if (!inc) return;
+
+  const storedRua = String(inc.rua || '').trim();
+  const storedStreetAndBairro = buildStoredStreetAndNeighborhood(inc);
+  const wasManuallyCorrected = Boolean(String(inc.endereco_corrigido_em || '').trim());
+
+  // Se o endereço já foi corrigido pela moderação ou já possui logradouro salvo no banco,
+  // respeita o registro salvo sem sobrescrever com geocodificação reversa das coordenadas do pino.
+  if (wasManuallyCorrected || storedRua) {
+    isAddressFromStructuredFields.value = true;
+    addressText.value = storedStreetAndBairro;
+    isResolving.value = false;
+    return;
+  }
+
+  isAddressFromStructuredFields.value = false;
   if (
     inc.description &&
     inc.description !== 'Infração registrada' &&
@@ -1419,13 +1452,18 @@ const resolveAddress = async () => {
     !inc.description.startsWith('Infração')
   ) {
     addressText.value = inc.description;
+  } else if (storedStreetAndBairro) {
+    isAddressFromStructuredFields.value = true;
+    addressText.value = storedStreetAndBairro;
   } else {
     addressText.value = '';
   }
+
   isResolving.value = true;
   try {
     const resolved = await getAddressFromCoords(inc.latitude, inc.longitude);
     if (requestId !== latestAddressRequestId) return;
+    isAddressFromStructuredFields.value = false;
     addressText.value = resolved;
   } catch {
     if (requestId !== latestAddressRequestId) return;
@@ -1939,6 +1977,20 @@ watch(currentPageIndex, () => {
   resolveAddress();
   loadPhotoIfNeeded();
 });
+
+watch(
+  () => [
+    activeIncident.value?.id,
+    activeIncident.value?.rua,
+    activeIncident.value?.bairro,
+    activeIncident.value?.cidade,
+    activeIncident.value?.estado,
+    activeIncident.value?.endereco_corrigido_em
+  ],
+  () => {
+    resolveAddress();
+  }
+);
 
 watch(isUnderReportReview, (flagged) => {
   if (!flagged) return;

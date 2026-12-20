@@ -1799,7 +1799,13 @@ const saveAddress = async () => {
       address: { ...addressForm.value },
       editorLabel: getReviewerLabel()
     });
-    const fields = { rua: saved.rua, bairro: saved.bairro, cidade: saved.cidade, estado: saved.estado };
+    const fields = {
+      rua: saved.rua,
+      bairro: saved.bairro,
+      cidade: saved.cidade,
+      estado: saved.estado,
+      endereco_corrigido_em: saved.endereco_corrigido_em
+    };
     const idx = allReports.value.findIndex((i) => i.ocorrenciaId === item.ocorrenciaId);
     if (idx !== -1) {
       allReports.value[idx] = { ...allReports.value[idx], ...fields } as ReportedIncidentPanelItem;

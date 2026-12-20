@@ -908,6 +908,7 @@
   import {
     fetchIncidentsByVisibleArea,
     subscribeToMulteiLiveEvents,
+    applyLocalIncidentCachePatches,
     isFirebaseMockEnabled,
     MOCK_BH_DEFAULT_CENTER
   } from '~/services/firebaseService';
@@ -1670,7 +1671,7 @@ if (
     mapBounds.value = { ...snap.bounds };
   }
   if (Array.isArray(snap.incidents) && snap.incidents.length > 0) {
-    incidents.value = [...snap.incidents];
+    incidents.value = applyLocalIncidentCachePatches([...snap.incidents]);
   }
   if (Array.isArray(snap.loadedAreas) && snap.loadedAreas.length > 0) {
     loadedAreas.value = [...snap.loadedAreas];
@@ -2140,7 +2141,12 @@ const registerLoadedArea = (center, radiusKm) => {
 
 let latestLoadRequestId = 0;
 
-const loadIncidents = async (scope = filterScope.value, customCenter = null, customBounds = null) => {
+const loadIncidents = async (
+  scope = filterScope.value,
+  customCenter = null,
+  customBounds = null,
+  forceRefresh = false
+) => {
   const targetBounds = customBounds || mapBounds.value;
   const targetCenter = customCenter || targetBounds?.center || currentMapCenter.value;
   if (!targetCenter || !Number.isFinite(targetCenter.latitude) || !Number.isFinite(targetCenter.longitude)) {
@@ -2177,7 +2183,8 @@ const loadIncidents = async (scope = filterScope.value, customCenter = null, cus
     const firebaseIncidents = await fetchIncidentsByVisibleArea({
       bounds: queryBounds,
       center: targetCenter,
-      radiusKm: 5
+      radiusKm: 5,
+      forceRefresh
     });
 
     if (requestId !== latestLoadRequestId) return;
@@ -2203,7 +2210,7 @@ const loadIncidentsIfNotCovered = (center) => {
 
 const handleRegionButtonClick = () => {
   if (!isBoundsZoomedEnough(mapBounds.value)) return;
-  loadIncidents('nearby', currentMapCenter.value, mapBounds.value);
+  loadIncidents('nearby', currentMapCenter.value, mapBounds.value, true);
 };
 
 const setFilterScope = (scope) => {
@@ -2754,15 +2761,43 @@ onMounted(async () => {
     } catch {}
   }
 
-  if (isFirebaseMockEnabled()) {
-    unsubscribeMockLiveSync = subscribeToMulteiLiveEvents(() => {
+  unsubscribeMockLiveSync = subscribeToMulteiLiveEvents((evt) => {
+    if (isFirebaseMockEnabled()) {
       void loadIncidents(
         filterScope.value,
         currentMapCenter.value || initialCenter.value,
-        mapBounds.value
+        mapBounds.value,
+        true
       );
-    });
-  }
+      return;
+    }
+    if (evt?.action !== 'revisao') return;
+    if (Array.isArray(incidents.value) && incidents.value.length > 0) {
+      incidents.value = applyLocalIncidentCachePatches(incidents.value);
+    }
+    if (selectedIncident.value) {
+      const currentSelected = selectedIncident.value;
+      const nextGroupItems = Array.isArray(currentSelected.groupItems)
+        ? applyLocalIncidentCachePatches(currentSelected.groupItems)
+        : undefined;
+      const [patchedPrimary] = applyLocalIncidentCachePatches([currentSelected]);
+      selectedIncident.value = {
+        ...patchedPrimary,
+        ...(nextGroupItems ? { groupItems: nextGroupItems } : {})
+      };
+    }
+    const targetId = String(evt?.ocorrenciaId || '').trim();
+    const isVisibleInMemory =
+      targetId && incidents.value.some((inc) => String(inc?.id || '').trim() === targetId);
+    if (isVisibleInMemory && !isAnyModalOpen.value) {
+      void loadIncidents(
+        filterScope.value,
+        currentMapCenter.value || initialCenter.value,
+        mapBounds.value,
+        true
+      );
+    }
+  });
 
   const rawShareToken = typeof route.query?.p === 'string' ? route.query.p : '';
   const decodedShare = rawShareToken ? decodeIncidentShareToken(rawShareToken) : null;

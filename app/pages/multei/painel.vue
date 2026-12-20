@@ -1564,6 +1564,10 @@ const panelMapIncidents = computed(() => {
     bairro: current.bairro,
     cidade: current.cidade,
     estado: current.estado,
+    endereco_corrigido_em: current.endereco_corrigido_em || '',
+    description:
+      [current.rua, current.bairro, current.cidade, current.estado].filter(Boolean).join(' - ') ||
+      'Infração registrada',
     classificacao: current.classificacao,
     verificacao: current.verificacao,
     ativo: current.ativo ?? true,
