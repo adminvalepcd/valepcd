@@ -158,14 +158,24 @@ export function useModalAccessibility(options: UseModalAccessibilityOptions) {
     const lastEl = focusables[focusables.length - 1]!;
     const activeEl = document.activeElement as HTMLElement | null;
     const isInside = activeEl ? container.contains(activeEl) : false;
+    const activeIdx = activeEl ? focusables.indexOf(activeEl) : -1;
 
     if (e.shiftKey) {
-      if (!isInside || activeEl === firstEl) {
+      const precedesFirst =
+        activeEl !== null &&
+        activeIdx === -1 &&
+        (activeEl === container ||
+          Boolean(activeEl.compareDocumentPosition(firstEl) & Node.DOCUMENT_POSITION_FOLLOWING));
+      if (!isInside || activeEl === firstEl || precedesFirst) {
         e.preventDefault();
         lastEl.focus();
       }
     } else {
-      if (!isInside || activeEl === lastEl) {
+      const followsLast =
+        activeEl !== null &&
+        activeIdx === -1 &&
+        Boolean(lastEl.compareDocumentPosition(activeEl) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (!isInside || activeEl === lastEl || followsLast) {
         e.preventDefault();
         firstEl.focus();
       }

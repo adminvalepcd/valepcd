@@ -19,10 +19,21 @@ export function useMulteiSeo(options: {
   shareTitle: string;
   /** Descrição no card de compartilhamento. */
   shareDescription: string;
+  /** URL absoluta opcional da imagem de compartilhamento (padrão: MULTEI_OG_IMAGE). */
+  shareImage?: string;
+  /** MIME type opcional da imagem de compartilhamento. */
+  shareImageType?: 'image/jpeg' | 'image/gif' | 'image/png' | 'image/webp';
+  /** Texto alternativo opcional da imagem de compartilhamento. */
+  shareImageAlt?: string;
 }) {
   const route = useRoute();
   const url = computed(() => `${SITE_URL}${route.path === '/' ? '' : route.path}`);
-  const imageAlt = `Logo do Multei: pino roxo com o símbolo de acessibilidade e a frase “${MULTEI_TAGLINE}”`;
+  const shareImage = options.shareImage || MULTEI_OG_IMAGE;
+  const shareImageType =
+    options.shareImageType || (shareImage.endsWith('.png') ? 'image/png' : 'image/webp');
+  const imageAlt =
+    options.shareImageAlt ||
+    `Logo do Multei: pino roxo com o símbolo de acessibilidade e a frase “${MULTEI_TAGLINE}”`;
   const isDefaultMulteiScope = computed(
     () => /^\/(?:(?:en|es)\/)?multei(?:\/|$)/.test(route.path)
   );
@@ -60,16 +71,16 @@ export function useMulteiSeo(options: {
     ogUrl: url,
     ogTitle: options.shareTitle,
     ogDescription: options.shareDescription,
-    ogImage: MULTEI_OG_IMAGE,
-    ogImageSecureUrl: MULTEI_OG_IMAGE,
-    ogImageType: 'image/webp',
+    ogImage: shareImage,
+    ogImageSecureUrl: shareImage,
+    ogImageType: shareImageType as 'image/png' | 'image/jpeg' | 'image/gif',
     ogImageWidth: 1200,
     ogImageHeight: 630,
     ogImageAlt: imageAlt,
     twitterCard: 'summary_large_image',
     twitterTitle: options.shareTitle,
     twitterDescription: options.shareDescription,
-    twitterImage: MULTEI_OG_IMAGE,
+    twitterImage: shareImage,
     twitterImageAlt: imageAlt
   });
 }
