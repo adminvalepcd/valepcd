@@ -8,11 +8,18 @@
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, onBeforeUnmount } from 'vue'
 
-onMounted(() => {
-  // VLibras is a Brazil-government accessibility widget for sign language (Libras) translation.
-  // We load it dynamically on client-side mount to prevent SSR hydration mismatches.
+let idleId = null
+let fallbackTimer = null
+let cleanupListeners = null
+
+const loadVLibras = () => {
+  if (typeof document === 'undefined') return
+  if (cleanupListeners) {
+    cleanupListeners()
+    cleanupListeners = null
+  }
   if (document.querySelector('script[src*="vlibras-plugin.js"]')) {
     return
   }
@@ -30,6 +37,53 @@ onMounted(() => {
     }
   }
   document.body.appendChild(script)
+}
+
+onMounted(() => {
+  // Adia o download do VLibras para depois do window.load + tempo ocioso (ou 1ª interação),
+  // evitando disputa de CPU e rede com o LCP no celular sem perder a acessibilidade em Libras.
+  if (document.querySelector('script[src*="vlibras-plugin.js"]')) {
+    return
+  }
+
+  const onFirstInteraction = () => loadVLibras()
+  const scheduleIdleLoad = () => {
+    if (typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(() => loadVLibras(), { timeout: 3500 })
+    } else {
+      fallbackTimer = setTimeout(() => loadVLibras(), 2500)
+    }
+  }
+
+  window.addEventListener('pointerdown', onFirstInteraction, { once: true, passive: true })
+  window.addEventListener('keydown', onFirstInteraction, { once: true, passive: true })
+
+  if (document.readyState === 'complete') {
+    scheduleIdleLoad()
+  } else {
+    window.addEventListener('load', scheduleIdleLoad, { once: true })
+  }
+
+  cleanupListeners = () => {
+    window.removeEventListener('pointerdown', onFirstInteraction)
+    window.removeEventListener('keydown', onFirstInteraction)
+    window.removeEventListener('load', scheduleIdleLoad)
+    if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+      window.cancelIdleCallback(idleId)
+      idleId = null
+    }
+    if (fallbackTimer !== null) {
+      clearTimeout(fallbackTimer)
+      fallbackTimer = null
+    }
+  }
+})
+
+onBeforeUnmount(() => {
+  if (cleanupListeners) {
+    cleanupListeners()
+    cleanupListeners = null
+  }
 })
 </script>
 

@@ -30,6 +30,10 @@
           :src="post.image || '/images/logo-vale-pcd-seo.webp'" 
           :alt="post.title"
           class="post-cover-image"
+          width="1200"
+          height="675"
+          fetchpriority="high"
+          decoding="async"
         />
       </div>
 
@@ -60,20 +64,19 @@ const slug = route.params.slug
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
 
-// Fetch all posts and find the correct one matching the slug
-const { data: posts } = await useFetch('/api/posts')
-
-const post = computed(() => {
-  if (!posts.value) return null
-  return posts.value.find(p => p.slug === slug) || null
+// Busca apenas o post atual pelo slug (evita embutir todos os 228 KB de artigos no HTML SSR)
+const { data: postResponse } = await useFetch(`/api/posts/${encodeURIComponent(String(slug || ''))}`, {
+  key: `blog-post-${String(slug || '')}`
 })
+
+const post = computed(() => postResponse.value?.post || null)
 
 // Função de parsing de Markdown para HTML nativo
 const parseInlineMarkdown = (text) => {
   let html = text;
   
-  // Imagens: ![alt](src) -> <img src="src" alt="alt" class="content-image" />
-  html = html.replace(/!\[([^\]]*?)\]\(([^)]+?)\)/g, '<img src="$2" alt="$1" class="content-image" />');
+  // Imagens: ![alt](src) -> <img src="src" alt="alt" class="content-image" loading="lazy" decoding="async" />
+  html = html.replace(/!\[([^\]]*?)\]\(([^)]+?)\)/g, '<img src="$2" alt="$1" class="content-image" loading="lazy" decoding="async" />');
   
   // Links de Hashtags: [#pracegover](url) -> <a href="/blog?q=%23pracegover" class="hashtag-pill">#pracegover</a>
   html = html.replace(/\[(#[a-zA-Z0-9_-]+?)\]\(([^)]+?)\)/g, (match, hashtag) => {
@@ -261,9 +264,12 @@ const getCategoryLabel = (cat) => {
 }
 
 .post-cover-wrapper {
+  width: 100%;
+  aspect-ratio: 16 / 9;
   border-radius: var(--radius-lg);
   overflow: hidden;
-  max-height: 400px;
+  max-height: 420px;
+  background-color: var(--surface-elevated);
   box-shadow: var(--shadow-md);
   border: 1px solid var(--border);
 }

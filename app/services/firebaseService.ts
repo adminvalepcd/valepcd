@@ -1,7 +1,10 @@
-import { useNuxtApp } from '#app';
+import { useNuxtApp, useRuntimeConfig } from '#app';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   collection,
   doc,
   getDoc,
@@ -65,6 +68,7 @@ import {
   checkIfCoordsInBrazil
 } from './geoService';
 import { evictShareImageCache } from './imageProcessor';
+import { getFirebasePublicConfig, type FirebasePublicConfig } from '../utils/firebaseRuntimeConfig';
 import {
   isFirebaseMockEnabled,
   resetFirebaseMockStore,
@@ -572,35 +576,94 @@ export function buildCityStateKeys(
   };
 }
 
+let cachedFirebaseServices: { db: Firestore; storage: FirebaseStorage; auth: Auth } | null = null;
+
+function resolveFirebasePublicConfig(): FirebasePublicConfig | null {
+  const cached = getFirebasePublicConfig();
+  if (cached?.apiKey || cached?.projectId) return cached;
+  try {
+    const config = useRuntimeConfig();
+    if (config?.public) {
+      return {
+        apiKey: String(config.public.firebaseApiKey || ''),
+        authDomain: String(config.public.firebaseAuthDomain || ''),
+        projectId: String(config.public.firebaseProjectId || ''),
+        storageBucket: String(config.public.firebaseStorageBucket || ''),
+        messagingSenderId: String(config.public.firebaseMessagingSenderId || ''),
+        appId: String(config.public.firebaseAppId || ''),
+        useFirebaseMock: String(config.public.useFirebaseMock || '')
+      };
+    }
+  } catch {
+    // Chamada fora do contexto síncrono do Nuxt
+  }
+  return cached;
+}
+
 /**
- * Obtém as instâncias do Firestore ($db), Storage ($storage) e Auth ($auth) do plugin Nuxt
- * ou diretamente do app Firebase inicializado (seguro após chamadas await).
+ * Inicializa sob demanda (lazy) e retorna as instâncias singleton do Firestore, Storage e Auth.
+ * Assim o SDK do Firebase só é baixado e inicializado nas rotas/ações que realmente o utilizam.
  */
 function getFirebaseServices(): { db: Firestore; storage: FirebaseStorage; auth: Auth } {
+  if (cachedFirebaseServices) {
+    return cachedFirebaseServices;
+  }
+
   try {
     const nuxtApp = useNuxtApp();
     if (nuxtApp?.$db && nuxtApp?.$storage) {
       const app = getApps().length > 0 ? getApp() : undefined;
-      return {
+      cachedFirebaseServices = {
         db: nuxtApp.$db as Firestore,
         storage: nuxtApp.$storage as FirebaseStorage,
         auth: (nuxtApp.$auth as Auth) || (app ? getAuth(app) : ({} as Auth))
       };
+      return cachedFirebaseServices;
     }
   } catch {
-    // Caso chamado fora do contexto síncrono do Nuxt composable, usa getApp()
+    // Caso chamado fora do contexto síncrono do Nuxt composable, inicializa diretamente
   }
 
-  if (getApps().length > 0) {
-    const app = getApp();
-    return {
-      db: getFirestore(app),
-      storage: getStorage(app),
-      auth: getAuth(app)
-    };
+  const isExistingApp = getApps().length > 0;
+  let app;
+  if (isExistingApp) {
+    app = getApp();
+  } else {
+    const cfg = resolveFirebasePublicConfig();
+    if (!cfg || (!cfg.apiKey && !cfg.projectId)) {
+      throw new Error('Firebase não está configurado.');
+    }
+    app = initializeApp({
+      apiKey: cfg.apiKey,
+      authDomain: cfg.authDomain,
+      projectId: cfg.projectId,
+      storageBucket: cfg.storageBucket,
+      messagingSenderId: cfg.messagingSenderId,
+      appId: cfg.appId
+    });
   }
 
-  throw new Error('Firebase não está inicializado.');
+  let db: Firestore;
+  if (!isExistingApp) {
+    try {
+      db = initializeFirestore(app, {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager()
+        })
+      });
+    } catch {
+      db = getFirestore(app);
+    }
+  } else {
+    db = getFirestore(app);
+  }
+
+  cachedFirebaseServices = {
+    db,
+    storage: getStorage(app),
+    auth: getAuth(app)
+  };
+  return cachedFirebaseServices;
 }
 
 /**

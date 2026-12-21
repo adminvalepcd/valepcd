@@ -301,11 +301,6 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import {
-  fetchMulteiStatsOnce,
-  subscribeToMulteiLiveEvents,
-  subscribeToMulteiStatsDocument
-} from '~/services/firebaseService';
 import { isMulteiAppRoute, resolveMulteiRoutePath } from '~/utils/multeiStandalone';
 
 const route = useRoute();
@@ -526,79 +521,96 @@ const formatCompact = (val: number) => {
   return `${short.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}${suffix}`;
 };
 
-const loadStatsOnce = () => {
+let isComponentUnmounted = false;
+
+const loadStatsOnce = async () => {
   isLoadingStats.value = true;
   statsError.value = false;
-  fetchMulteiStatsOnce((cached) => {
-    if (!hasHydratedRemoteStats.value) {
-      applyIncomingSnapshot(cached, { notifyDiff: false, isRemote: false });
-    }
-  })
-    .then((fresh) => {
+  try {
+    const { fetchMulteiStatsOnce } = await import('~/services/firebaseService');
+    if (isComponentUnmounted) return;
+    const fresh = await fetchMulteiStatsOnce((cached) => {
+      if (!isComponentUnmounted && !hasHydratedRemoteStats.value) {
+        applyIncomingSnapshot(cached, { notifyDiff: false, isRemote: false });
+      }
+    });
+    if (!isComponentUnmounted) {
       applyIncomingSnapshot(fresh, { notifyDiff: false, isRemote: true });
-    })
-    .catch(() => {
+    }
+  } catch {
+    if (!isComponentUnmounted) {
       isLoadingStats.value = false;
       if (!hasHydratedRemoteStats.value) {
         statsError.value = true;
       }
-    });
+    }
+  }
 };
 
-onMounted(() => {
-  loadStatsOnce();
+onMounted(async () => {
+  void loadStatsOnce();
 
-  unsubscribeStatsDoc = subscribeToMulteiStatsDocument((remoteStats) => {
-    applyIncomingSnapshot(remoteStats, { notifyDiff: true, isRemote: true });
-  });
+  try {
+    const { subscribeToMulteiLiveEvents, subscribeToMulteiStatsDocument } = await import(
+      '~/services/firebaseService'
+    );
+    if (isComponentUnmounted) return;
 
-  unsubscribeLiveEvents = subscribeToMulteiLiveEvents((evt) => {
-    isLoadingStats.value = false;
-    statsError.value = false;
-    hasHydratedRemoteStats.value = true;
-    const { category, delta } = evt;
+    unsubscribeStatsDoc = subscribeToMulteiStatsDocument((remoteStats) => {
+      applyIncomingSnapshot(remoteStats, { notifyDiff: true, isRemote: true });
+    });
 
-    if (category === 'infracoesTransito') {
-      stats.value.infracoesTransito = Math.max(0, stats.value.infracoesTransito + delta);
-      stats.value.totalGeral = Math.max(
-        stats.value.infracoesTransito + stats.value.mobilidadeUrbana,
-        stats.value.totalGeral + delta
-      );
-      animateValue('infracoesTransito', stats.value.infracoesTransito);
-      animateValue('totalGeral', stats.value.totalGeral);
+    unsubscribeLiveEvents = subscribeToMulteiLiveEvents((evt) => {
+      isLoadingStats.value = false;
+      statsError.value = false;
+      hasHydratedRemoteStats.value = true;
+      const { category, delta } = evt;
 
-      if (delta > 0) {
-        triggerPlusOneVisual('infracoesTransito');
-        triggerPlusOneVisual('totalGeral');
-        announceForScreenReader('infracoesTransito');
+      if (category === 'infracoesTransito') {
+        stats.value.infracoesTransito = Math.max(0, stats.value.infracoesTransito + delta);
+        stats.value.totalGeral = Math.max(
+          stats.value.infracoesTransito + stats.value.mobilidadeUrbana,
+          stats.value.totalGeral + delta
+        );
+        animateValue('infracoesTransito', stats.value.infracoesTransito);
+        animateValue('totalGeral', stats.value.totalGeral);
+
+        if (delta > 0) {
+          triggerPlusOneVisual('infracoesTransito');
+          triggerPlusOneVisual('totalGeral');
+          announceForScreenReader('infracoesTransito');
+        }
+      } else if (category === 'mobilidadeUrbana') {
+        stats.value.mobilidadeUrbana = Math.max(0, stats.value.mobilidadeUrbana + delta);
+        stats.value.totalGeral = Math.max(
+          stats.value.infracoesTransito + stats.value.mobilidadeUrbana,
+          stats.value.totalGeral + delta
+        );
+        animateValue('mobilidadeUrbana', stats.value.mobilidadeUrbana);
+        animateValue('totalGeral', stats.value.totalGeral);
+
+        if (delta > 0) {
+          triggerPlusOneVisual('mobilidadeUrbana');
+          triggerPlusOneVisual('totalGeral');
+          announceForScreenReader('mobilidadeUrbana');
+        }
+      } else if (category === 'resolvidos') {
+        stats.value.resolvidos = Math.max(0, stats.value.resolvidos + delta);
+        animateValue('resolvidos', stats.value.resolvidos);
+
+        if (delta > 0) {
+          triggerPlusOneVisual('resolvidos');
+          announceForScreenReader('resolvidos');
+        }
       }
-    } else if (category === 'mobilidadeUrbana') {
-      stats.value.mobilidadeUrbana = Math.max(0, stats.value.mobilidadeUrbana + delta);
-      stats.value.totalGeral = Math.max(
-        stats.value.infracoesTransito + stats.value.mobilidadeUrbana,
-        stats.value.totalGeral + delta
-      );
-      animateValue('mobilidadeUrbana', stats.value.mobilidadeUrbana);
-      animateValue('totalGeral', stats.value.totalGeral);
-
-      if (delta > 0) {
-        triggerPlusOneVisual('mobilidadeUrbana');
-        triggerPlusOneVisual('totalGeral');
-        announceForScreenReader('mobilidadeUrbana');
-      }
-    } else if (category === 'resolvidos') {
-      stats.value.resolvidos = Math.max(0, stats.value.resolvidos + delta);
-      animateValue('resolvidos', stats.value.resolvidos);
-
-      if (delta > 0) {
-        triggerPlusOneVisual('resolvidos');
-        announceForScreenReader('resolvidos');
-      }
-    }
-  });
+    });
+  } catch {
+    // Falha silenciosa em caso de erro de carregamento do módulo de estatísticas
+  }
 });
 
 onBeforeUnmount(() => {
+  isComponentUnmounted = true;
   unsubscribeLiveEvents?.();
   unsubscribeStatsDoc?.();
   Object.values(animationFrameIds).forEach((id) => {

@@ -7,6 +7,9 @@
           :src="currentTheme === 'dark' ? '/images/logo Vale PcD branca.webp' : '/images/logo Vale PcD.webp'" 
           alt=""
           class="logo-img"
+          width="714"
+          height="387"
+          fetchpriority="high"
         />
       </NuxtLink>
 
@@ -467,7 +470,7 @@ onMounted(() => {
   border-radius: var(--radius-full);
   background: var(--primary);
   color: #ffffff;
-  font-family: 'Poppins', sans-serif;
+  font-family: 'Poppins', 'Poppins Fallback', sans-serif;
   font-weight: 700;
   font-size: 0.98rem;
   line-height: 1.2;
@@ -498,7 +501,7 @@ onMounted(() => {
 .nav-link {
   display: inline-flex;
   align-items: center;
-  font-family: 'Poppins', sans-serif;
+  font-family: 'Poppins', 'Poppins Fallback', sans-serif;
   font-size: 1.05rem;
   font-weight: 500;
   line-height: 1.2;
@@ -546,7 +549,7 @@ onMounted(() => {
   border: 1px solid var(--border);
   background-color: transparent;
   color: var(--text);
-  font-family: 'Poppins', sans-serif;
+  font-family: 'Poppins', 'Poppins Fallback', sans-serif;
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
@@ -699,7 +702,7 @@ onMounted(() => {
 }
 
 .mobile-nav-link {
-  font-family: 'Poppins', sans-serif;
+  font-family: 'Poppins', 'Poppins Fallback', sans-serif;
   font-size: 1.2rem;
   font-weight: 600;
   display: block;
@@ -742,7 +745,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 0.3rem;
-  font-family: 'Poppins', sans-serif;
+  font-family: 'Poppins', 'Poppins Fallback', sans-serif;
   font-size: 1.05rem;
   font-weight: 500;
   line-height: 1.2;
@@ -816,7 +819,7 @@ onMounted(() => {
 }
 
 .dropdown-link {
-  font-family: 'Poppins', sans-serif;
+  font-family: 'Poppins', 'Poppins Fallback', sans-serif;
   font-size: 0.95rem;
   font-weight: 500;
   color: var(--text-muted);
@@ -878,7 +881,7 @@ onMounted(() => {
 }
 
 .mobile-sub-link {
-  font-family: 'Poppins', sans-serif;
+  font-family: 'Poppins', 'Poppins Fallback', sans-serif;
   font-size: 1.05rem;
   font-weight: 500;
   color: var(--text-muted);

@@ -1,4 +1,27 @@
 
+/* Fallback com métricas ajustadas à Poppins para eliminar CLS na troca de fonte */
+@font-face {
+  font-family: 'Poppins Fallback';
+  src: local('Arial'), local('Helvetica Neue'), local('Roboto');
+  font-weight: 400 500;
+  font-style: normal;
+  size-adjust: 112%;
+  ascent-override: 93%;
+  descent-override: 31%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Poppins Fallback';
+  src: local('Arial Bold'), local('Helvetica Neue Bold'), local('Roboto Bold');
+  font-weight: 600 900;
+  font-style: normal;
+  size-adjust: 110%;
+  ascent-override: 93%;
+  descent-override: 31%;
+  line-gap-override: 0%;
+}
+
 :root {
   /* Brand Colors - Hex & HSL aligned precisely with Brand Manual (Pages 10, 13 & 24) */
   --brand-purple: #86007D;
@@ -135,7 +158,7 @@ html {
 }
 
 body {
-  font-family: 'Poppins', sans-serif;
+  font-family: 'Poppins', 'Poppins Fallback', sans-serif;
   background-color: var(--bg);
   color: var(--text);
   line-height: 1.6;
@@ -145,7 +168,7 @@ body {
 }
 
 h1, h2, h3, h4, h5, h6 {
-  font-family: 'Poppins', sans-serif;
+  font-family: 'Poppins', 'Poppins Fallback', sans-serif;
   font-weight: 700;
   line-height: 1.2;
   color: var(--text);
@@ -225,7 +248,7 @@ img {
   align-items: center;
   justify-content: center;
   padding: 0.8rem 1.8rem;
-  font-family: 'Poppins', sans-serif;
+  font-family: 'Poppins', 'Poppins Fallback', sans-serif;
   font-size: 1rem;
   font-weight: 600;
   border-radius: var(--radius-full);

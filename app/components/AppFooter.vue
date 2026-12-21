@@ -8,6 +8,10 @@
             :src="currentTheme === 'dark' ? '/images/logo Vale PcD branca.webp' : '/images/logo Vale PcD.webp'" 
             alt="Vale PCD"
             class="logo-img"
+            width="714"
+            height="387"
+            loading="lazy"
+            decoding="async"
           />
         </div>
         <p class="brand-description">

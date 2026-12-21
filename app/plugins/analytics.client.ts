@@ -10,6 +10,69 @@ declare global {
 
 const ADSENSE_CLIENT_PATTERN = /^ca-pub-\d{10,24}$/
 let hasHydratedApp = false
+let deferredAdSenseTimer: ReturnType<typeof setTimeout> | null = null
+let deferredAdSenseIdleId: number | null = null
+let deferredAdSenseCleanup: (() => void) | null = null
+
+const cancelDeferredAdSenseLoad = () => {
+  if (deferredAdSenseCleanup) {
+    deferredAdSenseCleanup()
+    deferredAdSenseCleanup = null
+  }
+  if (deferredAdSenseTimer !== null) {
+    clearTimeout(deferredAdSenseTimer)
+    deferredAdSenseTimer = null
+  }
+  if (deferredAdSenseIdleId !== null && typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
+    window.cancelIdleCallback(deferredAdSenseIdleId)
+    deferredAdSenseIdleId = null
+  }
+}
+
+const scheduleDeferredAdSenseLoad = (rawClient: unknown) => {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return
+  const client = String(rawClient || '').trim()
+  if (!ADSENSE_CLIENT_PATTERN.test(client)) return
+  if (document.querySelector('script[src*="pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]')) {
+    return
+  }
+  if (deferredAdSenseCleanup || deferredAdSenseTimer !== null || deferredAdSenseIdleId !== null) {
+    return
+  }
+
+  const triggerLoad = () => {
+    cancelDeferredAdSenseLoad()
+    const currentPath = window.location.pathname
+    const awaitingConsent = isMulteiMapRoute(currentPath) && !hasMulteiNonEssentialConsent()
+    if (isAdExcludedRoute(currentPath) || awaitingConsent) return
+    ensureAdSenseScriptLoaded(client)
+  }
+
+  const scheduleAfterLoad = () => {
+    if (typeof window.requestIdleCallback === 'function') {
+      deferredAdSenseIdleId = window.requestIdleCallback(triggerLoad, { timeout: 3000 })
+    } else {
+      deferredAdSenseTimer = setTimeout(triggerLoad, 2000)
+    }
+  }
+
+  window.addEventListener('pointerdown', triggerLoad, { once: true, passive: true })
+  window.addEventListener('keydown', triggerLoad, { once: true, passive: true })
+  window.addEventListener('scroll', triggerLoad, { once: true, passive: true })
+
+  if (document.readyState === 'complete') {
+    scheduleAfterLoad()
+  } else {
+    window.addEventListener('load', scheduleAfterLoad, { once: true })
+  }
+
+  deferredAdSenseCleanup = () => {
+    window.removeEventListener('pointerdown', triggerLoad)
+    window.removeEventListener('keydown', triggerLoad)
+    window.removeEventListener('scroll', triggerLoad)
+    window.removeEventListener('load', scheduleAfterLoad)
+  }
+}
 
 const isAdExcludedRoute = (path: string) => {
   return String(path || '').toLowerCase().includes('/multei/painel')
@@ -147,6 +210,7 @@ export const syncAdSenseSuppressionForPath = (path: string, adsenseClient?: unkn
   const bodyEl = document.body
 
   if (shouldSuppress) {
+    cancelDeferredAdSenseLoad()
     if (htmlEl && !htmlEl.classList.contains('ads-suppressed')) {
       htmlEl.classList.add('ads-suppressed')
     }
@@ -181,7 +245,7 @@ export const syncAdSenseSuppressionForPath = (path: string, adsenseClient?: unkn
       bodyEl.classList.remove('ads-suppressed')
     }
     if (hasHydratedApp && adsenseClient) {
-      ensureAdSenseScriptLoaded(adsenseClient)
+      scheduleDeferredAdSenseLoad(adsenseClient)
     }
   }
 }

@@ -1,9 +1,13 @@
-import { isFirebaseMockEnabled, mockRecordMulteiPwaInstall } from '~/services/firebaseMockService';
-
 export type MulteiPwaPlatform = 'android' | 'ios' | 'desktop';
 export type MulteiPwaInstallSource = 'appinstalled' | 'standalone_open';
 
 const INSTALL_RECORDED_STORAGE_KEY = 'multei_pwa_install_recorded_v1';
+
+const isLocalDevHost = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const host = String(window.location.hostname || '').toLowerCase();
+  return Boolean(import.meta.dev || host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0');
+};
 
 let inFlightInstallRecord: Promise<boolean> | null = null;
 
@@ -57,10 +61,15 @@ export async function recordMulteiPwaInstallOnce(source: MulteiPwaInstallSource)
 
   inFlightInstallRecord = (async (): Promise<boolean> => {
     try {
-      if (isFirebaseMockEnabled()) {
-        mockRecordMulteiPwaInstall(platform);
-        markMulteiPwaInstallRecorded(platform, source);
-        return true;
+      if (isLocalDevHost()) {
+        const { isFirebaseMockEnabled, mockRecordMulteiPwaInstall } = await import(
+          '~/services/firebaseMockService'
+        );
+        if (isFirebaseMockEnabled()) {
+          mockRecordMulteiPwaInstall(platform);
+          markMulteiPwaInstallRecorded(platform, source);
+          return true;
+        }
       }
 
       const res = await fetch('/api/multei/pwa-install', {

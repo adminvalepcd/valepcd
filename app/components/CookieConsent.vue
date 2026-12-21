@@ -123,28 +123,27 @@ const openPreferences = async () => {
 onMounted(() => {
   window.addEventListener(OPEN_COOKIE_PREFERENCES_EVENT, openPreferences)
 
-  setTimeout(() => {
-    const choice = getMulteiConsent()
-    // O aceite antigo ("Aceitar e fechar", que também contava rolar a página) não vale como
-    // consentimento pela LGPD: o cookie é apagado e a pessoa escolhe de novo.
-    if (document.cookie.split(';').some((c) => c.trim() === LEGACY_COOKIE)) {
-      document.cookie = 'cookie-consent-granted=; Max-Age=0; path=/; SameSite=Lax'
-    }
+  const choice = getMulteiConsent()
+  // O aceite antigo ("Aceitar e fechar", que também contava rolar a página) não vale como
+  // consentimento pela LGPD: o cookie é apagado e a pessoa escolhe de novo.
+  if (document.cookie.split(';').some((c) => c.trim() === LEGACY_COOKIE)) {
+    document.cookie = 'cookie-consent-granted=; Max-Age=0; path=/; SameSite=Lax'
+  }
 
-    window.dataLayer = window.dataLayer || []
-    window.dataLayer.push({
-      event: 'consent_loaded',
-      consent_granted: choice === 'all',
-      timestamp: new Date().toISOString()
-    })
+  window.dataLayer = window.dataLayer || []
+  window.dataLayer.push({
+    event: 'consent_loaded',
+    consent_granted: choice === 'all',
+    timestamp: new Date().toISOString()
+  })
 
-    if (choice) {
-      currentChoice.value = choice
-      updateGoogleConsent(choice === 'all')
-    } else {
-      isVisible.value = true
-    }
-  }, 1000)
+  if (choice) {
+    currentChoice.value = choice
+    updateGoogleConsent(choice === 'all')
+  } else {
+    // Sem atraso artificial de 1s: evita empurrar o LCP no mobile quando o banner aparece tarde
+    isVisible.value = true
+  }
 })
 
 onBeforeUnmount(() => {
@@ -155,29 +154,35 @@ onBeforeUnmount(() => {
 <style scoped>
 .cookie-consent-banner {
   position: fixed;
-  bottom: 16px;
+  bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
-  width: calc(100% - 32px);
+  width: calc(100% - 24px);
   max-width: 760px;
   background-color: var(--surface, #ffffff);
   border: 1.5px solid var(--border-strong, rgba(0, 0, 0, 0.22));
   border-radius: 16px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
-  padding: 1.15rem 1.4rem;
+  padding: 0.85rem 1rem;
   z-index: 99998; /* Just below VLibras (99999) */
-  transition: transform 0.25s ease, opacity 0.25s ease;
+  transition: transform 0.18s ease, opacity 0.18s ease;
 }
 
 .cookie-content {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.7rem;
   align-items: center;
   text-align: center;
 }
 
 @media (min-width: 768px) {
+  .cookie-consent-banner {
+    bottom: 16px;
+    width: calc(100% - 32px);
+    padding: 1.15rem 1.4rem;
+  }
+
   .cookie-content {
     flex-direction: row;
     text-align: left;
@@ -187,11 +192,18 @@ onBeforeUnmount(() => {
 }
 
 .cookie-text {
-  font-family: 'Poppins', sans-serif;
-  font-size: 0.9rem;
-  line-height: 1.5;
+  font-family: 'Poppins', 'Poppins Fallback', sans-serif;
+  font-size: 0.82rem;
+  line-height: 1.4;
   color: var(--text);
   margin: 0;
+}
+
+@media (min-width: 768px) {
+  .cookie-text {
+    font-size: 0.9rem;
+    line-height: 1.5;
+  }
 }
 
 .cookie-current {
@@ -224,7 +236,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   padding: 0.6rem 1.15rem;
-  font-family: 'Poppins', sans-serif;
+  font-family: 'Poppins', 'Poppins Fallback', sans-serif;
   font-size: 0.86rem;
   font-weight: 700;
   border-radius: 9999px;
@@ -258,17 +270,17 @@ onBeforeUnmount(() => {
 /* Animations */
 .fade-slide-enter-active,
 .fade-slide-leave-active {
-  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.18s ease, transform 0.18s ease;
 }
 
 .fade-slide-enter-from {
   opacity: 0;
-  transform: translate(-50%, 30px);
+  transform: translate(-50%, 14px);
 }
 
 .fade-slide-leave-to {
   opacity: 0;
-  transform: translate(-50%, 20px);
+  transform: translate(-50%, 14px);
 }
 
 @media (prefers-reduced-motion: reduce) {

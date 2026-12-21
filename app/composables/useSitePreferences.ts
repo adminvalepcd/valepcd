@@ -37,16 +37,11 @@ export function useSitePreferences() {
     default: () => null
   });
 
-  const currentTheme = useState<SiteTheme>('theme', () =>
-    themeCookie.value === 'dark' ? 'dark' : 'light'
-  );
+  // Mantém o HTML SSR determinístico ('light') para compatibilidade com cache ISR na borda.
+  // O script inline no <head> já aplica `data-theme` antes da primeira pintura (sem flash/CLS),
+  // e o `onMounted` sincroniza o estado reativo após a hidratação.
+  const currentTheme = useState<SiteTheme>('theme', () => 'light');
   const fontSizeLevel = useState<number>('vale_font_size_level', () => 0);
-
-  useHead({
-    htmlAttrs: {
-      'data-theme': currentTheme
-    }
-  });
 
   const applyThemeDom = (next: SiteTheme) => {
     currentTheme.value = next;

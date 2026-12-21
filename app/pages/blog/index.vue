@@ -40,7 +40,7 @@
       <!-- Posts Grid -->
       <div v-if="paginatedPosts.length > 0" class="grid-responsive posts-grid">
         <article 
-          v-for="post in paginatedPosts" 
+          v-for="(post, idx) in paginatedPosts" 
           :key="post.slug" 
           class="post-card glass"
         >
@@ -50,6 +50,11 @@
               :src="post.image || '/images/logo-vale-pcd-seo.webp'" 
               alt=""
               class="post-image"
+              width="640"
+              height="360"
+              :loading="idx === 0 ? 'eager' : 'lazy'"
+              :fetchpriority="idx === 0 ? 'high' : undefined"
+              decoding="async"
               aria-hidden="true"
             />
             <span class="post-category">{{ getCategoryLabel(post.category) }}</span>
@@ -122,8 +127,9 @@ const route = useRoute()
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
 
-// Fetch posts dynamically using Nuxt data fetching
-const { data: posts } = await useFetch('/api/posts', {
+// Busca apenas o resumo dos posts (sem o Markdown completo) para manter o HTML SSR enxuto
+const { data: posts } = await useFetch('/api/posts?summary=1', {
+  key: 'blog-posts-summary',
   default: () => []
 })
 

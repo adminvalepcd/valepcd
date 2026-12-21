@@ -40,7 +40,7 @@
           <!-- Project 1: Psicoterapia -->
           <div class="pillar-card glass pulse-hover">
             <div class="pillar-img-container">
-              <img src="/images/saude.webp" alt="" class="pillar-img" loading="lazy" />
+              <img src="/images/saude.webp" alt="" class="pillar-img" width="347" height="221" loading="lazy" decoding="async" />
             </div>
             <h3>{{ $t('home.cardSaudeTitle') }}</h3>
             <p>{{ $t('home.cardSaudeDesc') }}</p>
@@ -144,7 +144,7 @@
           <!-- Project 3: Bandeira do Orgulho -->
           <div class="pillar-card glass pulse-hover">
             <div class="pillar-img-container">
-              <img src="/images/bandeira.webp" alt="" class="pillar-img" loading="lazy" />
+              <img src="/images/bandeira.webp" alt="" class="pillar-img" width="1536" height="1024" loading="lazy" decoding="async" />
             </div>
             <h3>{{ $t('home.cardBandeiraTitle') }}</h3>
             <p>{{ $t('home.cardBandeiraDesc') }}</p>
@@ -156,7 +156,7 @@
           <!-- Project 4: Leke Virtual -->
           <div class="pillar-card glass pulse-hover">
             <div class="pillar-img-container">
-              <img src="/images/logo-leke.webp" alt="" class="pillar-img" loading="lazy" />
+              <img src="/images/logo-leke.webp" alt="" class="pillar-img" width="640" height="640" loading="lazy" decoding="async" />
             </div>
             <h3>{{ $t('home.cardLekeTitle') }}</h3>
             <p>{{ $t('home.cardLekeDesc') }}</p>
@@ -214,7 +214,7 @@
         <ul class="blog-grid" role="list">
           <li v-for="post in recentPosts" :key="post.slug" class="blog-card glass">
             <div v-if="post.image" class="blog-card-img-wrap">
-              <img :src="post.image" alt="" class="blog-card-img" loading="lazy" />
+              <img :src="post.image" alt="" class="blog-card-img" width="640" height="360" loading="lazy" decoding="async" />
             </div>
             <div class="blog-card-body">
               <span v-if="post.category" class="blog-card-category">{{ post.category }}</span>
@@ -241,7 +241,6 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { fetchMulteiStatsOnce } from '~/services/firebaseService'
 
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
@@ -251,7 +250,7 @@ const currentLocaleTag = () => LOCALE_MAP[locale.value] || 'pt-BR'
 
 
 // ---------- Posts recentes do blog ----------
-const { data: recentPosts } = await useFetch('/api/posts', {
+const { data: recentPosts } = await useFetch('/api/posts?summary=1&limit=3', {
   key: 'home-recent-posts',
   default: () => [],
   transform: (posts) => (Array.isArray(posts) ? posts : [])
@@ -421,6 +420,7 @@ const refreshMulteiStats = async ({ notifyDiff }) => {
   if (isFetchingMultei) return
   isFetchingMultei = true
   try {
+    const { fetchMulteiStatsOnce } = await import('~/services/firebaseService')
     const fresh = await fetchMulteiStatsOnce(undefined, { forceRefresh: true })
     const now = Date.now()
     writeLastFetchAt(now)
@@ -452,8 +452,16 @@ const onVisibilityChange = async () => {
   scheduleNextRefresh()
 }
 
-onMounted(async () => {
+let initialStatsIdleHandle = null
+
+onMounted(() => {
   prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+
+  const startStatsRefresh = () => {
+    void refreshMulteiStats({ notifyDiff: false }).finally(() => {
+      scheduleNextRefresh()
+    })
+  }
 
   if (!isMulteiStale()) {
     // Cache recente: nenhuma leitura no Firestore agora.
@@ -469,17 +477,28 @@ onMounted(async () => {
       }
     } catch {}
     if (!usedCache) {
-      await refreshMulteiStats({ notifyDiff: false })
+      if (typeof window.requestIdleCallback === 'function') {
+        initialStatsIdleHandle = window.requestIdleCallback(startStatsRefresh, { timeout: 2500 })
+      } else {
+        timers.initialStats = setTimeout(startStatsRefresh, 300)
+      }
+    } else {
+      scheduleNextRefresh()
     }
+  } else if (typeof window.requestIdleCallback === 'function') {
+    initialStatsIdleHandle = window.requestIdleCallback(startStatsRefresh, { timeout: 2500 })
   } else {
-    await refreshMulteiStats({ notifyDiff: false })
+    timers.initialStats = setTimeout(startStatsRefresh, 300)
   }
 
-  scheduleNextRefresh()
   document.addEventListener('visibilitychange', onVisibilityChange)
 })
 
 onBeforeUnmount(() => {
+  if (typeof window !== 'undefined' && initialStatsIdleHandle !== null && typeof window.cancelIdleCallback === 'function') {
+    window.cancelIdleCallback(initialStatsIdleHandle)
+    initialStatsIdleHandle = null
+  }
   if (typeof document !== 'undefined') {
     document.removeEventListener('visibilitychange', onVisibilityChange)
   }

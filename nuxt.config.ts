@@ -44,6 +44,76 @@ export default defineNuxtConfig({
     name: 'Vale PCD'
   },
 
+  routeRules: {
+    // Raiz usa detecção de idioma por Accept-Language: cache na CDN variando apenas por idioma
+    '/': {
+      headers: {
+        'Cache-Control': 'public, max-age=0, s-maxage=600, stale-while-revalidate=3600',
+        Vary: 'Accept-Language'
+      }
+    },
+    // Páginas públicas e informativas em ISR na borda (TTFB mobile < 150ms)
+    '/en': { isr: 3600 },
+    '/es': { isr: 3600 },
+    '/servicos': { isr: 3600 },
+    '/en/servicos': { isr: 3600 },
+    '/es/servicos': { isr: 3600 },
+    '/psicoterapia': { isr: 3600 },
+    '/en/psicoterapia': { isr: 3600 },
+    '/es/psicoterapia': { isr: 3600 },
+    '/doar': { isr: 3600 },
+    '/en/doar': { isr: 3600 },
+    '/es/doar': { isr: 3600 },
+    '/contato': { isr: 3600 },
+    '/en/contato': { isr: 3600 },
+    '/es/contato': { isr: 3600 },
+    '/acessibilidade': { isr: 3600 },
+    '/en/acessibilidade': { isr: 3600 },
+    '/es/acessibilidade': { isr: 3600 },
+    '/privacidade': { isr: 3600 },
+    '/en/privacidade': { isr: 3600 },
+    '/es/privacidade': { isr: 3600 },
+    '/leke': { isr: 3600 },
+    '/en/leke': { isr: 3600 },
+    '/es/leke': { isr: 3600 },
+    '/institucional': { isr: 3600 },
+    '/institucional/**': { isr: 3600 },
+    '/en/institucional': { isr: 3600 },
+    '/en/institucional/**': { isr: 3600 },
+    '/es/institucional': { isr: 3600 },
+    '/es/institucional/**': { isr: 3600 },
+    '/blog': { isr: 1800 },
+    '/blog/**': { isr: 3600 },
+    '/en/blog': { isr: 1800 },
+    '/en/blog/**': { isr: 3600 },
+    '/es/blog': { isr: 1800 },
+    '/es/blog/**': { isr: 3600 },
+    '/multei/sobre': { isr: 3600 },
+    '/en/multei/sobre': { isr: 3600 },
+    '/es/multei/sobre': { isr: 3600 },
+    '/multei/orientacoes': { isr: 3600 },
+    '/en/multei/orientacoes': { isr: 3600 },
+    '/es/multei/orientacoes': { isr: 3600 },
+    '/multei/credencial': { isr: 3600 },
+    '/en/multei/credencial': { isr: 3600 },
+    '/es/multei/credencial': { isr: 3600 },
+    '/multei/o-que-registrar': { isr: 3600 },
+    '/en/multei/o-que-registrar': { isr: 3600 },
+    '/es/multei/o-que-registrar': { isr: 3600 },
+    '/multei/termos': { isr: 3600 },
+    '/en/multei/termos': { isr: 3600 },
+    '/es/multei/termos': { isr: 3600 },
+    '/multei/privacidade': { isr: 3600 },
+    '/en/multei/privacidade': { isr: 3600 },
+    '/es/multei/privacidade': { isr: 3600 },
+    '/multei/game': { isr: 3600 },
+    '/images/**': {
+      headers: {
+        'Cache-Control': 'public, max-age=604800, stale-while-revalidate=2592000'
+      }
+    }
+  },
+
   sitemap: {
     urls: getPostRoutes,
     sitemaps: {
@@ -122,27 +192,24 @@ export default defineNuxtConfig({
       link: [
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
-        // Carrega a fonte sem bloquear o primeiro render: o navegador baixa como `print`
-        // (mídia não aplicável, logo não bloqueia) e promove para `all` assim que chega.
-        { rel: 'preload', as: 'style', href: 'https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,500;1,600;1,700;1,800&display=swap' },
+        // Carrega apenas os pesos usados da Poppins com display=swap (sem media="print", que o Unhead do Nuxt 4 revertia na hidratação)
         {
           rel: 'stylesheet',
-          href: 'https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,500;1,600;1,700;1,800&display=swap',
-          media: 'print',
-          onload: "this.media='all';this.onload=null;"
+          href: 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap'
         },
         { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }
-      ],
-      noscript: [
-        {
-          tagPosition: 'head',
-          innerHTML: '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,500;1,600;1,700;1,800&display=swap">'
-        }
       ],
       script: [
         {
           tagPriority: 'critical',
           innerHTML: `
+            // Aplica tema (claro/escuro) antes da primeira pintura sem depender de cookie no SSR (compatível com ISR)
+            try {
+              var tm = document.cookie && document.cookie.match(/(?:^|;\\s*)theme=(dark|light)(?:;|$)/);
+              var initTheme = tm ? tm[1] : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+              document.documentElement.setAttribute('data-theme', initTheme);
+            } catch (e) {}
+
             window.dataLayer = window.dataLayer || [];
             window.gtag = window.gtag || function(){dataLayer.push(arguments);};
             
