@@ -7,7 +7,8 @@
     "dev": "node scripts/convert-images.js && nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
-    "postinstall": "node scripts/convert-images.js && nuxt prepare"
+    "postinstall": "node scripts/convert-images.js && nuxt prepare",
+    "sprites:version": "node scripts/version-multei-run-sprites.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.22.0",

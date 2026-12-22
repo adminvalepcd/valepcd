@@ -1,6 +1,8 @@
 /**
- * Motor de áudio 8-bit (Web Audio API) para o jogo Multei Run.
- * Encapsula trilha sonora em loop, efeitos sonoros (SFX) e limpeza segura de recursos.
+ * Motor de áudio 16-bit (Web Audio API) do Multei Run, no espírito dos consoles de 16 bits:
+ * trilha com melodia em onda de pulso com vibrato, arpejo, baixo filtrado e bateria de ruído,
+ * passando por um eco curto e um compressor. Efeitos sonoros em camadas (tom + ruído + eco).
+ * O sequenciador agenda as notas pelo relógio do AudioContext (sem atraso acumulado).
  */
 
 export type MulteiRunSfxName =
@@ -13,21 +15,11 @@ export type MulteiRunSfxName =
   | 'error'
   | 'hit'
   | 'bonus'
-  | 'win';
-
-const MELODY: readonly number[] = [
-  523.25, 0, 659.25, 783.99, 659.25, 0, 880.0, 783.99,
-  698.46, 0, 659.25, 587.33, 523.25, 0, 587.33, 0,
-  523.25, 0, 659.25, 783.99, 1046.5, 0, 880.0, 783.99,
-  698.46, 783.99, 659.25, 587.33, 523.25, 0, 0, 0
-];
-
-const BASS: readonly number[] = [
-  130.81, 0, 196.0, 0, 130.81, 0, 196.0, 0,
-  174.61, 0, 130.81, 0, 146.83, 0, 196.0, 0,
-  130.81, 0, 196.0, 0, 220.0, 0, 196.0, 0,
-  174.61, 0, 196.0, 0, 130.81, 0, 130.81, 0
-];
+  | 'win'
+  /** fim de partida por tempo: vinheta de "acabou!" */
+  | 'finish'
+  /** fim de partida por vidas */
+  | 'lose';
 
 export interface MulteiRunAudioController {
   ensureAudio: () => void;
@@ -39,151 +31,359 @@ export interface MulteiRunAudioController {
   dispose: () => void;
 }
 
-export function createMulteiRunAudio(options: {
-  shouldPauseMusic?: () => boolean;
-}): MulteiRunAudioController {
-  let audioCtx: AudioContext | null = null;
+// ---------------------------------------------------------------------------
+// Trilha: 8 compassos em Dó maior (I–vi–IV–V), 132 bpm, 16 semicolcheias por compasso
+// ---------------------------------------------------------------------------
+const BPM = 132;
+const STEP = 60 / BPM / 4;
+const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
+
+// prettier-ignore
+const MELODY: readonly number[] = [
+  76, 0, 79, 0, 84, 0, 79, 76, 74, 0, 76, 79, 0, 0, 76, 0,
+  72, 0, 76, 0, 81, 0, 79, 76, 74, 0, 72, 0, 69, 0, 72, 0,
+  77, 0, 81, 0, 84, 0, 81, 77, 79, 0, 77, 76, 0, 0, 74, 0,
+  74, 0, 79, 0, 83, 0, 81, 79, 77, 0, 76, 74, 71, 0, 74, 0,
+  76, 79, 84, 0, 83, 84, 0, 79, 76, 0, 79, 0, 84, 0, 86, 0,
+  84, 0, 81, 0, 76, 0, 81, 0, 79, 77, 76, 0, 72, 0, 76, 0,
+  77, 0, 81, 84, 0, 84, 86, 0, 84, 0, 81, 0, 77, 0, 79, 0,
+  79, 0, 83, 0, 86, 0, 83, 79, 0, 77, 76, 74, 72, 0, 0, 0
+];
+/** fundamental de cada compasso (C, Am, F, G) */
+const ROOTS: readonly number[] = [48, 45, 41, 43, 48, 45, 41, 43];
+const CHORDS: Record<number, readonly number[]> = {
+  48: [72, 76, 79],
+  45: [69, 72, 76],
+  41: [65, 69, 72],
+  43: [67, 71, 74]
+};
+// baixo: fundamental (0), quinta (7) e oitava (12) em ritmo sincopado
+// prettier-ignore
+const BASS_PATTERN: readonly (number | null)[] = [0, null, null, 12, null, null, 0, null, 7, null, null, 12, null, 0, 7, null];
+const KICK = new Set([0, 8, 10]);
+const SNARE = new Set([4, 12]);
+
+export function createMulteiRunAudio(options: { shouldPauseMusic?: () => boolean }): MulteiRunAudioController {
+  let ctx: AudioContext | null = null;
+  let master: GainNode | null = null;
+  let musicBus: GainNode | null = null;
+  let sfxBus: GainNode | null = null;
+  let echoIn: GainNode | null = null;
+  let noiseBuffer: AudioBuffer | null = null;
+  let pulseWave: PeriodicWave | null = null;
   let musicEnabled = true;
   let sfxEnabled = true;
-  let musicTimer: ReturnType<typeof setInterval> | null = null;
-  let musicStep = 0;
   let disposed = false;
-  const pendingTimeouts = new Set<ReturnType<typeof setTimeout>>();
+  let schedTimer: ReturnType<typeof setInterval> | null = null;
+  let nextTime = 0;
+  let step = 0;
 
-  const scheduleTimeout = (fn: () => void, ms: number) => {
-    if (disposed) return;
-    const id = setTimeout(() => {
-      pendingTimeouts.delete(id);
-      if (!disposed) fn();
-    }, ms);
-    pendingTimeouts.add(id);
+  // -------------------------------------------------------------------------
+  // Grafo de áudio
+  // -------------------------------------------------------------------------
+  const build = (c: AudioContext) => {
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.ratio.value = 3;
+    master = c.createGain();
+    master.gain.value = 0.9;
+    master.connect(comp);
+    comp.connect(c.destination);
+
+    musicBus = c.createGain();
+    musicBus.gain.value = 0.55;
+    musicBus.connect(master);
+    sfxBus = c.createGain();
+    sfxBus.gain.value = 0.9;
+    sfxBus.connect(master);
+
+    // eco curto com filtro (a "sala" típica dos 16 bits)
+    echoIn = c.createGain();
+    echoIn.gain.value = 0.28;
+    const delay = c.createDelay(1);
+    delay.delayTime.value = STEP * 3;
+    const fb = c.createGain();
+    fb.gain.value = 0.32;
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2600;
+    echoIn.connect(delay);
+    delay.connect(lp);
+    lp.connect(fb);
+    fb.connect(delay);
+    lp.connect(master);
+
+    // ruído branco para bateria e texturas
+    noiseBuffer = c.createBuffer(1, c.sampleRate, c.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+    // onda de pulso 25% (timbre clássico de melodia)
+    const n = 32;
+    const real = new Float32Array(n);
+    const imag = new Float32Array(n);
+    for (let k = 1; k < n; k++) imag[k] = (2 / (k * Math.PI)) * Math.sin(k * Math.PI * 0.25);
+    pulseWave = c.createPeriodicWave(real, imag);
   };
 
   const ensureAudio = () => {
     if (disposed || typeof window === 'undefined') return;
     try {
-      if (!audioCtx) {
-        const AudioContextCtor =
-          window.AudioContext ||
-          (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (AudioContextCtor) {
-          audioCtx = new AudioContextCtor();
-        }
+      if (!ctx) {
+        const Ctor =
+          window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!Ctor) return;
+        ctx = new Ctor();
+        build(ctx);
       }
-      if (audioCtx && audioCtx.state === 'suspended') {
-        void audioCtx.resume().catch(() => {});
-      }
+      if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
     } catch {
-      // Ambientes sem suporte à Web Audio API seguem silenciosos sem erro
+      // sem Web Audio: segue em silêncio
     }
   };
 
-  const tone = (
-    freq: number,
-    dur: number,
-    type: OscillatorType = 'square',
-    gainVal = 0.06,
-    slide = 0
-  ) => {
-    if (disposed || !sfxEnabled) return;
-    ensureAudio();
-    if (!audioCtx) return;
-    try {
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      if (slide) {
-        osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), now + dur);
-      }
-      gain.gain.setValueAtTime(gainVal, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + dur);
-    } catch {
-      // Ignora erro transitório de áudio
+  // -------------------------------------------------------------------------
+  // Vozes
+  // -------------------------------------------------------------------------
+  interface VoiceOpts {
+    type?: OscillatorType | 'pulse';
+    gain?: number;
+    attack?: number;
+    release?: number;
+    slideTo?: number;
+    vibrato?: number;
+    cutoff?: number;
+    detune?: number;
+    echo?: boolean;
+  }
+
+  const voice = (bus: GainNode | null, freq: number, t: number, dur: number, o: VoiceOpts = {}) => {
+    if (!ctx || !bus || !freq) return;
+    const osc = ctx.createOscillator();
+    if (o.type === 'pulse' && pulseWave) osc.setPeriodicWave(pulseWave);
+    else osc.type = (o.type as OscillatorType) || 'square';
+    osc.frequency.setValueAtTime(freq, t);
+    if (o.slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, o.slideTo), t + dur);
+    if (o.detune) osc.detune.value = o.detune;
+    if (o.vibrato) {
+      const lfo = ctx.createOscillator();
+      const lg = ctx.createGain();
+      lfo.frequency.value = 5.5;
+      lg.gain.setValueAtTime(0, t);
+      lg.gain.linearRampToValueAtTime(freq * o.vibrato, t + Math.min(0.12, dur));
+      lfo.connect(lg);
+      lg.connect(osc.frequency);
+      lfo.start(t);
+      lfo.stop(t + dur + 0.05);
     }
+    const g = ctx.createGain();
+    const peak = o.gain ?? 0.1;
+    const a = o.attack ?? 0.005;
+    const r = o.release ?? 0.06;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + a);
+    g.gain.setValueAtTime(peak, t + Math.max(a, dur - r));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let node: AudioNode = osc;
+    if (o.cutoff) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(o.cutoff, t);
+      f.Q.value = 1.2;
+      osc.connect(f);
+      node = f;
+    }
+    node.connect(g);
+    g.connect(bus);
+    if (o.echo && echoIn) g.connect(echoIn);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
   };
 
-  const musicTone = (
-    freq: number,
+  const noise = (
+    bus: GainNode | null,
+    t: number,
     dur: number,
-    type: OscillatorType = 'square',
-    gainVal = 0.02
+    o: { gain?: number; type?: BiquadFilterType; freq?: number; sweepTo?: number; q?: number; echo?: boolean } = {}
   ) => {
-    if (disposed || !musicEnabled || !audioCtx || !freq) return;
-    try {
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(gainVal, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + dur);
-    } catch {
-      // Ignora erro transitório de áudio
+    if (!ctx || !bus || !noiseBuffer) return;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const f = ctx.createBiquadFilter();
+    f.type = o.type || 'highpass';
+    f.frequency.setValueAtTime(o.freq ?? 6000, t);
+    if (o.sweepTo) f.frequency.exponentialRampToValueAtTime(o.sweepTo, t + dur);
+    f.Q.value = o.q ?? 0.8;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(o.gain ?? 0.08, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f);
+    f.connect(g);
+    g.connect(bus);
+    if (o.echo && echoIn) g.connect(echoIn);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + dur + 0.02);
+  };
+
+  const kick = (t: number) => {
+    voice(musicBus, 150, t, 0.16, { type: 'sine', gain: 0.5, slideTo: 42, release: 0.12 });
+    noise(musicBus, t, 0.02, { gain: 0.05, type: 'lowpass', freq: 1800 });
+  };
+  const snare = (t: number) => {
+    noise(musicBus, t, 0.14, { gain: 0.16, type: 'bandpass', freq: 2400, q: 0.7 });
+    voice(musicBus, 220, t, 0.08, { type: 'triangle', gain: 0.12, slideTo: 140 });
+  };
+  const hat = (t: number, accent: boolean) => noise(musicBus, t, accent ? 0.05 : 0.03, { gain: accent ? 0.05 : 0.03, freq: 8000 });
+
+  // -------------------------------------------------------------------------
+  // Sequenciador da trilha (agenda ~120 ms à frente)
+  // -------------------------------------------------------------------------
+  const scheduleStep = (t: number, s: number) => {
+    if (options.shouldPauseMusic?.()) return;
+    const bar = Math.floor(s / 16) % ROOTS.length;
+    const pos = s % 16;
+    const root = ROOTS[bar]!;
+
+    const m = MELODY[s % MELODY.length] || 0;
+    if (m) {
+      // nota sustenta até a próxima (legato) com vibrato
+      let len = 1;
+      while (len < 4 && !MELODY[(s + len) % MELODY.length]) len++;
+      voice(musicBus, midi(m), t, STEP * len * 0.95, { type: 'pulse', gain: 0.075, vibrato: 0.012, release: 0.05, echo: true, cutoff: 5200 });
+      voice(musicBus, midi(m), t, STEP * len * 0.95, { type: 'pulse', gain: 0.03, detune: 9, release: 0.05 });
+    }
+    // arpejo do acorde em semicolcheias (suave)
+    const chord = CHORDS[root]!;
+    voice(musicBus, midi(chord[pos % 3]!), t, STEP * 0.9, { type: 'triangle', gain: 0.035, release: 0.04 });
+
+    const b = BASS_PATTERN[pos];
+    if (b !== null && b !== undefined) {
+      voice(musicBus, midi(root + b - 12), t, STEP * 1.6, { type: 'sawtooth', gain: 0.11, cutoff: 700, release: 0.08 });
+    }
+
+    if (KICK.has(pos)) kick(t);
+    if (SNARE.has(pos)) snare(t);
+    if (pos % 2 === 0) hat(t, pos % 4 === 2);
+  };
+
+  const pump = () => {
+    if (!ctx || disposed) return;
+    while (nextTime < ctx.currentTime + 0.12) {
+      scheduleStep(nextTime, step);
+      step = (step + 1) % MELODY.length;
+      nextTime += STEP;
     }
   };
 
   const startMusic = () => {
-    if (disposed || !musicEnabled || musicTimer) return;
+    if (disposed || !musicEnabled || schedTimer) return;
     ensureAudio();
-    musicTimer = setInterval(() => {
-      if (disposed || !musicEnabled || options.shouldPauseMusic?.()) return;
-      ensureAudio();
-      const mFreq = MELODY[musicStep % MELODY.length] || 0;
-      const bFreq = BASS[musicStep % BASS.length] || 0;
-      if (mFreq > 0) musicTone(mFreq, 0.14, 'square', 0.018);
-      if (bFreq > 0) musicTone(bFreq, 0.16, 'triangle', 0.028);
-      musicStep = (musicStep + 1) % MELODY.length;
-    }, 165);
+    if (!ctx) return;
+    step = 0;
+    nextTime = ctx.currentTime + 0.06;
+    if (musicBus) {
+      musicBus.gain.cancelScheduledValues(ctx.currentTime);
+      musicBus.gain.setValueAtTime(0.55, ctx.currentTime);
+    }
+    schedTimer = setInterval(pump, 25);
+    pump();
   };
 
   const stopMusic = () => {
-    if (musicTimer) {
-      clearInterval(musicTimer);
-      musicTimer = null;
+    if (schedTimer) {
+      clearInterval(schedTimer);
+      schedTimer = null;
+    }
+    // corta o que já estava agendado com um fade curto
+    if (ctx && musicBus) {
+      const now = ctx.currentTime;
+      musicBus.gain.cancelScheduledValues(now);
+      musicBus.gain.setValueAtTime(musicBus.gain.value, now);
+      musicBus.gain.linearRampToValueAtTime(0, now + 0.15);
+      const bus = musicBus;
+      const c = ctx;
+      setTimeout(() => {
+        try {
+          if (!schedTimer && c.state !== 'closed') bus.gain.setValueAtTime(0.55, c.currentTime + 0.2);
+        } catch {
+          // contexto já encerrado
+        }
+      }, 400);
     }
   };
 
+  // -------------------------------------------------------------------------
+  // Efeitos sonoros
+  // -------------------------------------------------------------------------
+  const now = () => (ctx ? ctx.currentTime : 0);
+  const notes = (seq: Array<[number, number, number]>, o: VoiceOpts = {}) => {
+    const t0 = now();
+    for (const [n, at, dur] of seq) voice(sfxBus, midi(n), t0 + at, dur, { type: 'pulse', gain: 0.12, echo: true, ...o });
+  };
+
   const sfxMap: Record<MulteiRunSfxName, () => void> = {
-    click: () => tone(520, 0.05, 'square', 0.04, 0),
-    step: () => tone(190, 0.03, 'triangle', 0.02, -30),
-    lane: () => tone(420, 0.06, 'sine', 0.05, 80),
+    click: () => {
+      voice(sfxBus, 1320, now(), 0.045, { type: 'pulse', gain: 0.07, slideTo: 1760 });
+    },
+    step: () => noise(sfxBus, now(), 0.035, { gain: 0.025, type: 'lowpass', freq: 900 }),
+    lane: () => {
+      voice(sfxBus, 520, now(), 0.11, { type: 'triangle', gain: 0.1, slideTo: 1040 });
+      noise(sfxBus, now(), 0.1, { gain: 0.035, type: 'bandpass', freq: 1200, sweepTo: 4200, q: 2 });
+    },
     reportMob: () => {
-      tone(660, 0.08, 'square', 0.06, 0);
-      scheduleTimeout(() => tone(880, 0.11, 'square', 0.06, 0), 70);
+      notes([[84, 0, 0.09], [88, 0.07, 0.09], [91, 0.14, 0.09], [96, 0.21, 0.22]]);
+      noise(sfxBus, now() + 0.2, 0.25, { gain: 0.03, freq: 9000, echo: true });
     },
     reportTraf: () => {
-      tone(540, 0.09, 'square', 0.065, 0);
-      scheduleTimeout(() => tone(740, 0.1, 'square', 0.065, 0), 75);
+      // "clique" de câmera + sino
+      noise(sfxBus, now(), 0.05, { gain: 0.12, type: 'bandpass', freq: 3000, q: 1.5 });
+      noise(sfxBus, now() + 0.06, 0.04, { gain: 0.08, type: 'bandpass', freq: 2000, q: 1.5 });
+      notes([[79, 0.1, 0.12], [86, 0.18, 0.26]], { type: 'sine', gain: 0.14 });
     },
-    wood: () => tone(150, 0.1, 'triangle', 0.1, -50),
-    error: () => tone(190, 0.22, 'sawtooth', 0.075, -65),
-    hit: () => tone(140, 0.22, 'sawtooth', 0.09, -55),
+    wood: () => {
+      voice(sfxBus, 190, now(), 0.09, { type: 'triangle', gain: 0.22, slideTo: 120 });
+      noise(sfxBus, now(), 0.06, { gain: 0.08, type: 'bandpass', freq: 900, q: 3 });
+      voice(sfxBus, 240, now() + 0.09, 0.08, { type: 'triangle', gain: 0.16, slideTo: 150 });
+    },
+    error: () => {
+      notes([[58, 0, 0.12], [53, 0.12, 0.22]], { type: 'sawtooth', gain: 0.1, cutoff: 1400, echo: false });
+    },
+    hit: () => {
+      noise(sfxBus, now(), 0.18, { gain: 0.2, type: 'lowpass', freq: 2200, sweepTo: 300 });
+      voice(sfxBus, 220, now(), 0.22, { type: 'square', gain: 0.1, slideTo: 70, cutoff: 1800 });
+    },
     bonus: () => {
-      tone(587, 0.08, 'square', 0.06, 0);
-      scheduleTimeout(() => tone(880, 0.08, 'square', 0.06, 0), 70);
-      scheduleTimeout(() => tone(1174, 0.14, 'square', 0.07, 0), 140);
+      notes([[79, 0, 0.07], [83, 0.06, 0.07], [86, 0.12, 0.07], [91, 0.18, 0.07], [95, 0.24, 0.2]], { gain: 0.1 });
+      noise(sfxBus, now() + 0.22, 0.3, { gain: 0.025, freq: 10000, echo: true });
     },
-    win: () => {
-      tone(523, 0.1, 'square', 0.06, 0);
-      scheduleTimeout(() => tone(659, 0.1, 'square', 0.06, 0), 110);
-      scheduleTimeout(() => tone(784, 0.18, 'square', 0.07, 0), 220);
+    win: () => notes([[72, 0, 0.1], [76, 0.1, 0.1], [79, 0.2, 0.25]]),
+    finish: () => {
+      // vinheta de "acabou!": subida, acorde final com brilho
+      const t0 = now();
+      notes([[72, 0, 0.12], [76, 0.12, 0.12], [79, 0.24, 0.12], [84, 0.36, 0.14], [83, 0.52, 0.1], [84, 0.64, 0.7]], { gain: 0.11, vibrato: 0.01 });
+      for (const n of [60, 64, 67]) voice(sfxBus, midi(n), t0 + 0.64, 0.8, { type: 'triangle', gain: 0.07, release: 0.4 });
+      voice(sfxBus, midi(36), t0 + 0.64, 0.8, { type: 'sawtooth', gain: 0.1, cutoff: 600, release: 0.4 });
+      noise(sfxBus, t0 + 0.64, 0.6, { gain: 0.05, type: 'bandpass', freq: 2400 });
+      noise(sfxBus, t0 + 0.64, 0.9, { gain: 0.025, freq: 9000, echo: true });
+    },
+    lose: () => {
+      // descida melancólica que termina em acorde menor
+      const t0 = now();
+      notes([[76, 0, 0.16], [74, 0.16, 0.16], [72, 0.32, 0.16], [71, 0.48, 0.2], [69, 0.7, 0.7]], { gain: 0.1, vibrato: 0.014 });
+      for (const n of [57, 60, 64]) voice(sfxBus, midi(n), t0 + 0.7, 0.8, { type: 'triangle', gain: 0.06, release: 0.4 });
+      voice(sfxBus, midi(33), t0 + 0.7, 0.8, { type: 'sawtooth', gain: 0.1, cutoff: 500, release: 0.4 });
     }
   };
 
   const playSfx = (name: MulteiRunSfxName) => {
     if (disposed || !sfxEnabled) return;
     ensureAudio();
-    sfxMap[name]?.();
+    if (!ctx) return;
+    try {
+      sfxMap[name]?.();
+    } catch {
+      // ignora erro transitório de áudio
+    }
   };
 
   const setMusicEnabled = (enabled: boolean) => {
@@ -198,22 +398,13 @@ export function createMulteiRunAudio(options: {
 
   const dispose = () => {
     disposed = true;
-    stopMusic();
-    pendingTimeouts.forEach((id) => clearTimeout(id));
-    pendingTimeouts.clear();
-    if (audioCtx) {
-      void audioCtx.close().catch(() => {});
-      audioCtx = null;
+    if (schedTimer) clearInterval(schedTimer);
+    schedTimer = null;
+    if (ctx) {
+      void ctx.close().catch(() => {});
+      ctx = null;
     }
   };
 
-  return {
-    ensureAudio,
-    startMusic,
-    stopMusic,
-    playSfx,
-    setMusicEnabled,
-    setSfxEnabled,
-    dispose
-  };
+  return { ensureAudio, startMusic, stopMusic, playSfx, setMusicEnabled, setSfxEnabled, dispose };
 }

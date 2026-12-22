@@ -111,6 +111,12 @@ export default defineNuxtConfig({
       headers: {
         'Cache-Control': 'public, max-age=604800, stale-while-revalidate=2592000'
       }
+    },
+    // Multei Run: o atlas aponta para folhas versionadas (?v=hash) e precisa ser sempre revalidado
+    '/images/multei/game/atlas.json': {
+      headers: {
+        'Cache-Control': 'public, max-age=0, must-revalidate'
+      }
     }
   },
 
