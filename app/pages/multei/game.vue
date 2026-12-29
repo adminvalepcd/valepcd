@@ -12,7 +12,7 @@ definePageMeta({
 
 const GAME_TITLE = 'Multei Run - O jogo';
 const GAME_DESCRIPTION =
-  'Jogo educativo que mostra como funciona o aplicativo Multei do Vale PcD para denunciar problemas de acessibilidade pela cidade, como carros parados irregularmente, buracos nas ruas, falta de rampas e pisos táteis quebrados.';
+  'Você sobreviveria a uma calçada brasileira sendo PcD? Desvie de buracos, escadas sem rampa e carros em vagas reservadas neste arcade 16-bits e denuncie tudo no Multei!';
 const GAME_OG_IMAGE = 'https://www.valepcd.com.br/images/multei/og-multei-run-hd.webp';
 const GAME_OG_IMAGE_ALT =
   'Multei Run - Jogue você também: cena em pixel art de uma calçada com piso tátil, onde uma pessoa em cadeira de rodas, uma pessoa com baixa visão e bengala e uma pessoa de muleta registram barreiras no celular, com vagas PcD sinalizadas e um buraco coberto por tábua';
