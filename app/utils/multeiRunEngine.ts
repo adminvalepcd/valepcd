@@ -302,14 +302,22 @@ export function createRunEngine(options: EngineOptions) {
     if (ob.type === 'hole_full') return true;
     if (ob.type === 'bridge_stairs') return opts.profile === 'cadeira_rodas';
     if (ob.type === 'crosswalk') return !ob.hasRamp && CURB_BLOCKED_PROFILES.includes(opts.profile);
+    // piso tátil quebrado trava as rodas da cadeira (só na faixa do piso tátil)
+    if (ob.type === 'tactile') return opts.profile === 'cadeira_rodas' && currentLane() === 0;
     return false;
   };
 
   const blockMessage = (ob: GroundObstacle) => {
     if (ob.type === 'hole_full') return 'Buraco em toda a calçada! Denuncie no Multei para liberar a passagem.';
     if (ob.type === 'bridge_stairs') return 'Passarela só com escada. Denuncie no Multei para ganhar uma rampa.';
+    if (ob.type === 'tactile') return 'Piso tátil quebrado trava as rodas! Desvie pelo meio-fio ou denuncie no Multei.';
     return 'Esquina sem rebaixamento no meio-fio. Denuncie no Multei para liberar a travessia.';
   };
+
+  const brokenTactileUnderPlayer = () =>
+    state.ground.some(
+      (o) => o.type === 'tactile' && !o.fixed && o.x + 4 < state.playerX + PLAYER_HALF && o.x + o.w - 4 > state.playerX - PLAYER_HALF
+    );
 
   const bridgeUnderPlayer = () => {
     const px = state.playerX;
@@ -354,6 +362,8 @@ export function createRunEngine(options: EngineOptions) {
     if (p === 'protese_perna') speed *= 0.9;
     if (p === 'muleta' || p === 'nanismo') speed *= 0.8;
     if (p === 'baixa_visao' && currentLane() === 1) speed *= 0.85;
+    // piso tátil quebrado: todo mundo anda 40% mais devagar em cima dele
+    if (currentLane() === 0 && brokenTactileUnderPlayer()) speed *= 0.6;
 
     state.elevation = 0;
     const bridge = bridgeUnderPlayer();
@@ -406,7 +416,6 @@ export function createRunEngine(options: EngineOptions) {
     let nearPerson = false;
 
     for (const ob of state.ground) {
-      const center = ob.x + ob.w / 2;
       const nearEdge = Math.max(ob.x, Math.min(px, ob.x + ob.w));
       const d = nearEdge - px;
       if (d < -REPORT_RANGE_BACK || d > REPORT_RANGE_AHEAD) continue;
@@ -425,12 +434,17 @@ export function createRunEngine(options: EngineOptions) {
         otherLane = true;
         continue;
       }
-      const dist = Math.abs(center - px) + (d < 0 ? 30 : 0);
+      // o que está à frente do personagem vem primeiro (borda mais próxima); o que ficou para trás por último
+      const dist = d >= 0 ? d : 1000 - d;
       if (dist < bestDist) {
         bestDist = dist;
         best = { kind: 'ground', id: ob.id };
       }
     }
+
+    // Barreira na calçada tem prioridade sobre carro na vaga: evita denunciar sem querer um carro
+    // com credencial quando a intenção era registrar o buraco/obstáculo logo à frente
+    if (best) return best;
 
     for (const slot of state.parked) {
       if (!slot.pcd || slot.car === null || slot.reported) continue;
@@ -678,6 +692,9 @@ export function createRunEngine(options: EngineOptions) {
         } else if (ob.type === 'tactile' && opts.profile === 'baixa_visao') {
           ob.hit = true;
           takeDamage('Piso tátil quebrado! Sem a guia, você perdeu a referência.');
+        } else if (ob.type === 'tactile' && opts.profile === 'muleta') {
+          ob.hit = true;
+          takeDamage('Piso tátil quebrado! A muleta escorregou no buraco do piso.');
         }
       }
 

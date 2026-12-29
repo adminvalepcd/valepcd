@@ -59,6 +59,17 @@
         <a href="https://www.valepcd.com.br/multei/sobre" target="_blank" rel="noopener noreferrer" class="home-link">
           Sobre o Multei (valepcd.com.br/multei/sobre)
         </a>
+        <div v-if="canInstallGame" class="home-install-wrap">
+          <button
+            type="button"
+            class="mr-btn mr-btn-outline mr-btn-sm home-install-btn"
+            :disabled="isInstallingGame"
+            @click="handleInstallGame"
+          >
+            <MulteiRunIcon name="phone" :size="16" />
+            {{ isInstallingGame ? 'Instalando...' : 'Instalar jogo no dispositivo' }}
+          </button>
+        </div>
       </div>
     </section>
 
@@ -222,9 +233,16 @@
           </div>
         </div>
 
-        <div class="toast" :class="{ show: toastVisible }" role="status" aria-live="polite">
+        <!-- Aviso visual só para regras e alertas; pontos já aparecem na cena junto do item -->
+        <div
+          class="toast"
+          :class="{ show: toastVisible, 'is-warn': toastWarn }"
+          :style="toastTop ? { top: `${toastTop}px` } : undefined"
+          aria-hidden="true"
+        >
           {{ toastMessage }}
         </div>
+        <div class="sr-only" role="status" aria-live="polite">{{ srAnnouncement }}</div>
 
         <div v-if="showRotateHint" class="rotate-hint">
           <MulteiRunIcon name="rotate" :size="16" />
@@ -302,21 +320,30 @@
       <div ref="instructionsModalRef" class="modal-card">
         <h2 id="instrTitle">Guia rápido</h2>
         <p class="instr-lead">
-          Troque entre a faixa do <strong>piso tátil</strong> e a do <strong>meio-fio</strong> para contornar obstáculos.
-          Denuncie o que estiver perto, na calçada ou nas vagas PcD ao fundo.
+          Desvie trocando de faixa e denuncie no Multei as barreiras e os carros sem credencial nas vagas PcD.
         </p>
-        <ul class="instr-grid">
-          <li v-for="item in guideItems" :key="item.icon" class="instr-item">
-            <span class="instr-icon">
-              <canvas
-                :ref="(el) => setGuideCanvas(item.icon, el)"
-                class="pixel-canvas"
-                width="40"
-                height="40"
-                aria-hidden="true"
-              ></canvas>
-            </span>
-            <span><strong>{{ item.title }}</strong> {{ item.text }}</span>
+        <div class="instr-tip">
+          <canvas ref="guideAvatarRef" class="pixel-canvas instr-avatar" aria-hidden="true"></canvas>
+          <p>
+            <strong>{{ selectedProfile.label }}:</strong>
+            {{ selectedProfile.guideTip }}
+          </p>
+        </div>
+        <ul class="instr-controls" aria-label="Controles">
+          <li>
+            <MulteiRunIcon name="arrow-up" :size="16" :stroke-width="2.6" />
+            Piso tátil
+            <kbd class="instr-kbd">↑ W</kbd>
+          </li>
+          <li>
+            <MulteiRunIcon name="arrow-down" :size="16" :stroke-width="2.6" />
+            Meio-fio
+            <kbd class="instr-kbd">↓ S</kbd>
+          </li>
+          <li class="is-report">
+            <MulteiRunIcon name="phone" :size="16" />
+            Denunciar
+            <kbd class="instr-kbd">Espaço</kbd>
           </li>
         </ul>
         <button
@@ -436,10 +463,8 @@ import { CORE_SPRITE_KEYS, loadSprite, preloadSprites } from '~/utils/multeiRunA
 import { createRunEngine } from '~/utils/multeiRunEngine';
 import {
   renderCharacterPreview,
-  renderGuideIcon,
   renderMulteiRun,
-  type CharacterLook,
-  type GuideIcon
+  type CharacterLook
 } from '~/utils/multeiRunRenderer';
 
 type GameMode = 'HOME' | 'SELECT' | 'INSTR' | 'PLAYING' | 'GAMEOVER';
@@ -453,6 +478,11 @@ const musicEnabled = ref(true);
 const sfxEnabled = ref(true);
 const toastMessage = ref('');
 const toastVisible = ref(false);
+const toastWarn = ref(false);
+/** posição do aviso: logo abaixo do HUD (que pode quebrar em 2 linhas no celular) e da dica de girar */
+const toastTop = ref(0);
+/** texto anunciado ao leitor de tela (inclui as pontuações, que não viram aviso visual) */
+const srAnnouncement = ref('');
 const endVictory = ref(false);
 const replayCountdown = ref(0);
 const copyFeedback = ref('');
@@ -499,11 +529,7 @@ const heroCanvasRef = ref<HTMLCanvasElement | null>(null);
 const previewCanvasRef = ref<HTMLCanvasElement | null>(null);
 const canvasWrapRef = ref<HTMLElement | null>(null);
 const gameCanvasRef = ref<HTMLCanvasElement | null>(null);
-const guideCanvases = new Map<GuideIcon, HTMLCanvasElement>();
-
-const setGuideCanvas = (icon: GuideIcon, el: unknown) => {
-  if (el instanceof HTMLCanvasElement) guideCanvases.set(icon, el);
-};
+const guideAvatarRef = ref<HTMLCanvasElement | null>(null);
 
 const isInstrModalOpen = computed(() => gameMode.value === 'INSTR');
 const isGameOverModalOpen = computed(() => gameMode.value === 'GAMEOVER');
@@ -548,71 +574,31 @@ const HERO_LOOK: CharacterLook = {
   wheelchair: false
 };
 
-const guideItems: Array<{ icon: GuideIcon; title: string; text: string }> = [
-  {
-    icon: 'pcd',
-    title: 'Vaga PcD (placa azul):',
-    text: 'carro sem credencial no para-brisa, denuncie (+15) andando pelo piso tátil, a linha de cima, junto da rua. Com credencial, não denuncie (-20 pts e -3s).'
-  },
-  {
-    icon: 'pothole',
-    title: 'Buraco:',
-    text: 'troque de faixa para contornar ou denuncie (+25) para cobrir com tábua. Só dá para denunciar o que está na sua linha. Passar por cima tira 1 vida.'
-  },
-  {
-    icon: 'hole_full',
-    title: 'Buraco na calçada inteira:',
-    text: 'bloqueia a passagem até você denunciar (+35). Depois, a travessia é pela tábua, na linha de baixo.'
-  },
-  {
-    icon: 'tactile',
-    title: 'Piso tátil quebrado:',
-    text: 'denuncie (+30). Com baixa visão, passar por cima sem denunciar tira 1 vida.'
-  },
-  {
-    icon: 'bridge',
-    title: 'Passarela só com escada:',
-    text: 'bloqueia cadeira de rodas até a denúncia (+30), que instala uma rampa. Passarela com rampa já é acessível: não denuncie (-20 pts e -3s).'
-  },
-  {
-    icon: 'crosswalk',
-    title: 'Esquina sem rebaixamento:',
-    text: 'bloqueia cadeira de rodas, muleta, prótese e nanismo até a denúncia (+30). Com rebaixamento azul, todo mundo passa.'
-  },
-  {
-    icon: 'scooter',
-    title: 'Patinete largado ou lixeira:',
-    text: 'patinete largado: contorne ou denuncie (+15). Lixeira só é denúncia em cima do piso tátil (+15); na faixa do meio-fio, contorne. Esbarrar tira 1 vida.'
-  },
-  {
-    icon: 'person',
-    title: 'Pessoa parada no piso tátil (baixa visão):',
-    text: 'não é denúncia. Contorne pela faixa do meio-fio.'
-  },
-  {
-    icon: 'rider',
-    title: 'Patinete andando no piso tátil:',
-    text: 'não é denúncia: só dá para desviar pela linha de baixo. Esbarrar tira 1 vida.'
-  },
-  {
-    icon: 'clock',
-    title: 'Relógio:',
-    text: 'no último minuto, pegue o relógio para ganhar +5s.'
-  }
-];
 
 // ---------------------------------------------------------------------------
 // Toast, analytics e áudio
 // ---------------------------------------------------------------------------
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 const showToast = (msg: string) => {
+  srAnnouncement.value = msg;
+  // Pontuação (+pts, +5s) e "Registrando…" já têm retorno na cena (selo flutuante e barra):
+  // não cobrem o jogo com um aviso repetido
+  if (/^\+|^Registrando/.test(msg)) return;
   toastMessage.value = msg;
+  const wrap = canvasWrapRef.value;
+  const hudEl = wrap?.querySelector<HTMLElement>('.hud');
+  const hintEl = wrap?.querySelector<HTMLElement>('.rotate-hint');
+  const bottomOf = (el?: HTMLElement | null) => (el ? el.offsetTop + el.offsetHeight : 0);
+  toastTop.value = Math.max(bottomOf(hudEl), bottomOf(hintEl)) + 6;
+  toastWarn.value = /^-|!|Fora do seu alcance|bloque|Denuncie/i.test(msg);
   toastVisible.value = true;
   if (toastTimer) clearTimeout(toastTimer);
+  // tempo proporcional ao tamanho do texto
+  const ms = Math.min(3200, Math.max(1600, msg.length * 40));
   toastTimer = setTimeout(() => {
     toastVisible.value = false;
     toastTimer = null;
-  }, 2300);
+  }, ms);
 };
 
 const GA4_MEASUREMENT_ID = 'G-4QRMKWNJ8S';
@@ -827,8 +813,13 @@ watch(
   }
 );
 
+/** personagem escolhido (parado) ao lado da dica do Guia rápido */
 const renderGuideIcons = () => {
-  for (const item of guideItems) renderGuideIcon(guideCanvases.get(item.icon) || null, item.icon);
+  // 64x96 lógicos: cabe o personagem inteiro (76 px) com o chão por baixo
+  const ctx = prepareCanvas(guideAvatarRef.value, 64, 96);
+  if (!ctx) return;
+  ctx.clearRect(0, 0, 64, 96);
+  renderCharacterPreview(ctx, 64, 96, look.value, 0, false);
 };
 
 const handleConfirmCharacter = async () => {
@@ -938,7 +929,7 @@ const dismissRotateHint = () => {
   }
 };
 
-const SHARE_IMAGE_URL = '/images/multei/game/compartilhar-multei-run.jpg';
+const SHARE_IMAGE_URL = '/images/multei/game/compartilhar-multei-run.webp';
 
 let shareFile: File | null = null;
 const prepareShareImage = () => {
@@ -1108,6 +1099,43 @@ const onWindowKeydown = (e: KeyboardEvent) => {
   }
 };
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+const deferredInstallPrompt = ref<BeforeInstallPromptEvent | null>(null);
+const isInstallingGame = ref(false);
+const canInstallGame = computed(() => Boolean(deferredInstallPrompt.value) && !isMulteiStandaloneMode());
+
+const onBeforeInstallPrompt = (e: Event) => {
+  if (isMulteiStandaloneMode()) return;
+  e.preventDefault();
+  deferredInstallPrompt.value = e as BeforeInstallPromptEvent;
+};
+
+const onAppInstalled = () => {
+  deferredInstallPrompt.value = null;
+  isInstallingGame.value = false;
+};
+
+const handleInstallGame = async () => {
+  const promptEvent = deferredInstallPrompt.value;
+  if (!promptEvent || isInstallingGame.value) return;
+  isInstallingGame.value = true;
+  try {
+    await promptEvent.prompt();
+    const choice = await promptEvent.userChoice;
+    if (choice.outcome === 'accepted') {
+      deferredInstallPrompt.value = null;
+    }
+  } catch {
+    // noop
+  } finally {
+    isInstallingGame.value = false;
+  }
+};
+
 onMounted(() => {
   personalBest.value = readStoredHighScore();
   isTouchDevice.value = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -1130,6 +1158,8 @@ onMounted(() => {
 
   window.addEventListener('resize', handleResize);
   window.addEventListener('keydown', onWindowKeydown);
+  window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+  window.addEventListener('appinstalled', onAppInstalled);
   lastTime = performance.now();
   rafId = window.requestAnimationFrame(tick);
 });
@@ -1148,6 +1178,8 @@ onBeforeUnmount(() => {
   audio = null;
   window.removeEventListener('resize', handleResize);
   window.removeEventListener('keydown', onWindowKeydown);
+  window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+  window.removeEventListener('appinstalled', onAppInstalled);
 });
 </script>
 
@@ -1404,6 +1436,16 @@ p {
   font-size: 0.92rem;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.home-install-wrap {
+  margin-top: 12px;
+  display: flex;
+  justify-content: center;
+}
+
+.home-install-btn {
+  width: auto;
 }
 
 /* Seleção */
@@ -1703,25 +1745,51 @@ p {
 .toast {
   position: absolute;
   left: 50%;
-  bottom: 12px;
-  transform: translateX(-50%) translateY(6px);
-  max-width: calc(100% - 24px);
-  padding: 8px 14px;
-  border-radius: 12px;
-  background: rgba(30, 27, 36, 0.9);
+  /* no céu, logo abaixo do HUD: longe das faixas da calçada onde o jogo acontece */
+  top: 50px;
+  transform: translateX(-50%) translateY(-4px);
+  width: max-content;
+  max-width: min(calc(100% - 24px), 440px);
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(30, 27, 36, 0.82);
   color: var(--mr-white);
-  font-size: 0.86rem;
+  font-size: 0.8rem;
   font-weight: 600;
   text-align: center;
-  line-height: 1.35;
+  line-height: 1.3;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.18s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.toast.is-warn {
+  box-shadow: inset 3px 0 0 var(--mr-gold);
+  padding-left: 14px;
+}
+
 .toast.show {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+/* telas baixas (celular deitado): aviso menor e mais rente ao HUD */
+@media (max-height: 520px), (max-width: 520px) {
+  .toast {
+    top: 44px;
+    padding: 4px 10px;
+    font-size: 0.72rem;
+    border-radius: 8px;
+    max-width: min(calc(100% - 16px), 340px);
+  }
+  .toast.is-warn {
+    padding-left: 12px;
+  }
 }
 
 .rotate-hint {
@@ -1886,49 +1954,88 @@ p {
 }
 
 .instr-lead {
-  font-size: 0.92rem;
-  color: var(--mr-purple-dark);
-  background: var(--mr-lilac);
-  border-radius: 12px;
-  padding: 10px 12px;
-  text-align: left;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--mr-text);
+  max-width: 42ch;
+  margin: 6px auto 0;
+  text-wrap: balance;
 }
 
-.instr-grid {
-  list-style: none;
-  margin: 12px 0 16px;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-  text-align: left;
-}
-
-.instr-item {
+.instr-tip {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 10px;
-  border-radius: 12px;
+  margin: 12px 0;
+  padding: 10px 14px 10px 8px;
+  border-radius: 14px;
   border: 1.5px solid var(--mr-lilac);
-  font-size: 0.88rem;
+  text-align: left;
+}
+
+.instr-tip p {
+  margin: 0;
+  font-size: 0.9rem;
   line-height: 1.4;
   color: var(--mr-text);
 }
 
-.instr-icon {
-  flex-shrink: 0;
-  width: 48px;
-  height: 48px;
-  border-radius: 10px;
-  background: #f1ebf3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.instr-tip strong {
+  color: var(--mr-purple);
 }
 
-.instr-icon canvas {
-  width: 40px;
-  height: 40px;
+.instr-avatar {
+  flex-shrink: 0;
+  width: 48px;
+  height: 72px;
+  border-radius: 10px;
+  background: #f1ebf3;
+}
+
+.instr-controls {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.instr-controls li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1.5px solid var(--mr-purple);
+  color: var(--mr-purple);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.instr-controls li.is-report {
+  background: var(--mr-gold);
+  border-color: var(--mr-gold-dark);
+  color: var(--mr-text);
+}
+
+.instr-kbd {
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1.5px solid #c9b5d1;
+  border-bottom-width: 3px;
+  background: var(--mr-white);
+  color: var(--mr-purple-dark);
+}
+
+@media (pointer: coarse) {
+  .instr-kbd {
+    display: none;
+  }
 }
 
 .highscore-banner {
@@ -2154,6 +2261,115 @@ p {
   .mr-end-enter-active .end-card,
   .mr-end-enter-active .end-card > * {
     animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Celular deitado (tela baixa): tela inicial em duas colunas e jogo
+   ocupando a altura toda, com os controles rentes à borda inferior
+   ------------------------------------------------------------------ */
+@media (orientation: landscape) and (max-height: 520px) {
+  .home-screen {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
+    overflow: hidden;
+  }
+
+  .home-scene {
+    flex: 0 1 auto;
+    width: min(56%, calc((100dvh - 24px) * (var(--scene-ratio))));
+    margin: 0;
+    border-radius: 16px;
+  }
+
+  .home-card {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 380px;
+    margin: 0;
+    padding: 16px 18px 14px;
+  }
+
+  .logo-title {
+    font-size: clamp(1.7rem, 7vh, 2.3rem);
+  }
+
+  .home-byline {
+    font-size: 0.85rem;
+    margin-bottom: 8px;
+  }
+
+  .home-lead {
+    font-size: 0.85rem;
+    line-height: 1.4;
+    margin-bottom: 0;
+  }
+
+  .home-actions {
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .home-actions .mr-btn {
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 0.92rem;
+  }
+
+  .home-link {
+    margin-top: 8px;
+    font-size: 0.78rem;
+  }
+
+  /* Jogo */
+  .game-screen {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    max-width: none;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+
+  .canvas-wrap {
+    /* altura disponível menos a fileira de controles (~48 px) e os espaços */
+    width: min(100%, calc((100dvh - 66px) * (var(--scene-ratio))));
+    border-radius: 12px;
+  }
+
+  .controls {
+    width: min(100%, 760px);
+    gap: 8px;
+  }
+
+  .ctrl-col {
+    gap: 0;
+  }
+
+  .ctrl-btn {
+    min-height: 46px;
+    padding: 6px 8px;
+    flex-direction: row;
+    gap: 6px;
+    font-size: 0.86rem;
+    border-radius: 12px;
+    box-shadow: 0 3px 0 var(--mr-purple-dark);
+  }
+
+  .ctrl-btn.report {
+    box-shadow: 0 3px 0 var(--mr-gold-dark);
+  }
+
+  .ctrl-shortcut {
+    display: none;
   }
 }
 </style>

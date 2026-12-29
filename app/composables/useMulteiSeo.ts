@@ -25,6 +25,8 @@ export function useMulteiSeo(options: {
   shareImageType?: 'image/jpeg' | 'image/gif' | 'image/png' | 'image/webp';
   /** Texto alternativo opcional da imagem de compartilhamento. */
   shareImageAlt?: string;
+  /** Quando true, não injeta o manifesto e ícones padrão do Multei (usado por sub-apps como /multei/game). */
+  disableDefaultPwa?: boolean;
 }) {
   const route = useRoute();
   const url = computed(() => `${SITE_URL}${route.path === '/' ? '' : route.path}`);
@@ -35,26 +37,31 @@ export function useMulteiSeo(options: {
     options.shareImageAlt ||
     `Logo do Multei: pino roxo com o símbolo de acessibilidade e a frase “${MULTEI_TAGLINE}”`;
   const isDefaultMulteiScope = computed(
-    () => /^\/(?:(?:en|es)\/)?multei(?:\/|$)/.test(route.path)
+    () =>
+      !options.disableDefaultPwa &&
+      /^\/(?:(?:en|es)\/)?multei(?:\/|$)/.test(route.path) &&
+      !/^\/(?:(?:en|es)\/)?multei\/game(?:\/|$)/.test(route.path)
   );
 
   // Metadados de PWA (atalho na tela inicial em modo standalone) restritos às páginas do Multei.
   useHead(() => ({
     link: [
       ...(isDefaultMulteiScope.value
-        ? [{ key: 'multei-manifest', rel: 'manifest', href: '/manifest-multei.webmanifest' }]
-        : []),
-      {
-        key: 'multei-apple-touch-icon',
-        rel: 'apple-touch-icon',
-        sizes: '180x180',
-        href: '/icons/multei-icon-180.png?v=2'
-      }
+        ? [
+            { key: 'multei-manifest', rel: 'manifest', href: '/manifest-multei.webmanifest' },
+            {
+              key: 'multei-apple-touch-icon',
+              rel: 'apple-touch-icon',
+              sizes: '180x180',
+              href: '/icons/multei-icon-180.png?v=2'
+            }
+          ]
+        : [])
     ],
     meta: [
-      { key: 'multei-theme-color', name: 'theme-color', content: '#86007D' },
       ...(isDefaultMulteiScope.value
         ? [
+            { key: 'multei-theme-color', name: 'theme-color', content: '#86007D' },
             { key: 'multei-mobile-web-app-capable', name: 'mobile-web-app-capable', content: 'yes' },
             { key: 'multei-apple-mobile-web-app-capable', name: 'apple-mobile-web-app-capable', content: 'yes' },
             { key: 'multei-apple-mobile-web-app-status-bar-style', name: 'apple-mobile-web-app-status-bar-style', content: 'default' },

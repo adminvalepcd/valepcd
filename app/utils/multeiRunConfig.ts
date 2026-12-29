@@ -29,6 +29,8 @@ export interface MulteiRunProfile {
   id: MulteiRunProfileId;
   label: string;
   hint: string;
+  /** dica curta mostrada no Guia rápido para este personagem */
+  guideTip: string;
 }
 
 export interface MulteiRunSkin {
@@ -54,42 +56,50 @@ export const MULTEI_RUN_PROFILES: readonly MulteiRunProfile[] = [
   {
     id: 'cadeira_rodas',
     label: 'Cadeira de rodas',
-    hint: 'Escada, esquina sem rebaixamento e buraco em toda a calçada bloqueiam até você denunciar. Na rampa: 40% mais lento subindo e 10% mais rápido descendo.'
+    hint: 'Escada, esquina sem rebaixamento, piso tátil quebrado e buraco em toda a calçada bloqueiam até você denunciar. Na rampa: 40% mais lento subindo e 10% mais rápido descendo.',
+    guideTip: 'Escada, esquina sem rampa, piso tátil quebrado e buraco na calçada inteira bloqueiam até você denunciar.'
   },
   {
     id: 'protese_perna',
     label: 'Prótese na perna',
-    hint: '10% mais lento no geral e 40% mais lento na escada. Esquina sem rebaixamento bloqueia até você denunciar.'
+    hint: '10% mais lento no geral e 40% mais lento na escada. Esquina sem rebaixamento bloqueia até você denunciar.',
+    guideTip: 'Esquina sem rampa bloqueia até você denunciar, e a escada deixa você mais lento.'
   },
   {
     id: 'muleta',
     label: 'Perna amputada com muleta',
-    hint: '20% mais lento no geral e mais 20% na escada. Esquina sem rebaixamento bloqueia até você denunciar.'
+    hint: '20% mais lento no geral e mais 20% na escada. Piso tátil quebrado tira 1 vida e esquina sem rebaixamento bloqueia até você denunciar.',
+    guideTip: 'Piso tátil quebrado faz a muleta escorregar e tira uma vida. Esquina sem rampa bloqueia até você denunciar.'
   },
   {
     id: 'nanismo',
     label: 'Nanismo',
-    hint: '20% mais lento no geral e mais 20% na escada. Esquina sem rebaixamento bloqueia até você denunciar.'
+    hint: '20% mais lento no geral e mais 20% na escada. Esquina sem rebaixamento bloqueia até você denunciar.',
+    guideTip: 'Esquina sem rampa bloqueia até você denunciar, e a escada deixa você mais lento.'
   },
   {
     id: 'baixa_visao',
     label: 'Baixa visão',
-    hint: 'Mais rápido seguindo o piso tátil e 15% mais lento fora dele. Piso tátil quebrado sem denúncia tira 1 vida.'
+    hint: 'Mais rápido seguindo o piso tátil e 15% mais lento fora dele. Piso tátil quebrado sem denúncia tira 1 vida.',
+    guideTip: 'Siga o piso tátil: quebrado e sem denúncia, ele tira uma vida.'
   },
   {
     id: 'braco_sem',
     label: 'Braço amputado sem prótese',
-    hint: 'Leva mais tempo para registrar no Multei.'
+    hint: 'Leva mais tempo para registrar no Multei.',
+    guideTip: 'Registrar no Multei leva mais tempo: denuncie com antecedência.'
   },
   {
     id: 'braco_com',
     label: 'Braço amputado com prótese',
-    hint: 'Leva mais tempo para registrar no Multei.'
+    hint: 'Leva mais tempo para registrar no Multei.',
+    guideTip: 'Registrar no Multei leva mais tempo: denuncie com antecedência.'
   },
   {
     id: 'deficiencia_oculta',
     label: 'Deficiência oculta',
-    hint: 'Cordão de girassol no pescoço: nem toda deficiência é visível. Leva mais tempo para registrar no Multei.'
+    hint: 'Cordão de girassol no pescoço: nem toda deficiência é visível. Leva mais tempo para registrar no Multei.',
+    guideTip: 'Nem toda deficiência é visível. Registrar leva mais tempo: denuncie com antecedência.'
   }
 ];
 

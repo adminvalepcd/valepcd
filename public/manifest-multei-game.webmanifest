@@ -1,0 +1,33 @@
+{
+  "id": "/multei/game",
+  "name": "Multei Run · Vale PcD",
+  "short_name": "Multei Run",
+  "description": "Jogo educativo 16-bits do Vale PcD: percorra a calçada, identifique barreiras de acessibilidade e carros sem credencial em vagas PcD e registre tudo no Multei.",
+  "lang": "pt-BR",
+  "start_url": "/multei/game",
+  "scope": "/multei/game",
+  "display": "standalone",
+  "theme_color": "#6B0F6C",
+  "background_color": "#6B0F6C",
+  "categories": ["games", "education"],
+  "icons": [
+    {
+      "src": "/icons/multei-run-icon-192.png?v=1",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/multei-run-icon-512.png?v=1",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/multei-run-icon-maskable-512.png?v=1",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
