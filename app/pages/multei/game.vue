@@ -33,9 +33,9 @@ useHead({
   link: [
     { rel: 'canonical', href: 'https://www.valepcd.com.br/multei/game' },
     { key: 'multei-manifest', rel: 'manifest', href: '/manifest-multei-game.webmanifest' },
-    { key: 'multei-apple-touch-icon', rel: 'apple-touch-icon', sizes: '180x180', href: '/icons/multei-run-icon-180.png?v=1' },
-    { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/icons/multei-run-icon-192.png?v=1' },
-    { rel: 'shortcut icon', href: '/icons/multei-run-icon-192.png?v=1' }
+    { key: 'multei-apple-touch-icon', rel: 'apple-touch-icon', sizes: '180x180', href: '/icons/multei-run-icon-180.png?v=2' },
+    { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/icons/multei-run-icon-192.png?v=2' },
+    { rel: 'shortcut icon', href: '/icons/multei-run-icon-192.png?v=2' }
   ],
   script: [
     {

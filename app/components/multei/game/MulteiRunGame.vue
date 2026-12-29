@@ -70,6 +70,9 @@
             {{ isInstallingGame ? 'Instalando...' : 'Instalar jogo no dispositivo' }}
           </button>
         </div>
+        <p v-else-if="showIosInstallHint" class="home-ios-install">
+          Para instalar no iPhone/iPad: toque em <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>.
+        </p>
       </div>
     </section>
 
@@ -1106,7 +1109,9 @@ interface BeforeInstallPromptEvent extends Event {
 
 const deferredInstallPrompt = ref<BeforeInstallPromptEvent | null>(null);
 const isInstallingGame = ref(false);
+const isIosDevice = ref(false);
 const canInstallGame = computed(() => Boolean(deferredInstallPrompt.value) && !isMulteiStandaloneMode());
+const showIosInstallHint = computed(() => isIosDevice.value && !canInstallGame.value && !isMulteiStandaloneMode());
 
 const onBeforeInstallPrompt = (e: Event) => {
   if (isMulteiStandaloneMode()) return;
@@ -1139,6 +1144,10 @@ const handleInstallGame = async () => {
 onMounted(() => {
   personalBest.value = readStoredHighScore();
   isTouchDevice.value = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const ua = window.navigator.userAgent || '';
+  isIosDevice.value =
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (window.navigator.platform === 'MacIntel' && (window.navigator.maxTouchPoints || 0) > 1);
   try {
     rotateHintDismissed.value = window.sessionStorage.getItem(ROTATE_HINT_KEY) === '1';
   } catch {
@@ -1446,6 +1455,14 @@ p {
 
 .home-install-btn {
   width: auto;
+}
+
+.home-ios-install {
+  margin: 10px auto 0;
+  max-width: 340px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--mr-muted);
 }
 
 /* Seleção */
