@@ -196,12 +196,24 @@
                 :class="n <= hud.lives ? 'heart-on' : 'heart-off'"
               />
             </span>
-            <span class="hud-pill tabular-nums" :class="{ 'is-urgent': hud.timeLeft <= 15 }">
+            <span class="hud-pill tabular-nums" :class="{ 'is-urgent': hud.timeLeft <= 15 && !hud.special, 'is-special': hud.special }">
               <span class="sr-only">Tempo restante: </span>{{ timerText }}
             </span>
           </div>
           <div class="hud-group">
             <span class="hud-pill hud-score tabular-nums">{{ hud.score }} pts</span>
+            <span
+              class="hud-pill hud-combo tabular-nums"
+              :class="{ 'is-max': comboMult >= 3, 'is-special': hud.special, 'is-bump': comboBump }"
+              role="img"
+              :aria-label="`Combo ${comboMult} vezes`"
+              @animationend="comboBump = false"
+            >
+              <span class="combo-mult">x{{ comboMult }}</span>
+              <span class="combo-dots" aria-hidden="true">
+                <span v-for="n in 3" :key="n" class="combo-dot" :class="{ on: n <= comboDots }"></span>
+              </span>
+            </span>
             <span class="hud-pill tabular-nums hud-optional">
               <abbr title="Mobilidade urbana">Mob</abbr> {{ hud.mobCount }}
             </span>
@@ -325,6 +337,9 @@
         <p class="instr-lead">
           Desvie trocando de faixa e denuncie no Multei as barreiras e os carros sem credencial nas vagas PcD.
         </p>
+        <p class="instr-combo">
+          <strong>3 acertos seguidos</strong> sobem o combo até <strong>x3</strong>. Em x3 surge a borboleta da Vale PcD: pegue no piso tátil!
+        </p>
         <div class="instr-tip">
           <canvas ref="guideAvatarRef" class="pixel-canvas instr-avatar" aria-hidden="true"></canvas>
           <p>
@@ -366,16 +381,14 @@
     <div v-show="gameMode === 'GAMEOVER'" class="modal-backdrop end-backdrop" role="dialog" aria-modal="true" aria-labelledby="endTitle">
       <div ref="gameOverModalRef" class="modal-card end-card">
         <h2 id="endTitle">Fim do rolê!</h2>
-        <p>
+        <p class="end-lead">
           {{ endVictory ? 'Você chegou ao fim dos 2 minutos.' : 'Suas vidas acabaram.' }}
           Cada registro ajuda a construir uma cidade mais acessível.
         </p>
 
-        <div class="highscore-banner" :class="{ 'is-new-record': isNewPersonalBest }">
-          <span v-if="isNewPersonalBest" class="new-record-pill">
-            <MulteiRunIcon name="trophy" :size="15" />
-            Novo recorde pessoal
-          </span>
+        <p class="end-rank"><span class="end-rank-label">Seu título</span> {{ finalTitle }}</p>
+
+        <div v-if="!isNewPersonalBest" class="highscore-banner">
           <div class="highscore-row">
             <span class="highscore-label">Recorde pessoal</span>
             <strong class="highscore-score tabular-nums">{{ personalBest }} pts</strong>
@@ -383,9 +396,23 @@
         </div>
 
         <dl class="stats-grid">
-          <div class="stat-box">
-            <dt>Pontuação total</dt>
+          <div class="stat-box stat-score" :class="{ 'is-new-record': isNewPersonalBest }">
+            <dt>
+              <span v-if="isNewPersonalBest" class="new-record-pill">
+                <MulteiRunIcon name="trophy" :size="14" />
+                Novo recorde pessoal
+              </span>
+              <template v-else>Pontuação total</template>
+            </dt>
             <dd class="tabular-nums">{{ finalStats.score }} pts</dd>
+          </div>
+          <div class="stat-box">
+            <dt>Maior sequência</dt>
+            <dd class="tabular-nums">{{ finalStats.maxStreak }} • {{ finalStats.maxMult }}x</dd>
+          </div>
+          <div class="stat-box">
+            <dt>Precisão</dt>
+            <dd class="tabular-nums">{{ finalStats.correct }}/{{ finalStats.total }} • {{ finalPrecision }}%</dd>
           </div>
           <div class="stat-box">
             <dt>Distância</dt>
@@ -463,7 +490,7 @@ import {
   type MulteiRunSkin
 } from '~/utils/multeiRunConfig';
 import { CORE_SPRITE_KEYS, loadSprite, preloadSprites } from '~/utils/multeiRunAssets';
-import { createRunEngine } from '~/utils/multeiRunEngine';
+import { createRunEngine, comboMultiplier } from '~/utils/multeiRunEngine';
 import {
   renderCharacterPreview,
   renderMulteiRun,
@@ -521,8 +548,39 @@ const saveStoredHighScore = (score: number) => {
   }
 };
 
-const hud = reactive({ lives: 3, timeLeft: 120, score: 0, mobCount: 0, trafCount: 0 });
-const finalStats = reactive({ score: 0, distance: 0, mobCount: 0, trafCount: 0, wrongCount: 0 });
+const hud = reactive({ lives: 3, timeLeft: 120, score: 0, mobCount: 0, trafCount: 0, streak: 0, special: false });
+const finalStats = reactive({
+  score: 0,
+  distance: 0,
+  mobCount: 0,
+  trafCount: 0,
+  wrongCount: 0,
+  maxStreak: 0,
+  maxMult: 1,
+  correct: 0,
+  total: 0
+});
+
+/** Selo do combo no HUD: multiplicador + progresso até o próximo nível */
+const comboMult = computed(() => (hud.special ? 6 : comboMultiplier(hud.streak)));
+const comboDots = computed(() => (hud.special || comboMult.value >= 3 ? 3 : hud.streak % 3));
+const comboBump = ref(false);
+watch(comboMult, (next, prev) => {
+  if (next <= prev) return;
+  comboBump.value = false;
+  requestAnimationFrame(() => {
+    comboBump.value = true;
+  });
+});
+
+const finalPrecision = computed(() =>
+  finalStats.total > 0 ? Math.round((finalStats.correct / finalStats.total) * 100) : 0
+);
+const finalTitle = computed(() => {
+  if (finalStats.score >= 900 && finalPrecision.value >= 80) return 'Lenda do Multei';
+  if (finalStats.score >= 400) return 'Fiscal Cidadão';
+  return 'Olheiro da Acessibilidade';
+});
 
 // Refs de UI
 const homeStartBtnRef = ref<HTMLButtonElement | null>(null);
@@ -552,11 +610,11 @@ const timerText = computed(() => {
   return `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
 });
 
-const finalWrongMessage = computed(() =>
-  finalStats.wrongCount > 0
-    ? `Atenção: ${finalStats.wrongCount} registro(s) incorreto(s) em carro com credencial ou em local já acessível.`
-    : 'Excelente! Nenhum registro incorreto.'
-);
+const finalWrongMessage = computed(() => {
+  const n = finalStats.wrongCount;
+  if (n === 0) return 'Excelente! Nenhum registro incorreto.';
+  return `Atenção: ${n} ${n === 1 ? 'registro incorreto' : 'registros incorretos'} em carro com credencial ou em local já acessível.`;
+});
 
 const sceneAriaLabel = computed(
   () =>
@@ -657,6 +715,11 @@ const endGame = (victory: boolean) => {
   finalStats.mobCount = s.mobCount;
   finalStats.trafCount = s.trafCount;
   finalStats.wrongCount = s.wrongCount;
+  finalStats.maxStreak = s.maxStreak;
+  finalStats.maxMult = s.maxMult;
+  finalStats.correct = s.correctReports;
+  finalStats.total = s.totalReports;
+  audio?.setSpecial(false);
   copyFeedback.value = '';
   syncHud(true);
 
@@ -688,7 +751,8 @@ const engine = createRunEngine({
   hooks: {
     sfx: (name) => audio?.playSfx(name),
     toast: (msg) => showToast(msg),
-    gameOver: (victory) => endGame(victory)
+    gameOver: (victory) => endGame(victory),
+    special: (active) => audio?.setSpecial(active)
   }
 });
 
@@ -706,6 +770,8 @@ const syncHud = (force = false) => {
   if (force || hud.score !== s.score) hud.score = s.score;
   if (force || hud.mobCount !== s.mobCount) hud.mobCount = s.mobCount;
   if (force || hud.trafCount !== s.trafCount) hud.trafCount = s.trafCount;
+  if (force || hud.streak !== s.streak) hud.streak = s.streak;
+  if (force || hud.special !== Boolean(s.special)) hud.special = Boolean(s.special);
   if (currentLane.value !== s.lane) currentLane.value = s.lane;
 };
 
@@ -1053,6 +1119,7 @@ const handleReplay = async () => {
   clearReplayCountdown();
   audio?.ensureAudio();
   audio?.playSfx('click');
+  audio?.setSpecial(false);
   engine.reset(sceneW.value);
   isNewPersonalBest.value = false;
   syncHud(true);
@@ -1714,6 +1781,73 @@ p {
   color: var(--mr-white);
 }
 
+.hud-pill.is-special {
+  background: var(--mr-gold);
+  color: var(--mr-purple-dark);
+}
+
+.hud-combo {
+  gap: 5px;
+  color: var(--mr-purple);
+}
+
+.combo-mult {
+  font-weight: 800;
+  min-width: 1.6em;
+  text-align: center;
+}
+
+.combo-dots {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.combo-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1.5px solid var(--mr-purple);
+  background: transparent;
+}
+
+.combo-dot.on {
+  background: var(--mr-purple);
+}
+
+.hud-combo.is-max {
+  background: var(--mr-purple);
+  color: var(--mr-white);
+}
+
+.hud-combo.is-max .combo-dot {
+  border-color: var(--mr-gold);
+}
+
+.hud-combo.is-max .combo-dot.on {
+  background: var(--mr-gold);
+}
+
+.hud-combo.is-special {
+  background: linear-gradient(90deg, var(--mr-purple), #b8469f);
+  color: var(--mr-gold);
+}
+
+.hud-combo.is-bump {
+  animation: mr-combo-bump 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes mr-combo-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-combo.is-bump {
+    animation: none;
+  }
+}
+
 .heart-on {
   color: #d92d20;
 }
@@ -1979,6 +2113,19 @@ p {
   text-wrap: balance;
 }
 
+.instr-combo {
+  font-size: 0.86rem;
+  line-height: 1.4;
+  color: var(--mr-text);
+  max-width: 44ch;
+  margin: 8px auto 0;
+  text-wrap: balance;
+}
+
+.instr-combo strong {
+  color: var(--mr-purple);
+}
+
 .instr-tip {
   display: flex;
   align-items: center;
@@ -2129,6 +2276,64 @@ p {
   font-size: 1.3rem;
   font-weight: 800;
   color: var(--mr-purple);
+}
+
+.stat-score.is-new-record {
+  background: #fff6d6;
+  box-shadow: inset 0 0 0 1.5px var(--mr-gold-dark);
+}
+
+.stat-score .new-record-pill {
+  font-size: 0.74rem;
+  padding: 2px 8px;
+}
+
+.end-lead {
+  margin: 4px 0 0;
+}
+
+.end-rank {
+  margin: 10px auto 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--mr-purple);
+  color: var(--mr-white);
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+
+.end-rank-label {
+  font-weight: 600;
+  font-size: 0.74rem;
+  color: var(--mr-gold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 520px) {
+  .end-card {
+    padding: 16px 14px calc(14px + env(safe-area-inset-bottom));
+  }
+
+  .end-card .stats-grid {
+    gap: 6px;
+    margin: 10px 0;
+  }
+
+  .end-card .stat-box {
+    padding: 7px 8px;
+  }
+
+  .end-card .stat-box dd {
+    font-size: 1.1rem;
+  }
+
+  .end-card .end-actions {
+    gap: 8px;
+  }
 }
 
 .final-wrong-text {

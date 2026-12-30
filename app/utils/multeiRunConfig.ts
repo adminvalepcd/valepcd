@@ -209,6 +209,10 @@ export interface GroundObstacle {
   warned?: boolean;
   /** velocidade própria (px/s, para a esquerda), usada pela pessoa de patinete */
   speed?: number;
+  /** trilha de pegadas (Selos de Acessibilidade) na faixa segura antes do obstáculo */
+  trail?: boolean;
+  /** já contabilizado como barreira perdida */
+  missed?: boolean;
 }
 
 export interface ParkedSlot {
@@ -220,6 +224,8 @@ export interface ParkedSlot {
   credential: boolean;
   reported: boolean;
   hit: boolean;
+  /** já avaliado ao passar pelo personagem (Respeito Confirmado ou vaga perdida) */
+  judged?: boolean;
 }
 
 export interface TrafficCar {
@@ -261,6 +267,58 @@ export interface ReportBeam {
   life: number;
 }
 
+export interface Butterfly {
+  x: number;
+  /** 1ª ou 2ª chance de coleta */
+  chance: 1 | 2;
+  /** fade out (s) quando some; null enquanto está ativa */
+  fade: number | null;
+}
+
+export interface SpecialMode {
+  /** segundos restantes (tempo real) */
+  t: number;
+  /** segundos desde o início (transição visual) */
+  elapsed: number;
+  /** px até o próximo colecionável */
+  spawnIn: number;
+  heartSpawned: boolean;
+}
+
+export type CollectibleKind = 0 | 1 | 2 | 'heart';
+
+export interface Collectible {
+  x: number;
+  lane: LaneIndex;
+  kind: CollectibleKind;
+  collected: boolean;
+  /** fade out (s) no fim do Modo Especial */
+  fade: number | null;
+}
+
+export interface PendingObstacle {
+  type: GroundObstacleType;
+  lane: LaneIndex | 'both';
+  hasRamp?: boolean;
+}
+
+/** Regras do combo e do Modo Especial (fáceis de ajustar) */
+export const COMBO_STEP = 3;
+export const COMBO_MAX = 3;
+export const BUTTERFLY_HITS = 6;
+export const SPECIAL_SECONDS = 7;
+export const SPECIAL_CLOCK_RATE = 0.5;
+export const SPECIAL_ITEM_BASE = 10;
+export const SPECIAL_ITEM_BONUS_MULT = 2;
+export const EXTRA_LIFE_EVERY = 1000;
+export const MAX_LIVES = 3;
+export const PERFECT_BONUS = 5;
+/** distância (px) entre o personagem e o ponto de contato da barreira na Foto Perfeita */
+export const PERFECT_DISTANCE = 52;
+export const PERFECT_TOLERANCE = 10;
+export const POLAROID_SECONDS = 3;
+export const POLAROID_FADE = 0.3;
+
 export interface MulteiRunState {
   sceneW: number;
   timeLeft: number;
@@ -270,6 +328,33 @@ export interface MulteiRunState {
   mobCount: number;
   trafCount: number;
   wrongCount: number;
+  /** acertos seguidos (denúncias corretas + Respeito Confirmado) */
+  streak: number;
+  /** maior sequência da partida */
+  maxStreak: number;
+  /** maior multiplicador alcançado */
+  maxMult: number;
+  /** denúncias corretas e total de denúncias feitas (precisão) */
+  correctReports: number;
+  totalReports: number;
+  /** acertos desde o último reset/Modo Especial: em 6 surge a borboleta */
+  butterflyProgress: number;
+  butterfly: Butterfly | null;
+  /** borboleta perdida esperando para reaparecer (s) */
+  butterflyRespawnIn: number;
+  special: SpecialMode | null;
+  collectibles: Collectible[];
+  /** polaroide da IA do Multei (1ª denúncia de carro): pausa o jogo e o relógio */
+  polaroid: { model: number; t: number } | null;
+  polaroidShown: boolean;
+  /** próximo obstáculo já sorteado (permite o alerta "!" antes de ele entrar na tela) */
+  pending: PendingObstacle | null;
+  /** pontuação em que a próxima vida extra é concedida */
+  nextLifeAt: number;
+  /** relógio de animação (s), corre mesmo com o personagem parado */
+  animT: number;
+  /** alerta "!" na borda direita (barreira grande chegando) */
+  alertOn: boolean;
   scroll: number;
   lane: LaneIndex;
   /** posição vertical animada entre as faixas (0..1) */

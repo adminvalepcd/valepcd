@@ -41,7 +41,11 @@ export const CORE_SPRITE_KEYS = [
   'credential',
   'crosswalk_road',
   'curb_parts',
-  'no_ramp_sign'
+  'no_ramp_sign',
+  'polaroids',
+  'butterfly',
+  'extras',
+  'ground_perfect'
 ] as const;
 
 let atlasCache: Atlas | null = null;

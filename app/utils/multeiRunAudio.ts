@@ -28,6 +28,8 @@ export interface MulteiRunAudioController {
   playSfx: (name: MulteiRunSfxName) => void;
   setMusicEnabled: (enabled: boolean) => void;
   setSfxEnabled: (enabled: boolean) => void;
+  /** liga/desliga o tema animado do Modo Especial (troca no próximo tempo, com crossfade curto) */
+  setSpecial: (active: boolean) => void;
   dispose: () => void;
 }
 
@@ -63,6 +65,22 @@ const BASS_PATTERN: readonly (number | null)[] = [0, null, null, 12, null, null,
 const KICK = new Set([0, 8, 10]);
 const SNARE = new Set([4, 12]);
 
+// ---------------------------------------------------------------------------
+// Tema do Modo Especial: mesmo tom (Dó maior), 160 bpm, I–V–vi–IV, bateria "four on the floor"
+// ---------------------------------------------------------------------------
+const SPECIAL_BPM = 160;
+const SPECIAL_STEP = 60 / SPECIAL_BPM / 4;
+// prettier-ignore
+const SPECIAL_MELODY: readonly number[] = [
+  84, 0, 88, 91, 0, 88, 84, 0, 86, 88, 0, 84, 79, 0, 84, 0,
+  86, 0, 91, 0, 95, 0, 91, 86, 0, 83, 86, 0, 91, 0, 86, 0,
+  88, 0, 84, 88, 0, 93, 91, 0, 88, 0, 84, 0, 81, 84, 88, 0,
+  89, 0, 88, 86, 84, 0, 81, 0, 84, 86, 88, 0, 91, 0, 96, 0
+];
+const SPECIAL_ROOTS: readonly number[] = [48, 43, 45, 41];
+const SPECIAL_KICK = new Set([0, 4, 8, 12]);
+const SPECIAL_SNARE = new Set([4, 12]);
+
 export function createMulteiRunAudio(options: { shouldPauseMusic?: () => boolean }): MulteiRunAudioController {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
@@ -77,6 +95,10 @@ export function createMulteiRunAudio(options: { shouldPauseMusic?: () => boolean
   let schedTimer: ReturnType<typeof setInterval> | null = null;
   let nextTime = 0;
   let step = 0;
+  let specialStep = 0;
+  /** modo tocando agora e modo pedido (a troca acontece no próximo tempo) */
+  let mode: 'normal' | 'special' = 'normal';
+  let wantMode: 'normal' | 'special' = 'normal';
 
   // -------------------------------------------------------------------------
   // Grafo de áudio
@@ -269,10 +291,60 @@ export function createMulteiRunAudio(options: { shouldPauseMusic?: () => boolean
   const pump = () => {
     if (!ctx || disposed) return;
     while (nextTime < ctx.currentTime + 0.12) {
-      scheduleStep(nextTime, step);
-      step = (step + 1) % MELODY.length;
-      nextTime += STEP;
+      // troca de tema só na cabeça do tempo, com um mergulho curto de volume (crossfade)
+      const onBeat = mode === 'normal' ? step % 4 === 0 : specialStep % 4 === 0;
+      if (wantMode !== mode && onBeat) {
+        mode = wantMode;
+        if (mode === 'special') specialStep = 0;
+        if (musicBus) {
+          const g = musicBus.gain;
+          g.cancelScheduledValues(nextTime);
+          g.setValueAtTime(0.3, nextTime);
+          g.linearRampToValueAtTime(0.55, nextTime + 0.3);
+        }
+      }
+      if (mode === 'special') {
+        scheduleSpecialStep(nextTime, specialStep);
+        specialStep = (specialStep + 1) % SPECIAL_MELODY.length;
+        nextTime += SPECIAL_STEP;
+      } else {
+        // a trilha normal volta do ponto em que parou
+        scheduleStep(nextTime, step);
+        step = (step + 1) % MELODY.length;
+        nextTime += STEP;
+      }
     }
+  };
+
+  const scheduleSpecialStep = (t: number, s: number) => {
+    if (options.shouldPauseMusic?.()) return;
+    const bar = Math.floor(s / 16) % SPECIAL_ROOTS.length;
+    const pos = s % 16;
+    const root = SPECIAL_ROOTS[bar]!;
+    const m = SPECIAL_MELODY[s % SPECIAL_MELODY.length] || 0;
+    if (m) {
+      let len = 1;
+      while (len < 3 && !SPECIAL_MELODY[(s + len) % SPECIAL_MELODY.length]) len++;
+      voice(musicBus, midi(m), t, SPECIAL_STEP * len * 0.92, { type: 'pulse', gain: 0.08, vibrato: 0.01, release: 0.04, echo: true, cutoff: 6400 });
+      voice(musicBus, midi(m - 12), t, SPECIAL_STEP * len * 0.92, { type: 'square', gain: 0.025, release: 0.04 });
+    }
+    // arpejo rápido subindo em oitava
+    const chord = CHORDS[root] ?? CHORDS[48]!;
+    const arp = [chord[0]!, chord[1]!, chord[2]!, chord[0]! + 12];
+    voice(musicBus, midi(arp[pos % 4]!), t, SPECIAL_STEP * 0.85, { type: 'triangle', gain: 0.045, release: 0.03 });
+    // baixo em colcheias com oitava
+    if (pos % 2 === 0) {
+      voice(musicBus, midi(root - 12 + (pos % 4 === 2 ? 12 : 0)), t, SPECIAL_STEP * 1.7, { type: 'sawtooth', gain: 0.11, cutoff: 900, release: 0.06 });
+    }
+    if (SPECIAL_KICK.has(pos)) kick(t);
+    if (SPECIAL_SNARE.has(pos)) snare(t);
+    hat(t, pos % 2 === 1);
+    // "brilho" no começo de cada compasso
+    if (pos === 0) noise(musicBus, t, 0.35, { gain: 0.03, freq: 9000, echo: true });
+  };
+
+  const setSpecial = (active: boolean) => {
+    wantMode = active ? 'special' : 'normal';
   };
 
   const startMusic = () => {
@@ -280,6 +352,8 @@ export function createMulteiRunAudio(options: { shouldPauseMusic?: () => boolean
     ensureAudio();
     if (!ctx) return;
     step = 0;
+    specialStep = 0;
+    mode = wantMode;
     nextTime = ctx.currentTime + 0.06;
     if (musicBus) {
       musicBus.gain.cancelScheduledValues(ctx.currentTime);
@@ -406,5 +480,5 @@ export function createMulteiRunAudio(options: { shouldPauseMusic?: () => boolean
     }
   };
 
-  return { ensureAudio, startMusic, stopMusic, playSfx, setMusicEnabled, setSfxEnabled, dispose };
+  return { ensureAudio, startMusic, stopMusic, playSfx, setMusicEnabled, setSfxEnabled, setSpecial, dispose };
 }

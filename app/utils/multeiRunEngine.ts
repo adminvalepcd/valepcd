@@ -7,23 +7,41 @@ import type { MulteiRunSfxName } from './multeiRunAudio';
 import { getFrame } from './multeiRunAssets';
 import {
   BASE_SPEED,
+  BUTTERFLY_HITS,
+  COMBO_MAX,
+  COMBO_STEP,
+  EXTRA_LIFE_EVERY,
+  MAX_LIVES,
+  PERFECT_BONUS,
+  PERFECT_DISTANCE,
+  PERFECT_TOLERANCE,
+  POLAROID_FADE,
+  POLAROID_SECONDS,
   REPORT_STOP_SECONDS,
   CURB_BLOCKED_PROFILES,
   ROUND_SECONDS,
   SLOW_REPORT_PROFILES,
+  SPECIAL_CLOCK_RATE,
+  SPECIAL_ITEM_BASE,
+  SPECIAL_ITEM_BONUS_MULT,
+  SPECIAL_SECONDS,
   STREET_PARALLAX,
+  type CollectibleKind,
   type GroundObstacle,
   type GroundObstacleType,
   type LaneIndex,
   type MulteiRunProfileId,
   type MulteiRunState,
-  type ParkedSlot
+  type ParkedSlot,
+  type PendingObstacle
 } from './multeiRunConfig';
 
 export interface EngineHooks {
   sfx: (name: MulteiRunSfxName) => void;
   toast: (msg: string) => void;
   gameOver: (victory: boolean) => void;
+  /** Modo Especial ligou/desligou (troca de música) */
+  special?: (active: boolean) => void;
 }
 
 export interface EngineOptions {
@@ -96,6 +114,43 @@ export function obstacleWidth(type: GroundObstacleType): number {
 export const isRampBridge = (ob: GroundObstacle) =>
   ob.type === 'bridge_ramp' || (ob.type === 'bridge_stairs' && ob.fixed);
 
+/** Barreira da calçada que deve ser denunciada (ignora se já tirou vida) */
+export function isDenunciavel(ob: GroundObstacle): boolean {
+  if (ob.fixed) return false;
+  switch (ob.type) {
+    case 'pothole':
+    case 'hole_full':
+    case 'tactile':
+    case 'bridge_stairs':
+    case 'scooter':
+      return true;
+    case 'crosswalk':
+      return !ob.hasRamp;
+    case 'bin':
+      return ob.lane === 0;
+    default:
+      return false;
+  }
+}
+
+/** Ponto onde o personagem encosta no obstáculo (na esquina é a borda do meio-fio) */
+export const contactX = (ob: GroundObstacle) => (ob.type === 'crosswalk' ? crosswalkGeometry(ob).roadX - 8 : ob.x);
+
+/** Onde fica a câmera no chão da Foto Perfeita (posição ideal do personagem para fotografar) */
+export const sweetSpotX = (ob: GroundObstacle) => contactX(ob) - PERFECT_DISTANCE;
+
+/** Faixa da câmera no chão: a da barreira (ou o meio, se ocupa a calçada toda) */
+export const sweetSpotLane = (ob: GroundObstacle): LaneIndex | 'both' => ob.lane;
+
+export const comboMultiplier = (streak: number) => Math.min(COMBO_MAX, 1 + Math.floor(streak / COMBO_STEP));
+
+/** Barreiras grandes que ganham o alerta "!" antes de entrar na tela */
+export function isAlertWorthy(p: PendingObstacle, profile: MulteiRunProfileId): boolean {
+  if (p.type === 'bridge_stairs' || p.type === 'bridge_ramp' || p.type === 'hole_full') return true;
+  if (p.type === 'crosswalk') return !p.hasRamp && CURB_BLOCKED_PROFILES.includes(profile);
+  return false;
+}
+
 export function createInitialState(sceneW: number, playerX: number): MulteiRunState {
   return {
     sceneW,
@@ -106,6 +161,22 @@ export function createInitialState(sceneW: number, playerX: number): MulteiRunSt
     mobCount: 0,
     trafCount: 0,
     wrongCount: 0,
+    streak: 0,
+    maxStreak: 0,
+    maxMult: 1,
+    correctReports: 0,
+    totalReports: 0,
+    butterflyProgress: 0,
+    butterfly: null,
+    butterflyRespawnIn: 0,
+    special: null,
+    collectibles: [],
+    polaroid: null,
+    polaroidShown: false,
+    pending: null,
+    nextLifeAt: EXTRA_LIFE_EVERY,
+    animT: 0,
+    alertOn: false,
     scroll: 0,
     lane: 0,
     laneT: 0,
@@ -144,7 +215,8 @@ export function createRunEngine(options: EngineOptions) {
   const playerXFor = (sceneW: number) => (sceneW < 420 ? 64 : 90);
 
   const newParkedSlot = (x: number): ParkedSlot => {
-    const pcd = Math.random() < 0.36;
+    // no Modo Especial as vagas ficam regulares (sem infração para denunciar)
+    const pcd = !state.special && Math.random() < 0.36;
     let car: number | null = Math.floor(Math.random() * 4);
     let credential = false;
     if (pcd) {
@@ -200,10 +272,72 @@ export function createRunEngine(options: EngineOptions) {
     state.popups.push({ x, y: 150, text, color, life: 1.2 });
   };
 
+  // -------------------------------------------------------------------------
+  // Combo, borboleta e pontuação
+  // -------------------------------------------------------------------------
+  const fadeButterfly = () => {
+    if (state.butterfly && state.butterfly.fade === null) state.butterfly.fade = 0.4;
+    state.butterflyRespawnIn = 0;
+  };
+
+  /** Erro, vida perdida ou barreira perdida: volta para 1x e recomeça a contagem da borboleta */
+  const resetCombo = () => {
+    state.streak = 0;
+    state.butterflyProgress = 0;
+    fadeButterfly();
+  };
+
+  const spawnButterfly = (chance: 1 | 2) => {
+    // nunca sobre um obstáculo da faixa do piso tátil
+    let x = state.sceneW + 20;
+    for (let guard = 0; guard < 8; guard++) {
+      const blocking = state.ground.find(
+        (o) => (o.lane === 0 || o.lane === 'both') && x + 16 > o.x - 10 && x - 16 < o.x + o.w + 10
+      );
+      if (!blocking) break;
+      x = blocking.x + blocking.w + 30;
+    }
+    state.butterfly = { x, chance, fade: null };
+  };
+
+  /** Acerto: denúncia correta ou Respeito Confirmado */
+  const addHit = () => {
+    const before = comboMultiplier(state.streak);
+    state.streak += 1;
+    state.maxStreak = Math.max(state.maxStreak, state.streak);
+    const after = comboMultiplier(state.streak);
+    state.maxMult = Math.max(state.maxMult, after);
+    if (after > before) {
+      opts.hooks.sfx('bonus');
+      addPopup(state.playerX, `Combo x${after}!`, '#F4B400');
+    }
+    if (!state.special) {
+      state.butterflyProgress += 1;
+      if (state.butterflyProgress >= BUTTERFLY_HITS && !state.butterfly && state.butterflyRespawnIn <= 0) {
+        spawnButterfly(1);
+        opts.hooks.toast('🦋 Pegue a borboleta no piso tátil!');
+      }
+    }
+  };
+
+  const addScore = (pts: number) => {
+    state.score += pts;
+    // vida extra a cada EXTRA_LIFE_EVERY pontos (no máximo 3 vidas)
+    while (state.score >= state.nextLifeAt) {
+      state.nextLifeAt += EXTRA_LIFE_EVERY;
+      if (state.lives < MAX_LIVES) {
+        state.lives += 1;
+        opts.hooks.sfx('bonus');
+        addPopup(state.playerX, '+1 vida', '#D92D20');
+      }
+    }
+  };
+
   const takeDamage = (msg: string) => {
     if (opts.demo || state.invuln > 0) return;
     state.lives -= 1;
     state.invuln = 1.4;
+    resetCombo();
     opts.hooks.sfx('hit');
     opts.hooks.toast(msg);
     if (state.lives <= 0 && !over) {
@@ -216,6 +350,8 @@ export function createRunEngine(options: EngineOptions) {
     state.score = Math.max(0, state.score - 20);
     state.timeLeft = Math.max(0, state.timeLeft - 3);
     state.wrongCount += 1;
+    state.totalReports += 1;
+    resetCombo();
     opts.hooks.sfx('error');
     addPopup(x, '-20 pts / -3s', '#D92D20');
     opts.hooks.toast(msg);
@@ -241,6 +377,45 @@ export function createRunEngine(options: EngineOptions) {
     state.ground.some((o) => (o.type === 'bridge_stairs' || o.type === 'bridge_ramp') && o.x < state.sceneW + 400 && o.x + o.w > -60);
 
   const spawnGround = () => {
+    const p = state.pending ?? rollPending();
+    state.pending = null;
+    let type = p.type;
+    let lane = p.lane;
+    // revalida as regras de convivência no momento de entrar na tela
+    const riderInScene = state.ground.some((o) => o.type === 'rider');
+    if (type === 'rider' && (hasBridgeInScene() || riderInScene)) {
+      type = 'pothole';
+      lane = Math.random() < 0.5 ? 0 : 1;
+    }
+    // escada/rampa não entra enquanto houver patinete em cena (ele anda sobre o piso tátil)
+    if ((type === 'bridge_stairs' || type === 'bridge_ramp') && riderInScene) {
+      type = 'pothole';
+      lane = Math.random() < 0.5 ? 0 : 1;
+    }
+
+    const w = obstacleWidth(type);
+    const ob: GroundObstacle = {
+      id: state.nextId++,
+      type,
+      x: state.sceneW + 10,
+      w,
+      lane,
+      fixed: false,
+      hit: false,
+      hasRamp: type === 'crosswalk' ? Boolean(p.hasRamp) : undefined,
+      speed: type === 'rider' ? rand(38, 55) : undefined,
+      // Selos de Acessibilidade: pegadas na faixa segura em ~30% dos obstáculos de uma faixa só
+      trail: (lane === 0 || lane === 1) && type !== 'rider' && type !== 'person' && Math.random() < 0.3
+    };
+    state.ground.push(ob);
+    if (type === 'crosswalk') clearParkedOverCrosswalks();
+    const isBig = type === 'bridge_stairs' || type === 'bridge_ramp' || type === 'crosswalk' || type === 'hole_full';
+    state.spawnIn = w + rand(isBig ? 150 : 110, isBig ? 230 : 200);
+    // já sorteia o próximo: permite o alerta "!" ~1 s antes de ele aparecer
+    state.pending = rollPending();
+  };
+
+  const rollPending = (): PendingObstacle => {
     const isLowVision = opts.profile === 'baixa_visao';
     const table: Array<[GroundObstacleType, number]> = [
       ['pothole', 20],
@@ -274,22 +449,7 @@ export function createRunEngine(options: EngineOptions) {
     if (type === 'pothole' || type === 'scooter' || type === 'bin') lane = Math.random() < 0.5 ? 0 : 1;
     if (type === 'tactile' || type === 'person' || type === 'rider') lane = 0;
 
-    const w = obstacleWidth(type);
-    const ob: GroundObstacle = {
-      id: state.nextId++,
-      type,
-      x: state.sceneW + 10,
-      w,
-      lane,
-      fixed: false,
-      hit: false,
-      hasRamp: type === 'crosswalk' ? Math.random() < 0.45 : undefined,
-      speed: type === 'rider' ? rand(38, 55) : undefined
-    };
-    state.ground.push(ob);
-    if (type === 'crosswalk') clearParkedOverCrosswalks();
-    const isBig = type === 'bridge_stairs' || type === 'bridge_ramp' || type === 'crosswalk' || type === 'hole_full';
-    state.spawnIn = w + rand(isBig ? 150 : 110, isBig ? 230 : 200);
+    return { type, lane, hasRamp: type === 'crosswalk' ? Math.random() < 0.45 : undefined };
   };
 
   // -------------------------------------------------------------------------
@@ -308,10 +468,10 @@ export function createRunEngine(options: EngineOptions) {
   };
 
   const blockMessage = (ob: GroundObstacle) => {
-    if (ob.type === 'hole_full') return 'Buraco em toda a calçada! Denuncie no Multei para liberar a passagem.';
-    if (ob.type === 'bridge_stairs') return 'Passarela só com escada. Denuncie no Multei para ganhar uma rampa.';
-    if (ob.type === 'tactile') return 'Piso tátil quebrado trava as rodas! Desvie pelo meio-fio ou denuncie no Multei.';
-    return 'Esquina sem rebaixamento no meio-fio. Denuncie no Multei para liberar a travessia.';
+    if (ob.type === 'hole_full') return '📷 Denuncie para liberar a passagem!';
+    if (ob.type === 'bridge_stairs') return '📷 Denuncie para ganhar a rampa!';
+    if (ob.type === 'tactile') return '📷 Piso quebrado: desvie ou denuncie!';
+    return '📷 Denuncie para liberar a rampa!';
   };
 
   const brokenTactileUnderPlayer = () =>
@@ -352,9 +512,6 @@ export function createRunEngine(options: EngineOptions) {
     const t = Math.max(0, Math.min(1, drop));
     return t * t * (3 - 2 * t); // suaviza início e fim
   };
-
-  /** Ponto onde o personagem encosta no obstáculo (na esquina é a borda do meio-fio) */
-  const contactX = (ob: GroundObstacle) => (ob.type === 'crosswalk' ? crosswalkGeometry(ob).roadX - 8 : ob.x);
 
   const computeMove = (): number => {
     const p = opts.profile;
@@ -477,7 +634,28 @@ export function createRunEngine(options: EngineOptions) {
     return slot ? { x: slot.x + slot.w / 2, y: 178 } : null;
   };
 
-  const completeReport = (target: NonNullable<MulteiRunState['reportTarget']>) => {
+  /** Foto Perfeita: o personagem está sobre a câmera do chão desta barreira */
+  const isPerfectShot = (ob: GroundObstacle) =>
+    isDenunciavel(ob) && !ob.hit && Math.abs(sweetSpotX(ob) - state.playerX) <= PERFECT_TOLERANCE;
+
+  /** Pontos da denúncia correta: (base + Foto Perfeita) × multiplicador; o acerto entra antes, então o
+   *  3º acerto seguido já vale 2x */
+  const rewardReport = (x: number, base: number, perfect: boolean, label: string, color: string) => {
+    state.correctReports += 1;
+    state.totalReports += 1;
+    addHit();
+    const mult = comboMultiplier(state.streak);
+    const pts = (base + (perfect ? PERFECT_BONUS : 0)) * mult;
+    addScore(pts);
+    addPopup(x, `+${pts}${mult > 1 ? ` x${mult}` : ''} • ${label}`, color);
+    if (perfect) {
+      if (!opts.reducedMotion) state.flash = 0.45;
+      state.popups.push({ x, y: 134, text: '📸 Foto perfeita!', color: '#F4B400', life: 1.2 });
+    }
+    return pts;
+  };
+
+  const completeReport = (target: NonNullable<MulteiRunState['reportTarget']>, perfect = false) => {
     const center = targetCenter(target);
     if (!center) return;
     state.reportPose = REPORT_STOP_SECONDS;
@@ -491,13 +669,17 @@ export function createRunEngine(options: EngineOptions) {
       if (!slot) return;
       slot.reported = true;
       if (slot.credential) {
-        applyPenalty(center.x, '-20 pts / -3s! Esse carro TEM credencial no para-brisa.');
+        applyPenalty(center.x, '❌ Esse carro tem credencial!');
       } else {
-        state.score += 15;
         state.trafCount += 1;
         opts.hooks.sfx('reportTraf');
-        addPopup(center.x, '+15 • Vaga PcD', '#86007D');
-        opts.hooks.toast('+15 pts! Carro sem credencial na vaga PcD registrado.');
+        const pts = rewardReport(center.x, 15, false, 'Vaga PcD', '#86007D');
+        opts.hooks.toast(`+${pts} pts! Carro sem credencial na vaga PcD registrado.`);
+        // IA do Multei: só na 1ª denúncia de carro da partida, pausa jogo e relógio
+        if (!state.polaroidShown && slot.car !== null) {
+          state.polaroidShown = true;
+          state.polaroid = { model: slot.car, t: POLAROID_SECONDS + POLAROID_FADE };
+        }
       }
       return;
     }
@@ -507,65 +689,78 @@ export function createRunEngine(options: EngineOptions) {
 
     if (ob.type === 'bridge_ramp') {
       ob.hit = true;
-      applyPenalty(center.x, '-20 pts / -3s! Essa passarela já tem rampa acessível.');
+      applyPenalty(center.x, '❌ Essa passarela já tem rampa!');
       return;
     }
 
-    const rewards: Record<string, [number, string, string]> = {
-      pothole: [25, 'Tábua sobre o buraco', '+25 pts! Buraco coberto com tábua.'],
-      hole_full: [35, 'Passagem sinalizada', '+35 pts! Buraco sinalizado e passagem liberada.'],
-      tactile: [30, 'Piso tátil novo', '+30 pts! Piso tátil reparado.'],
-      bridge_stairs: [30, 'Rampa instalada', '+30 pts! A passarela ganhou rampa com corrimão.'],
-      crosswalk: [30, 'Rebaixamento azul', '+30 pts! Esquina com rebaixamento acessível.'],
-      scooter: [15, 'Patinete retirado', '+15 pts! Patinete retirado da calçada.'],
-      bin: [15, 'Lixeira fora do piso tátil', '+15 pts! Lixeira tirada de cima do piso tátil.']
+    const rewards: Record<string, [number, string]> = {
+      pothole: [25, 'Tábua sobre o buraco'],
+      hole_full: [35, 'Passagem sinalizada'],
+      tactile: [30, 'Piso tátil novo'],
+      bridge_stairs: [30, 'Rampa instalada'],
+      crosswalk: [30, 'Rebaixamento azul'],
+      scooter: [15, 'Patinete retirado'],
+      bin: [15, 'Lixeira retirada']
     };
     const reward = rewards[ob.type];
     if (!reward) return;
     ob.fixed = true;
     ob.fixAnim = opts.reducedMotion ? 0 : 0.45;
-    state.score += reward[0];
     state.mobCount += 1;
     opts.hooks.sfx('reportMob');
     if (ob.type === 'pothole' || ob.type === 'hole_full') {
       setTimeout(() => opts.hooks.sfx('wood'), 110);
     }
-    addPopup(center.x, `+${reward[0]} • ${reward[1]}`, '#0F766E');
-    opts.hooks.toast(reward[2]);
+    const pts = rewardReport(center.x, reward[0], perfect, reward[1], '#0F766E');
+    opts.hooks.toast(`+${pts} pts! ${reward[1]}.`);
   };
 
+  let pendingPerfect = false;
+
   const report = () => {
-    if (opts.demo || over) return;
+    if (opts.demo || over || state.polaroid) return;
     if (state.reportPending > 0) return;
+    if (state.special) {
+      opts.hooks.sfx('click');
+      opts.hooks.toast('✨ Calçada perfeita: colete os itens!');
+      return;
+    }
     const target = findTarget();
     if (!target) {
       opts.hooks.sfx('click');
-      opts.hooks.toast('Nenhuma barreira por perto para registrar.');
+      opts.hooks.toast('🔍 Nada para denunciar aqui.');
       return;
     }
     if (target === 'person') {
       opts.hooks.sfx('click');
-      opts.hooks.toast('Pessoa no piso tátil não é denúncia. Contorne pelo meio-fio.');
+      opts.hooks.toast('🚶 Pessoa não é denúncia: contorne!');
       return;
     }
     if (target === 'bin-off') {
       opts.hooks.sfx('click');
-      opts.hooks.toast('Lixeira fora do piso tátil não é denúncia: contorne pela outra faixa.');
+      opts.hooks.toast('🗑️ Fora do piso tátil: só contorne.');
       return;
     }
     if (target === 'other-lane') {
       opts.hooks.sfx('click');
-      opts.hooks.toast('Fora do seu alcance: vá para a linha da barreira (carros só pelo piso tátil).');
+      opts.hooks.toast('↕️ Mude de faixa para denunciar.');
       return;
+    }
+    // a Foto Perfeita vale pelo momento do toque (mesmo para quem leva mais tempo para registrar)
+    let perfect = false;
+    if (target.kind === 'ground') {
+      const ob = state.ground.find((o) => o.id === target.id);
+      perfect = Boolean(ob && isPerfectShot(ob));
     }
     if (SLOW_REPORT_PROFILES.includes(opts.profile)) {
       state.reportPending = 0.5;
       state.reportTarget = target;
+      pendingPerfect = perfect;
       opts.hooks.sfx('click');
       opts.hooks.toast('Registrando no Multei...');
       return;
     }
-    completeReport(target);
+    completeReport(target, perfect);
   };
 
   /** Buraco que ocupa a calçada inteira, já denunciado: a passagem é pela tábua, na linha de baixo */
@@ -575,14 +770,69 @@ export function createRunEngine(options: EngineOptions) {
     );
 
   const setLane = (lane: LaneIndex) => {
-    if (opts.demo || over) return;
+    if (opts.demo || over || state.polaroid) return;
     if (state.lane === lane) return;
     if (lane === 0 && holePassage()) {
-      opts.hooks.toast('Passagem sinalizada: siga pela tábua na linha de baixo.');
+      opts.hooks.toast('🪵 Siga pela tábua embaixo.');
       return;
     }
     state.lane = lane;
     opts.hooks.sfx('lane');
+  };
+
+  // -------------------------------------------------------------------------
+  // Modo Especial
+  // -------------------------------------------------------------------------
+  /** Remove os obstáculos à frente (o que está sob o personagem fica, para não teleportar) */
+  const clearObstaclesAhead = () => {
+    const front = state.playerX + PLAYER_HALF + 4;
+    state.ground = state.ground.filter((o) => o.x <= front);
+    state.pending = null;
+    state.spawnIn = Number.POSITIVE_INFINITY;
+    for (const slot of state.parked) {
+      if (slot.x + slot.w > state.playerX - 60) {
+        slot.pcd = false;
+        slot.credential = false;
+      }
+    }
+  };
+
+  const startSpecial = () => {
+    state.butterfly = null;
+    state.butterflyRespawnIn = 0;
+    state.special = { t: SPECIAL_SECONDS, elapsed: 0, spawnIn: 40, heartSpawned: Math.random() > 0.7 };
+    clearObstaclesAhead();
+    opts.hooks.sfx('bonus');
+    opts.hooks.special?.(true);
+    opts.hooks.toast('✨ Modo Especial! Colete os itens.');
+    addPopup(state.playerX, 'Calçada perfeita!', '#86007D');
+  };
+
+  const endSpecial = () => {
+    state.special = null;
+    state.butterflyProgress = 0;
+    for (const c of state.collectibles) if (!c.collected && c.fade === null) c.fade = 0.4;
+    if (!Number.isFinite(state.spawnIn)) state.spawnIn = 40;
+    opts.hooks.special?.(false);
+  };
+
+  const collectItem = (kind: CollectibleKind) => {
+    if (kind === 'heart') {
+      opts.hooks.sfx('bonus');
+      if (state.lives < MAX_LIVES) {
+        state.lives += 1;
+        addPopup(state.playerX, '+1 vida', '#D92D20');
+      } else {
+        addScore(20);
+        addPopup(state.playerX, '+20', '#D92D20');
+      }
+      return;
+    }
+    // vale como uma denúncia, com 2x extra sobre o combo (3x → 6x)
+    const pts = SPECIAL_ITEM_BASE * comboMultiplier(state.streak) * SPECIAL_ITEM_BONUS_MULT;
+    addScore(pts);
+    opts.hooks.sfx('reportMob');
+    addPopup(state.playerX, `+${pts}`, '#86007D');
   };
 
   // -------------------------------------------------------------------------
@@ -591,15 +841,31 @@ export function createRunEngine(options: EngineOptions) {
   const update = (dt: number) => {
     if (over) return;
     const s = state;
+    s.animT += dt;
+
+    // Polaroide da IA do Multei: jogo e relógio parados
+    if (s.polaroid) {
+      s.polaroid.t -= dt;
+      if (s.polaroid.t <= 0) s.polaroid = null;
+      return;
+    }
 
     if (!opts.demo) {
-      s.timeLeft -= dt;
+      s.timeLeft -= dt * (s.special ? SPECIAL_CLOCK_RATE : 1);
       if (s.timeLeft <= 0) {
         s.timeLeft = 0;
         over = true;
         opts.hooks.gameOver(true);
         return;
       }
+    }
+
+    if (s.special) {
+      s.special.t -= dt;
+      s.special.elapsed += dt;
+      // ~1,5 s antes do fim o próximo obstáculo já é preparado fora da tela
+      if (s.special.t <= 1.5 && !Number.isFinite(s.spawnIn)) s.spawnIn = 0;
+      if (s.special.t <= 0) endSpecial();
     }
 
     s.invuln = Math.max(0, s.invuln - dt);
@@ -623,7 +889,8 @@ export function createRunEngine(options: EngineOptions) {
         s.reportPending = 0;
         const target = s.reportTarget;
         s.reportTarget = null;
-        if (target) completeReport(target);
+        if (target) completeReport(target, pendingPerfect);
+        pendingPerfect = false;
       }
     }
 
@@ -663,10 +930,14 @@ export function createRunEngine(options: EngineOptions) {
       }
     }
 
-    // Calçada e obstáculos
+    // Calçada e obstáculos (sem novos obstáculos no Modo Especial)
     if (!opts.demo) {
       s.spawnIn -= dx;
       if (s.spawnIn <= 0) spawnGround();
+      // alerta "!" ~1 s antes de uma barreira grande entrar na tela
+      const p = s.pending;
+      const incoming = s.ground.some((o) => o.x > s.sceneW - 30 && isAlertWorthy(o, opts.profile));
+      s.alertOn = incoming || Boolean(p && isAlertWorthy(p, opts.profile) && s.spawnIn <= BASE_SPEED * 1.1);
     }
 
     const lane = currentLane();
@@ -679,22 +950,33 @@ export function createRunEngine(options: EngineOptions) {
       if (overlaps && !ob.hit && !ob.fixed && ob.lane !== 'both' && ob.lane === lane) {
         if (ob.type === 'pothole') {
           ob.hit = true;
-          takeDamage('Buraco! Troque de faixa ou denuncie no Multei para cobrir.');
+          takeDamage('💥 Buraco! Troque de faixa ou denuncie.');
         } else if (ob.type === 'scooter' || ob.type === 'bin') {
           ob.hit = true;
-          takeDamage(ob.type === 'scooter' ? 'Patinete largado no caminho!' : 'Lixeira no meio da calçada!');
+          takeDamage(ob.type === 'scooter' ? '💥 Patinete no caminho!' : '💥 Lixeira no caminho!');
         } else if (ob.type === 'person') {
           ob.hit = true;
-          takeDamage('Pessoa parada no piso tátil! Contorne pelo meio-fio.');
+          takeDamage('💥 Pessoa no piso tátil! Contorne.');
         } else if (ob.type === 'rider') {
           ob.hit = true;
-          takeDamage('Patinete em cima do piso tátil! Desvie pelo meio-fio.');
+          takeDamage('💥 Patinete no piso tátil! Desvie.');
         } else if (ob.type === 'tactile' && opts.profile === 'baixa_visao') {
           ob.hit = true;
-          takeDamage('Piso tátil quebrado! Sem a guia, você perdeu a referência.');
+          takeDamage('💥 Piso quebrado: perdeu a guia!');
         } else if (ob.type === 'tactile' && opts.profile === 'muleta') {
           ob.hit = true;
-          takeDamage('Piso tátil quebrado! A muleta escorregou no buraco do piso.');
+          takeDamage('💥 A muleta escorregou no piso!');
+        }
+      }
+
+      // Barreira perdida: passou do alcance de denúncia sem registro (qualquer faixa)
+      if (!opts.demo && !ob.missed && ob.x + ob.w < s.playerX - REPORT_RANGE_BACK && isDenunciavel(ob)) {
+        ob.missed = true;
+        if (s.special) continue;
+        resetCombo();
+        if (!ob.hit) {
+          opts.hooks.toast('⚠ Barreira perdida!');
+          addPopup(s.playerX, 'Combo x1', '#D92D20');
         }
       }
 
@@ -707,6 +989,20 @@ export function createRunEngine(options: EngineOptions) {
     for (let i = s.parked.length - 1; i >= 0; i--) {
       const slot = s.parked[i]!;
       slot.x -= streetDx;
+      // fora do alcance de denúncia: Respeito Confirmado (com credencial) ou infração perdida
+      if (!opts.demo && !slot.judged && slot.x + slot.w / 2 < s.playerX - REPORT_RANGE_BACK - 34) {
+        slot.judged = true;
+        if (!s.special && slot.pcd && slot.car !== null && !slot.reported) {
+          if (slot.credential) {
+            addHit();
+            addPopup(slot.x + slot.w / 2 + 20, 'Respeito ✓', '#0F766E');
+          } else {
+            resetCombo();
+            opts.hooks.toast('⚠ Infração perdida!');
+            addPopup(s.playerX, 'Combo x1', '#D92D20');
+          }
+        }
+      }
       if (slot.x + slot.w < -40) s.parked.splice(i, 1);
     }
     if (s.parkedSpawnIn <= 0) {
@@ -729,6 +1025,63 @@ export function createRunEngine(options: EngineOptions) {
       if (car.x > s.sceneW + 40) s.traffic.splice(i, 1);
     }
 
+    // Borboleta: coletável no piso tátil
+    if (s.butterflyRespawnIn > 0) {
+      s.butterflyRespawnIn -= dt;
+      if (s.butterflyRespawnIn <= 0 && !s.butterfly && !s.special) spawnButterfly(2);
+    }
+    const bf = s.butterfly;
+    if (bf) {
+      bf.x -= dx;
+      if (bf.fade !== null) {
+        bf.fade -= dt;
+        if (bf.fade <= 0) s.butterfly = null;
+      } else if (lane === 0 && Math.abs(bf.x - s.playerX) < 16) {
+        startSpecial();
+      } else if (bf.x < s.playerX - 30) {
+        // passou sem ser pega: 1 nova chance mais à frente; depois, só com mais 6 acertos
+        bf.fade = 0.4;
+        if (bf.chance === 1) {
+          s.butterflyRespawnIn = 2.2;
+          opts.hooks.toast('🦋 A borboleta volta já!');
+        } else {
+          s.butterflyProgress = 0;
+        }
+      }
+    }
+
+    // Colecionáveis do Modo Especial
+    const sp = s.special;
+    if (sp && sp.t > 1.5) {
+      sp.spawnIn -= dx;
+      if (sp.spawnIn <= 0) {
+        const heart = !sp.heartSpawned && sp.elapsed > 2.5;
+        if (heart) sp.heartSpawned = true;
+        s.collectibles.push({
+          x: s.sceneW + 10,
+          lane: Math.random() < 0.5 ? 0 : 1,
+          kind: heart ? 'heart' : (Math.floor(Math.random() * 3) as 0 | 1 | 2),
+          collected: false,
+          fade: null
+        });
+        sp.spawnIn = rand(58, 78);
+      }
+    }
+    for (let i = s.collectibles.length - 1; i >= 0; i--) {
+      const c = s.collectibles[i]!;
+      c.x -= dx;
+      if (c.fade !== null) {
+        c.fade -= dt;
+        if (c.fade <= 0) s.collectibles.splice(i, 1);
+        continue;
+      }
+      if (!c.collected && c.lane === lane && Math.abs(c.x - s.playerX) < 14) {
+        c.collected = true;
+        collectItem(c.kind);
+      }
+      if (c.collected || c.x < -30) s.collectibles.splice(i, 1);
+    }
+
     // Relógio bônus no último minuto
     if (!opts.demo && s.timeLeft < 60) {
       s.bonusIn -= dt;
@@ -745,7 +1098,7 @@ export function createRunEngine(options: EngineOptions) {
         s.timeLeft = Math.min(ROUND_SECONDS, s.timeLeft + 5);
         opts.hooks.sfx('bonus');
         addPopup(s.playerX, '+5s!', '#16A34A');
-        opts.hooks.toast('Bônus de tempo! +5 segundos.');
+        opts.hooks.toast('+5s! Bônus de tempo.');
       }
       if (b.collected || b.x < -30) s.bonuses.splice(i, 1);
     }

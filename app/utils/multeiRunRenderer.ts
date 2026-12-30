@@ -4,7 +4,7 @@
  * O contexto já chega escalado (ctx.setTransform) e com imageSmoothingEnabled = false.
  */
 import { getFrame, getRecoloredSheet, getSprite, type AtlasFrame } from './multeiRunAssets';
-import { bridgeParts, crosswalkGeometry, isRampBridge } from './multeiRunEngine';
+import { bridgeParts, crosswalkGeometry, isDenunciavel, isRampBridge, sweetSpotX } from './multeiRunEngine';
 import {
   FAR_PARALLAX,
   GROUND_TOP,
@@ -12,6 +12,8 @@ import {
   NEAR_PARALLAX,
   NPC_SHEET_KEY,
   PARKED_BASE,
+  PERFECT_TOLERANCE,
+  POLAROID_FADE,
   SCENE_H,
   STREET_PARALLAX,
   STREET_TOP,
@@ -391,9 +393,19 @@ export function renderMulteiRun(ctx: CanvasRenderingContext2D, s: MulteiRunState
   // sarjeta/asfalto abaixo do meio-fio (a peça da calçada tem o bueiro vazado)
   rect(ctx, 0, GROUND_TOP + 70, s.sceneW, SCENE_H - GROUND_TOP - 70, '#4A4853');
   tileLayer(ctx, 'ground_sidewalk', s.scroll + 60, GROUND_TOP, s.sceneW);
+  // Modo Especial: pavimento perfeito entra e sai com transição suave
+  if (s.special) {
+    const a = Math.max(0, Math.min(1, s.special.elapsed / 0.4, s.special.t / 0.4));
+    if (a > 0) {
+      ctx.globalAlpha = a;
+      tileLayer(ctx, 'ground_perfect', s.scroll + 60, GROUND_TOP, s.sceneW);
+      ctx.globalAlpha = 1;
+    }
+  }
 
   for (const ob of s.ground) if (ob.type === 'crosswalk') drawCrosswalk(ctx, ob);
   for (const ob of s.ground) if (ob.type === 'bridge_stairs' || ob.type === 'bridge_ramp') drawBridge(ctx, ob);
+  drawGroundDecals(ctx, s);
 
   const npc = getRecoloredSheet(NPC_SHEET_KEY, '#9A5F3A', '#C2410C');
   const feet = playerFeetY(s);
@@ -426,6 +438,7 @@ export function renderMulteiRun(ctx: CanvasRenderingContext2D, s: MulteiRunState
     const pulse = (Math.sin(s.walkTime * 6) + 1) / 2;
     drawClock(ctx, b.x, LANE_FEET[b.lane] - 12, pulse);
   }
+  drawPickups(ctx, s);
 
   for (const ob of s.ground) drawFixEffect(ctx, ob);
 
@@ -467,6 +480,125 @@ export function renderMulteiRun(ctx: CanvasRenderingContext2D, s: MulteiRunState
     ctx.fillStyle = `rgba(255, 244, 214, ${s.flash * 0.5})`;
     ctx.fillRect(0, 0, s.sceneW, SCENE_H);
   }
+  drawAlert(ctx, s);
+  drawPolaroid(ctx, s);
+}
+
+// ---------------------------------------------------------------------------
+// Combo, Foto Perfeita, borboleta, Modo Especial e polaroide
+// ---------------------------------------------------------------------------
+/** Câmera da Foto Perfeita (vai de invisível a 100% conforme o personagem chega) e pegadas dos Selos */
+function drawGroundDecals(ctx: CanvasRenderingContext2D, s: MulteiRunState) {
+  const steps = getFrame('extras', 6);
+  const cam = getFrame('extras', 0);
+  const playerLaneFeet = LANE_FEET[0] + (LANE_FEET[1] - LANE_FEET[0]) * s.laneT;
+  for (const ob of s.ground) {
+    // Selos de Acessibilidade: pegadas na faixa segura antes do obstáculo
+    if (ob.trail && !ob.fixed && !ob.hit && steps && (ob.lane === 0 || ob.lane === 1)) {
+      const safe = ob.lane === 0 ? 1 : 0;
+      const y = LANE_FEET[safe] - 4;
+      for (let k = 1; k <= 4; k++) {
+        const x = ob.x - 6 - k * 22;
+        if (x < -12 || x > s.sceneW) continue;
+        drawFrame(ctx, 'extras', 6, x, y + (k % 2 === 0 ? 2 : 0), { alpha: 0.85 });
+      }
+    }
+    if (!cam || ob.hit || ob.missed || !isDenunciavel(ob)) continue;
+    const x = sweetSpotX(ob);
+    const dist = x - s.playerX;
+    const alpha = dist >= 0 ? Math.max(0, Math.min(1, 1 - dist / 140)) : Math.max(0, 1 + dist / 24);
+    if (alpha <= 0.02) continue;
+    const feet = ob.lane === 'both' ? playerLaneFeet : LANE_FEET[ob.lane];
+    const y = feet - cam.h / 2 - 2;
+    if (Math.abs(dist) <= PERFECT_TOLERANCE) {
+      // ponto exato: halo amarelo
+      ctx.fillStyle = 'rgba(244, 180, 0, 0.45)';
+      ctx.fillRect(snap(x - cam.w / 2 - 2), snap(y - 2), cam.w + 4, cam.h + 4);
+    }
+    drawFrame(ctx, 'extras', 0, x - cam.w / 2, y, { alpha });
+  }
+}
+
+function drawPickups(ctx: CanvasRenderingContext2D, s: MulteiRunState) {
+  const bf = s.butterfly;
+  if (bf) {
+    const f = getFrame('butterfly', 0);
+    if (f) {
+      const idx = Math.floor(s.animT * 12) % 8;
+      const alpha = bf.fade !== null ? Math.max(0, bf.fade / 0.4) : 1;
+      const y = LANE_FEET[0] - 40 + Math.sin(s.animT * 3) * 3;
+      // brilho suave atrás da borboleta
+      ctx.fillStyle = `rgba(184, 70, 176, ${0.18 * alpha})`;
+      ctx.beginPath();
+      ctx.arc(Math.round(bf.x), Math.round(y + f.h / 2), 13 + Math.sin(s.animT * 5) * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      drawFrame(ctx, 'butterfly', idx, bf.x - f.w / 2, y, { alpha });
+    }
+  }
+  for (const c of s.collectibles) {
+    if (c.collected) continue;
+    const idx = c.kind === 'heart' ? 2 : 3 + c.kind;
+    const f = getFrame('extras', idx);
+    if (!f) continue;
+    const alpha = c.fade !== null ? Math.max(0, c.fade / 0.4) : 1;
+    const bob = Math.sin(s.animT * 4 + c.x * 0.05) * 2;
+    const y = LANE_FEET[c.lane] - f.h - 8 + bob;
+    rect(ctx, c.x - 5, LANE_FEET[c.lane] - 3, 10, 2, `rgba(30,30,36,${0.18 * alpha})`);
+    drawFrame(ctx, 'extras', idx, c.x - f.w / 2, y, { alpha });
+    // cintilar
+    if (Math.floor(s.animT * 6 + c.x) % 4 === 0) rect(ctx, c.x + f.w / 2 - 1, y - 1, 2, 2, `rgba(255,255,255,${alpha})`);
+  }
+}
+
+/** Alerta "!" na borda direita antes de barreiras grandes */
+function drawAlert(ctx: CanvasRenderingContext2D, s: MulteiRunState) {
+  if (!s.alertOn) return;
+  const f = getFrame('extras', 1);
+  if (!f) return;
+  const pulse = (Math.sin(s.animT * 10) + 1) / 2;
+  const x = s.sceneW - f.w - 6;
+  const y = GROUND_TOP - f.h - 10 + Math.round(pulse * 2);
+  drawFrame(ctx, 'extras', 1, x, y, { alpha: 0.7 + pulse * 0.3 });
+}
+
+/** Polaroide da IA do Multei (1ª denúncia de carro): foto com placa tarjada e contagem */
+function drawPolaroid(ctx: CanvasRenderingContext2D, s: MulteiRunState) {
+  const p = s.polaroid;
+  if (!p) return;
+  const f = getFrame('polaroids', p.model);
+  const alpha = p.t < POLAROID_FADE ? Math.max(0, p.t / POLAROID_FADE) : 1;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = 'rgba(30, 27, 36, 0.6)';
+  ctx.fillRect(0, 0, s.sceneW, SCENE_H);
+  if (f) {
+    const size = Math.min(f.w, SCENE_H - 40);
+    const x = Math.round((s.sceneW - size) / 2);
+    const y = Math.round((SCENE_H - size) / 2) - 4;
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(x + 3, y + 4, size, size);
+    drawFrame(ctx, 'polaroids', p.model, x, y, { w: size, h: size });
+    ctx.globalAlpha = alpha;
+    ctx.font = 'bold 7px Poppins, system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#4A094B';
+    ctx.fillText('Placa tarjada pela IA do Multei ✓', x + size / 2, y + size * 0.91);
+    // contagem 3…2…1
+    const n = Math.max(1, Math.ceil(p.t - POLAROID_FADE));
+    const cx = x + size - 4, cy = y + 4;
+    ctx.fillStyle = '#86007D';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#F4B400';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 10px Poppins, system-ui, -apple-system, sans-serif';
+    ctx.fillText(String(n), cx, cy + 0.5);
+  }
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------------------
