@@ -45,7 +45,10 @@ export const CORE_SPRITE_KEYS = [
   'polaroids',
   'butterfly',
   'extras',
-  'ground_perfect'
+  'ground_perfect',
+  'rewards',
+  'pu_thruster',
+  'pu_drone'
 ] as const;
 
 let atlasCache: Atlas | null = null;

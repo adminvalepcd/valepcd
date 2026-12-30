@@ -196,8 +196,18 @@
                 :class="n <= hud.lives ? 'heart-on' : 'heart-off'"
               />
             </span>
-            <span class="hud-pill tabular-nums" :class="{ 'is-urgent': hud.timeLeft <= 15 && !hud.special, 'is-special': hud.special }">
+            <span class="hud-pill tabular-nums" :class="{ 'is-urgent': hud.timeLeft <= 15 && !hud.special && !hud.power, 'is-special': hud.special || hud.power > 0 }">
               <span class="sr-only">Tempo restante: </span>{{ timerText }}
+            </span>
+            <span
+              v-show="hud.power > 0"
+              class="hud-pill hud-power tabular-nums"
+              :class="{ 'is-ending': hud.power <= 2 }"
+              role="img"
+              :aria-label="`Power-up: ${hud.power} segundos`"
+            >
+              <canvas ref="rocketCanvasRef" width="22" height="22" class="pixel-canvas hud-rocket" aria-hidden="true"></canvas>
+              {{ hud.power }}
             </span>
           </div>
           <div class="hud-group">
@@ -258,6 +268,26 @@
           {{ toastMessage }}
         </div>
         <div class="sr-only" role="status" aria-live="polite">{{ srAnnouncement }}</div>
+
+        <!-- 1º foguete da partida: polaroide explicando o power-up (jogo e relógio parados) -->
+        <Transition name="mr-photo">
+          <div v-show="hud.powerIntro > 0" class="power-intro" @click="engine.skipPowerIntro()">
+            <div class="power-polaroid">
+              <canvas
+                ref="powerPhotoRef"
+                :width="POWER_PHOTO_W * 3"
+                :height="POWER_PHOTO_H * 3"
+                class="pixel-canvas power-photo"
+                aria-hidden="true"
+              ></canvas>
+              <p class="power-title">{{ POWER_NAMES[selectedProfile.id] }}</p>
+              <p class="power-tip">{{ POWER_TIPS[selectedProfile.id] }}</p>
+              <button type="button" class="power-go" @click.stop="engine.skipPowerIntro()">
+                Usar agora <span class="tabular-nums" aria-hidden="true">({{ hud.powerIntro || 1 }})</span>
+              </button>
+            </div>
+          </div>
+        </Transition>
 
         <div v-if="showRotateHint" class="rotate-hint">
           <MulteiRunIcon name="rotate" :size="16" />
@@ -338,7 +368,7 @@
           Desvie trocando de faixa e denuncie no Multei as barreiras e os carros sem credencial nas vagas PcD.
         </p>
         <p class="instr-combo">
-          <strong>3 acertos seguidos</strong> sobem o combo até <strong>x3</strong>. Em x3 surge a borboleta da Vale PcD: pegue no piso tátil!
+          <strong>3 acertos seguidos</strong> sobem o combo até <strong>x3</strong>. Em x3 surge a borboleta da Vale PcD, e com <strong>12 acertos</strong> o foguete libera o poder do seu personagem.
         </p>
         <div class="instr-tip">
           <canvas ref="guideAvatarRef" class="pixel-canvas instr-avatar" aria-hidden="true"></canvas>
@@ -386,7 +416,10 @@
           Cada registro ajuda a construir uma cidade mais acessível.
         </p>
 
-        <p class="end-rank"><span class="end-rank-label">Seu título</span> {{ finalTitle }}</p>
+        <div class="end-rank">
+          <canvas ref="badgeCanvasRef" width="30" height="30" class="pixel-canvas end-badge" aria-hidden="true"></canvas>
+          <p><span class="end-rank-label">Seu título</span>{{ finalTitle }}</p>
+        </div>
 
         <div v-if="!isNewPersonalBest" class="highscore-banner">
           <div class="highscore-row">
@@ -480,10 +513,13 @@ import {
   MULTEI_RUN_PROFILES,
   MULTEI_RUN_SKINS,
   NPC_SHEET_KEY,
+  POWER_NAMES,
+  POWER_TIPS,
   SCENE_H,
   SCENE_W_LANDSCAPE,
   SCENE_W_PORTRAIT,
   characterSheetKey,
+  powerSheetKey,
   type LaneIndex,
   type MulteiRunGender,
   type MulteiRunProfile,
@@ -492,7 +528,11 @@ import {
 import { CORE_SPRITE_KEYS, loadSprite, preloadSprites } from '~/utils/multeiRunAssets';
 import { createRunEngine, comboMultiplier } from '~/utils/multeiRunEngine';
 import {
+  POWER_PHOTO_H,
+  POWER_PHOTO_W,
+  drawReward,
   renderCharacterPreview,
+  renderPowerPhoto,
   renderMulteiRun,
   type CharacterLook
 } from '~/utils/multeiRunRenderer';
@@ -548,7 +588,7 @@ const saveStoredHighScore = (score: number) => {
   }
 };
 
-const hud = reactive({ lives: 3, timeLeft: 120, score: 0, mobCount: 0, trafCount: 0, streak: 0, special: false });
+const hud = reactive({ lives: 3, timeLeft: 120, score: 0, mobCount: 0, trafCount: 0, streak: 0, special: false, power: 0, powerIntro: 0 });
 const finalStats = reactive({
   score: 0,
   distance: 0,
@@ -576,11 +616,32 @@ watch(comboMult, (next, prev) => {
 const finalPrecision = computed(() =>
   finalStats.total > 0 ? Math.round((finalStats.correct / finalStats.total) * 100) : 0
 );
-const finalTitle = computed(() => {
-  if (finalStats.score >= 900 && finalPrecision.value >= 80) return 'Lenda do Multei';
-  if (finalStats.score >= 400) return 'Fiscal Cidadão';
-  return 'Olheiro da Acessibilidade';
+/** Títulos por faixa de pontos (Lenda exige também precisão ≥ 80%) */
+const TITLE_TIERS = [
+  { min: 6000, name: 'Lenda do Multei' },
+  { min: 4500, name: 'Guardião da Calçada' },
+  { min: 3000, name: 'Agente da Acessibilidade' },
+  { min: 1500, name: 'Fiscal Cidadão' },
+  { min: 0, name: 'Olheiro da Acessibilidade' }
+] as const;
+const finalTierIndex = computed(() => {
+  const idx = TITLE_TIERS.findIndex((t) => finalStats.score >= t.min);
+  // sem a precisão mínima, a Lenda fica como Guardião da Calçada
+  if (idx === 0 && finalPrecision.value < 80) return 1;
+  return Math.max(0, idx);
 });
+const finalTitle = computed(() => TITLE_TIERS[finalTierIndex.value]!.name);
+/** quadro da badge na folha: 0 = Olheiro … 4 = Lenda */
+const finalBadge = computed(() => TITLE_TIERS.length - 1 - finalTierIndex.value);
+
+const badgeCanvasRef = ref<HTMLCanvasElement | null>(null);
+const rocketCanvasRef = ref<HTMLCanvasElement | null>(null);
+const paintReward = (canvas: HTMLCanvasElement | null, index: number) => {
+  const ctx = canvas?.getContext('2d');
+  if (!canvas || !ctx) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawReward(ctx, index, 0, 0, canvas.width);
+};
 
 // Refs de UI
 const homeStartBtnRef = ref<HTMLButtonElement | null>(null);
@@ -625,7 +686,21 @@ const look = computed<CharacterLook>(() => ({
   sheetKey: characterSheetKey(selectedGender.value, selectedProfile.value),
   skin: selectedSkin.value.color,
   shirt: selectedGender.value.shirt,
-  wheelchair: selectedProfile.value.id === 'cadeira_rodas'
+  wheelchair: selectedProfile.value.id === 'cadeira_rodas',
+  profile: selectedProfile.value.id,
+  powerKey: powerSheetKey(selectedGender.value, selectedProfile.value)
+}));
+
+/** polaroide do power-up: personagem não binário do mesmo perfil, no tom de pele escolhido */
+const powerPhotoRef = ref<HTMLCanvasElement | null>(null);
+const POWER_PHOTO_GENDER = MULTEI_RUN_GENDERS.find((g) => g.id === 'neutro')!;
+const powerPhotoLook = computed<CharacterLook>(() => ({
+  sheetKey: characterSheetKey(POWER_PHOTO_GENDER, selectedProfile.value),
+  skin: selectedSkin.value.color,
+  shirt: POWER_PHOTO_GENDER.shirt,
+  wheelchair: selectedProfile.value.id === 'cadeira_rodas',
+  profile: selectedProfile.value.id,
+  powerKey: powerSheetKey(POWER_PHOTO_GENDER, selectedProfile.value)
 }));
 
 const HERO_LOOK: CharacterLook = {
@@ -720,6 +795,7 @@ const endGame = (victory: boolean) => {
   finalStats.correct = s.correctReports;
   finalStats.total = s.totalReports;
   audio?.setSpecial(false);
+  paintReward(badgeCanvasRef.value, finalBadge.value);
   copyFeedback.value = '';
   syncHud(true);
 
@@ -752,7 +828,11 @@ const engine = createRunEngine({
     sfx: (name) => audio?.playSfx(name),
     toast: (msg) => showToast(msg),
     gameOver: (victory) => endGame(victory),
-    special: (active) => audio?.setSpecial(active)
+    special: (active) => audio?.setSpecial(active),
+    power: (active) => {
+      audio?.setPower(active);
+      if (active) paintReward(rocketCanvasRef.value, 5);
+    }
   }
 });
 
@@ -772,6 +852,14 @@ const syncHud = (force = false) => {
   if (force || hud.trafCount !== s.trafCount) hud.trafCount = s.trafCount;
   if (force || hud.streak !== s.streak) hud.streak = s.streak;
   if (force || hud.special !== Boolean(s.special)) hud.special = Boolean(s.special);
+  const powerLeft = s.power ? Math.max(1, Math.ceil(s.power.t)) : 0;
+  if (force || hud.power !== powerLeft) hud.power = powerLeft;
+  const introLeft = s.powerIntro ? Math.max(1, Math.ceil(s.powerIntro.t)) : 0;
+  if (introLeft && !hud.powerIntro) {
+    toastVisible.value = false;
+    srAnnouncement.value = `Jogo pausado. ${POWER_NAMES[selectedProfile.value.id]} ${POWER_TIPS[selectedProfile.value.id]}`;
+  }
+  if (force || hud.powerIntro !== introLeft) hud.powerIntro = introLeft;
   if (currentLane.value !== s.lane) currentLane.value = s.lane;
 };
 
@@ -833,6 +921,10 @@ const tick = (now: number) => {
   if (isGameScreenVisible.value) {
     const ctx = prepareCanvas(gameCanvasRef.value, sceneW.value, SCENE_H);
     if (ctx) renderMulteiRun(ctx, engine.state, look.value);
+    if (hud.powerIntro > 0) {
+      const photo = powerPhotoRef.value?.getContext('2d');
+      if (photo) renderPowerPhoto(photo, powerPhotoLook.value, prefersReducedMotion() ? 0 : animClock);
+    }
   } else if (gameMode.value === 'HOME') {
     if (!prefersReducedMotion()) demoEngine.update(dt);
     const ctx = prepareCanvas(heroCanvasRef.value, sceneW.value, SCENE_H);
@@ -901,7 +993,10 @@ const handleConfirmCharacter = async () => {
     const results = await Promise.all([
       preloadSprites(CORE_SPRITE_KEYS),
       loadSprite(look.value.sheetKey),
-      loadSprite(NPC_SHEET_KEY)
+      loadSprite(NPC_SHEET_KEY),
+      look.value.powerKey ? loadSprite(look.value.powerKey) : null,
+      loadSprite(powerPhotoLook.value.sheetKey),
+      powerPhotoLook.value.powerKey ? loadSprite(powerPhotoLook.value.powerKey) : null
     ]);
     const core = results[0];
     if (core.some((img) => !img) || !results[1]) {
@@ -1001,8 +1096,11 @@ const dismissRotateHint = () => {
 const SHARE_IMAGE_URL = '/images/multei/game/compartilhar-multei-run.webp';
 
 let shareFile: File | null = null;
+/** mesma imagem em PNG: único formato aceito pela área de transferência */
+let sharePng: Blob | null = null;
 const prepareShareImage = () => {
   shareFile = null;
+  sharePng = null;
   if (typeof document === 'undefined') return;
   buildShareImage()
     .then((f) => {
@@ -1037,8 +1135,12 @@ const buildShareImage = async (): Promise<File | null> => {
   const lw = ctx.measureText(label).width;
   ctx.font = font(800, 54);
   const sw = ctx.measureText(score).width;
-  const boxW = Math.max(lw, sw) + 64;
-  const boxH = 136;
+  ctx.font = font(700, 26);
+  const tw = ctx.measureText(finalTitle.value).width;
+  const badge = 120;
+  const textW = Math.max(lw, sw, tw);
+  const boxW = badge + 28 + textW + 64;
+  const boxH = 184;
   const x = canvas.width - boxW - 40;
   const y = 40;
   ctx.fillStyle = 'rgba(30, 27, 36, 0.25)';
@@ -1056,10 +1158,15 @@ const buildShareImage = async (): Promise<File | null> => {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.font = font(700, 30);
-  ctx.fillText(label, x + boxW / 2, y + 50);
+  const textX = x + 32 + badge + 28 + textW / 2;
+  drawReward(ctx, finalBadge.value, x + 32, y + (boxH - badge) / 2, badge);
+  ctx.fillText(label, textX, y + 50);
   ctx.font = font(800, 54);
-  ctx.fillText(score, x + boxW / 2, y + 108);
+  ctx.fillText(score, textX, y + 108);
+  ctx.font = font(700, 26);
+  ctx.fillText(finalTitle.value, textX, y + 152);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86));
+  sharePng = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   return blob ? new File([blob], 'multei-run-resultado.jpg', { type: 'image/jpeg' }) : null;
 };
 
@@ -1093,6 +1200,21 @@ const handleShareResult = async () => {
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') return;
   }
+  // Sem menu de compartilhar: copia imagem e texto juntos (cada app cola o formato que aceita)
+  try {
+    if (typeof navigator !== 'undefined' && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      if (!sharePng) await buildShareImage();
+      if (sharePng) {
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'image/png': sharePng, 'text/plain': new Blob([text], { type: 'text/plain' }) })
+        ]);
+        copyFeedback.value = 'Imagem e texto copiados! Agora é só colar.';
+        return;
+      }
+    }
+  } catch {
+    // navegador recusou a imagem: segue copiando só o texto
+  }
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
@@ -1107,7 +1229,7 @@ const handleShareResult = async () => {
       document.execCommand('copy');
       document.body.removeChild(ta);
     }
-    copyFeedback.value = 'Resultado copiado! Agora é só colar e compartilhar.';
+    copyFeedback.value = 'Texto copiado! Agora é só colar e compartilhar.';
   } catch {
     copyFeedback.value = text;
   }
@@ -1786,6 +1908,146 @@ p {
   color: var(--mr-purple-dark);
 }
 
+.power-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(30, 27, 36, 0.62);
+  cursor: pointer;
+}
+
+.power-polaroid {
+  width: min(236px, 78%);
+  max-height: 98%;
+  padding: 8px 8px 9px;
+  background: #fbf8ee;
+  border-radius: 4px;
+  box-shadow: 0 14px 34px -8px rgba(30, 27, 36, 0.7);
+  transform: rotate(-1.5deg);
+  text-align: center;
+  color: var(--mr-text);
+}
+
+.power-photo {
+  display: block;
+  width: 100%;
+  height: 118px;
+  object-fit: cover;
+}
+
+.power-title {
+  margin: 6px 0 0;
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1.2;
+  color: var(--mr-purple);
+}
+
+.power-tip {
+  margin: 2px 0 6px;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  color: var(--mr-text);
+  text-wrap: balance;
+}
+
+.power-go {
+  min-height: 32px;
+  padding: 4px 16px;
+  border: none;
+  border-radius: 999px;
+  background: var(--mr-purple);
+  color: var(--mr-white);
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+@media (min-width: 760px) and (min-height: 600px) {
+  .power-polaroid {
+    width: 340px;
+    padding: 14px 14px 16px;
+  }
+
+  .power-photo {
+    height: 220px;
+  }
+
+  .power-title {
+    margin-top: 10px;
+    font-size: 1.3rem;
+  }
+
+  .power-tip {
+    margin: 4px 0 12px;
+    font-size: 1rem;
+  }
+
+  .power-go {
+    min-height: 40px;
+    font-size: 0.95rem;
+  }
+}
+
+.mr-photo-enter-active,
+.mr-photo-leave-active {
+  transition: opacity 0.22s ease;
+}
+
+.mr-photo-enter-active .power-polaroid {
+  animation: mr-photo-drop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mr-photo-enter-from,
+.mr-photo-leave-to {
+  opacity: 0;
+}
+
+@keyframes mr-photo-drop {
+  from { transform: translateY(-36px) rotate(7deg) scale(1.12); }
+  to { transform: rotate(-1.5deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mr-photo-enter-active .power-polaroid {
+    animation: none;
+  }
+}
+
+.hud-power {
+  gap: 4px;
+  background: var(--mr-purple);
+  color: var(--mr-white);
+  font-weight: 800;
+  animation: mr-combo-bump 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.hud-rocket {
+  width: 20px;
+  height: 20px;
+}
+
+.hud-power.is-ending {
+  background: var(--mr-red);
+  animation: mr-power-end 0.4s ease-in-out infinite alternate;
+}
+
+@keyframes mr-power-end {
+  from { transform: scale(1); }
+  to { transform: scale(1.1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-power,
+  .hud-power.is-ending {
+    animation: none;
+  }
+}
+
 .hud-combo {
   gap: 5px;
   color: var(--mr-purple);
@@ -2296,21 +2558,32 @@ p {
   margin: 10px auto 0;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: var(--mr-purple);
-  color: var(--mr-white);
+  gap: 12px;
+  padding: 8px 18px 8px 12px;
+  border-radius: 16px;
+  background: var(--mr-lilac);
+  color: var(--mr-purple-dark);
   font-weight: 800;
-  font-size: 0.95rem;
+  font-size: 1rem;
+  text-align: left;
+}
+
+.end-rank p {
+  margin: 0;
+  color: inherit;
+}
+
+.end-badge {
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
 }
 
 .end-rank-label {
+  display: block;
   font-weight: 600;
-  font-size: 0.74rem;
-  color: var(--mr-gold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 0.8rem;
+  color: var(--mr-muted);
 }
 
 @media (max-width: 520px) {

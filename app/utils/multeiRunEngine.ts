@@ -6,24 +6,39 @@
 import type { MulteiRunSfxName } from './multeiRunAudio';
 import { getFrame } from './multeiRunAssets';
 import {
+  AUTO_POWER_PROFILES,
   BASE_SPEED,
   BUTTERFLY_HITS,
   COMBO_MAX,
   COMBO_STEP,
   EXTRA_LIFE_EVERY,
+  FAST_POWER_PROFILES,
   MAX_LIVES,
+  OBSTACLE_FADE_IN,
+  OBSTACLE_FADE_OUT,
   PERFECT_BONUS,
   PERFECT_DISTANCE,
   PERFECT_TOLERANCE,
   POLAROID_FADE,
   POLAROID_SECONDS,
+  POWER_ANTICIPATION,
+  POWER_CLOCK_RATE,
+  POWER_INTRO_MIN,
+  POWER_INTRO_SECONDS,
+  POWER_NAMES,
+  POWER_SECONDS,
   REPORT_STOP_SECONDS,
+  ROCKET_COOLDOWN,
+  ROCKET_HITS,
   CURB_BLOCKED_PROFILES,
   ROUND_SECONDS,
   SLOW_REPORT_PROFILES,
+  SLOW_REPORT_SECONDS,
   SPECIAL_CLOCK_RATE,
   SPECIAL_ITEM_BASE,
   SPECIAL_ITEM_BONUS_MULT,
+  SPECIAL_ITEM_TIME,
+  SPECIAL_ITEM_TIME_BELOW,
   SPECIAL_SECONDS,
   STREET_PARALLAX,
   type CollectibleKind,
@@ -42,6 +57,8 @@ export interface EngineHooks {
   gameOver: (victory: boolean) => void;
   /** Modo Especial ligou/desligou (troca de música) */
   special?: (active: boolean) => void;
+  /** power-up do personagem ligou/desligou (troca de música) */
+  power?: (active: boolean) => void;
 }
 
 export interface EngineOptions {
@@ -57,6 +74,14 @@ const CROSSWALK_ROAD_W = 112;
 const PARKED_SLOT_W = 122;
 const REPORT_RANGE_BACK = 18;
 const REPORT_RANGE_AHEAD = 160;
+
+/** De onde sai o feixe da foto em cada equipamento (deslocamento x do personagem, y na faixa do piso tátil) */
+const POWER_BEAM: Partial<Record<MulteiRunProfileId, [number, number]>> = {
+  nanismo: [16, 178],
+  baixa_visao: [8, 226],
+  braco_sem: [24, 184],
+  braco_com: [18, 182]
+};
 
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 
@@ -170,7 +195,16 @@ export function createInitialState(sceneW: number, playerX: number): MulteiRunSt
     butterfly: null,
     butterflyRespawnIn: 0,
     special: null,
+    rocketProgress: 0,
+    rocket: null,
+    rocketCooldown: 0,
+    power: null,
+    powerIntro: null,
+    powerIntroShown: false,
+    palm: 0,
+    sparks: [],
     collectibles: [],
+    ghosts: [],
     polaroid: null,
     polaroidShown: false,
     pending: null,
@@ -285,19 +319,40 @@ export function createRunEngine(options: EngineOptions) {
     state.streak = 0;
     state.butterflyProgress = 0;
     fadeButterfly();
+    // o foguete também some, e a espera de 30 s é cancelada: são precisos mais 12 acertos
+    state.rocketProgress = 0;
+    state.rocketCooldown = 0;
+    if (state.rocket && state.rocket.fade === null) state.rocket.fade = 0.4;
   };
 
-  const spawnButterfly = (chance: 1 | 2) => {
-    // nunca sobre um obstáculo da faixa do piso tátil
+  /** posição fora da tela que não fica sobre um obstáculo da faixa */
+  const freePickupX = (lane: LaneIndex) => {
     let x = state.sceneW + 20;
     for (let guard = 0; guard < 8; guard++) {
       const blocking = state.ground.find(
-        (o) => (o.lane === 0 || o.lane === 'both') && x + 16 > o.x - 10 && x - 16 < o.x + o.w + 10
+        (o) => (o.lane === lane || o.lane === 'both') && x + 16 > o.x - 10 && x - 16 < o.x + o.w + 10
       );
       if (!blocking) break;
       x = blocking.x + blocking.w + 30;
     }
-    state.butterfly = { x, chance, fade: null };
+    return x;
+  };
+
+  const spawnButterfly = (chance: 1 | 2) => {
+    state.butterfly = { x: freePickupX(0), chance, fade: null };
+  };
+
+  /** Foguete (12 acertos) antes da borboleta (6); nunca os dois juntos nem durante especial ou power-up */
+  const trySpawnPickups = () => {
+    if (state.special || state.power || state.rocket || state.butterfly) return;
+    if (state.rocketProgress >= ROCKET_HITS && state.rocketCooldown <= 0) {
+      const lane: LaneIndex = Math.random() < 0.5 ? 0 : 1;
+      state.rocket = { x: freePickupX(lane), lane, fade: null };
+      opts.hooks.toast('🚀 Pegue o foguete!');
+    } else if (state.butterflyProgress >= BUTTERFLY_HITS && state.butterflyRespawnIn <= 0) {
+      spawnButterfly(1);
+      opts.hooks.toast('🦋 Pegue a borboleta no piso tátil!');
+    }
   };
 
   /** Acerto: denúncia correta ou Respeito Confirmado */
@@ -313,10 +368,7 @@ export function createRunEngine(options: EngineOptions) {
     }
     if (!state.special) {
       state.butterflyProgress += 1;
-      if (state.butterflyProgress >= BUTTERFLY_HITS && !state.butterfly && state.butterflyRespawnIn <= 0) {
-        spawnButterfly(1);
-        opts.hooks.toast('🦋 Pegue a borboleta no piso tátil!');
-      }
+      if (!state.power) state.rocketProgress += 1;
     }
   };
 
@@ -405,7 +457,9 @@ export function createRunEngine(options: EngineOptions) {
       hasRamp: type === 'crosswalk' ? Boolean(p.hasRamp) : undefined,
       speed: type === 'rider' ? rand(38, 55) : undefined,
       // Selos de Acessibilidade: pegadas na faixa segura em ~30% dos obstáculos de uma faixa só
-      trail: (lane === 0 || lane === 1) && type !== 'rider' && type !== 'person' && Math.random() < 0.3
+      trail: (lane === 0 || lane === 1) && type !== 'rider' && type !== 'person' && Math.random() < 0.3,
+      // o 1º obstáculo depois do Modo Especial nasce fora da tela e entra com fade in
+      fadeIn: state.special ? OBSTACLE_FADE_IN : undefined
     };
     state.ground.push(ob);
     if (type === 'crosswalk') clearParkedOverCrosswalks();
@@ -554,6 +608,8 @@ export function createRunEngine(options: EngineOptions) {
     const cross = crosswalkUnderPlayer();
     if (cross && !cross.hasRamp && !cross.fixed) speed *= 0.7;
     state.curbDrop = curbDropAt(state.playerX);
+    // power-up: velocidade cheia e constante, inclusive em rampa e escada (os bloqueios continuam)
+    if (state.power && FAST_POWER_PROFILES.includes(p)) return BASE_SPEED;
     return speed;
   };
 
@@ -564,7 +620,8 @@ export function createRunEngine(options: EngineOptions) {
    *  (linha de cima, junto da rua) e buracos/obstáculos da mesma linha. Itens da calçada inteira valem nas duas. */
   const reachable = (lane: LaneIndex | 'both') => lane === 'both' || lane === currentLane();
 
-  const findTarget = (): MulteiRunState['reportTarget'] | 'person' | 'other-lane' | 'bin-off' | null => {
+  /** skipWrong: ignora alvos que não são denúncia (foco total da deficiência oculta) */
+  const findTarget = (skipWrong = false): MulteiRunState['reportTarget'] | 'person' | 'other-lane' | 'bin-off' | null => {
     const px = state.playerX;
     let otherLane = false;
     let binOffTactile = false;
@@ -582,6 +639,7 @@ export function createRunEngine(options: EngineOptions) {
       }
       if (ob.fixed || ob.hit) continue;
       if (ob.type === 'crosswalk' && ob.hasRamp) continue;
+      if (skipWrong && ob.type === 'bridge_ramp') continue;
       // lixeira só é denúncia quando está em cima do piso tátil; na faixa do meio-fio, só contornar
       if (ob.type === 'bin' && ob.lane !== 0) {
         binOffTactile = true;
@@ -605,6 +663,7 @@ export function createRunEngine(options: EngineOptions) {
 
     for (const slot of state.parked) {
       if (!slot.pcd || slot.car === null || slot.reported) continue;
+      if (skipWrong && slot.credential) continue;
       const center = slot.x + slot.w / 2;
       const d = center - px;
       if (d < -REPORT_RANGE_BACK - 30 || d > REPORT_RANGE_AHEAD) continue;
@@ -636,7 +695,9 @@ export function createRunEngine(options: EngineOptions) {
 
   /** Foto Perfeita: o personagem está sobre a câmera do chão desta barreira */
   const isPerfectShot = (ob: GroundObstacle) =>
-    isDenunciavel(ob) && !ob.hit && Math.abs(sweetSpotX(ob) - state.playerX) <= PERFECT_TOLERANCE;
+    isDenunciavel(ob) &&
+    !ob.hit &&
+    Math.abs(sweetSpotX(ob) - state.playerX) <= PERFECT_TOLERANCE * (state.power && opts.profile === 'braco_com' ? 2 : 1);
 
   /** Pontos da denúncia correta: (base + Foto Perfeita) × multiplicador; o acerto entra antes, então o
    *  3º acerto seguido já vale 2x */
@@ -658,9 +719,12 @@ export function createRunEngine(options: EngineOptions) {
   const completeReport = (target: NonNullable<MulteiRunState['reportTarget']>, perfect = false) => {
     const center = targetCenter(target);
     if (!center) return;
-    state.reportPose = REPORT_STOP_SECONDS;
+    // no power-up ninguém para: sem pose parada, e o feixe sai do equipamento
+    const [ox, oy] = state.power ? (POWER_BEAM[opts.profile] ?? [10, 196]) : [10, 196];
+    state.reportPose = state.power ? 0 : REPORT_STOP_SECONDS;
+    if (state.power && opts.profile === 'braco_com') state.palm = 0.28;
     if (!opts.reducedMotion) {
-      state.beams.push({ fromX: state.playerX + 10, fromY: 196, toX: center.x, toY: center.y, life: 0.28 });
+      state.beams.push({ fromX: state.playerX + ox, fromY: oy + (state.power ? state.laneT * 22 : 0), toX: center.x, toY: center.y, life: 0.28 });
       state.flash = 0.25;
     }
 
@@ -718,6 +782,10 @@ export function createRunEngine(options: EngineOptions) {
   let pendingPerfect = false;
 
   const report = () => {
+    if (state.powerIntro) {
+      skipPowerIntro();
+      return;
+    }
     if (opts.demo || over || state.polaroid) return;
     if (state.reportPending > 0) return;
     if (state.special) {
@@ -725,7 +793,7 @@ export function createRunEngine(options: EngineOptions) {
       opts.hooks.toast('✨ Calçada perfeita: colete os itens!');
       return;
     }
-    const target = findTarget();
+    const target = findTarget(Boolean(state.power) && opts.profile === 'deficiencia_oculta');
     if (!target) {
       opts.hooks.sfx('click');
       opts.hooks.toast('🔍 Nada para denunciar aqui.');
@@ -752,8 +820,8 @@ export function createRunEngine(options: EngineOptions) {
       const ob = state.ground.find((o) => o.id === target.id);
       perfect = Boolean(ob && isPerfectShot(ob));
     }
-    if (SLOW_REPORT_PROFILES.includes(opts.profile)) {
-      state.reportPending = 0.5;
+    if (!state.power && SLOW_REPORT_PROFILES.includes(opts.profile)) {
+      state.reportPending = SLOW_REPORT_SECONDS;
       state.reportTarget = target;
       pendingPerfect = perfect;
       opts.hooks.sfx('click');
@@ -770,7 +838,7 @@ export function createRunEngine(options: EngineOptions) {
     );
 
   const setLane = (lane: LaneIndex) => {
-    if (opts.demo || over || state.polaroid) return;
+    if (opts.demo || over || state.polaroid || state.powerIntro) return;
     if (state.lane === lane) return;
     if (lane === 0 && holePassage()) {
       opts.hooks.toast('🪵 Siga pela tábua embaixo.');
@@ -783,10 +851,16 @@ export function createRunEngine(options: EngineOptions) {
   // -------------------------------------------------------------------------
   // Modo Especial
   // -------------------------------------------------------------------------
-  /** Remove os obstáculos à frente (o que está sob o personagem fica, para não teleportar) */
+  /** Remove os obstáculos à frente (o que está sob o personagem fica, para não teleportar);
+   *  eles somem em fade out sem interagir mais */
   const clearObstaclesAhead = () => {
     const front = state.playerX + PLAYER_HALF + 4;
-    state.ground = state.ground.filter((o) => o.x <= front);
+    const keep: GroundObstacle[] = [];
+    for (const o of state.ground) {
+      if (o.x <= front) keep.push(o);
+      else if (o.x < state.sceneW + 20) state.ghosts.push({ ...o, fadeOut: OBSTACLE_FADE_OUT });
+    }
+    state.ground = keep;
     state.pending = null;
     state.spawnIn = Number.POSITIVE_INFINITY;
     for (const slot of state.parked) {
@@ -802,6 +876,19 @@ export function createRunEngine(options: EngineOptions) {
     state.butterflyRespawnIn = 0;
     state.special = { t: SPECIAL_SECONDS, elapsed: 0, spawnIn: 40, heartSpawned: Math.random() > 0.7 };
     clearObstaclesAhead();
+    // os primeiros itens já aparecem dentro da tela, logo à frente do personagem
+    const firstLane: LaneIndex = currentLane() === 0 ? 1 : 0;
+    [80, 140, 200].forEach((off, i) => {
+      const x = state.playerX + off;
+      if (x > state.sceneW - 10) return;
+      state.collectibles.push({
+        x,
+        lane: (i % 2 === 0 ? firstLane : firstLane === 0 ? 1 : 0) as LaneIndex,
+        kind: (Math.floor(Math.random() * 3) as 0 | 1 | 2),
+        collected: false,
+        fade: null
+      });
+    });
     opts.hooks.sfx('bonus');
     opts.hooks.special?.(true);
     opts.hooks.toast('✨ Modo Especial! Colete os itens.');
@@ -814,6 +901,89 @@ export function createRunEngine(options: EngineOptions) {
     for (const c of state.collectibles) if (!c.collected && c.fade === null) c.fade = 0.4;
     if (!Number.isFinite(state.spawnIn)) state.spawnIn = 40;
     opts.hooks.special?.(false);
+  };
+
+  // -------------------------------------------------------------------------
+  // Power-up do personagem
+  // -------------------------------------------------------------------------
+  const burst = (count: number, power: number) => {
+    if (opts.reducedMotion) return;
+    const colors = ['#F4B400', '#FFDE6E', '#86007D', '#B846B0', '#FFFFFF'];
+    const y = 200 + state.laneT * 22;
+    for (let i = 0; i < count; i++) {
+      const a = rand(0, Math.PI * 2);
+      const v = rand(0.4, 1) * power;
+      const max = rand(0.35, 0.8);
+      state.sparks.push({
+        x: state.playerX,
+        y,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v - 25,
+        life: max,
+        max,
+        color: colors[i % colors.length]!,
+        size: Math.random() < 0.35 ? 3 : 2
+      });
+    }
+  };
+
+  const startPower = () => {
+    state.rocket = null;
+    state.rocketProgress = 0;
+    state.rocketCooldown = 0;
+    state.reportPose = 0;
+    state.power = { t: POWER_SECONDS, elapsed: 0, reduced: opts.reducedMotion };
+    opts.hooks.sfx('powerup');
+    opts.hooks.power?.(true);
+    opts.hooks.toast(`🚀 ${POWER_NAMES[opts.profile]}`);
+  };
+
+  /** 1º foguete da partida: a polaroide explica o power-up e só depois ele começa */
+  const collectRocket = () => {
+    if (state.powerIntroShown) {
+      startPower();
+      return;
+    }
+    state.powerIntroShown = true;
+    state.rocket = null;
+    state.powerIntro = { t: POWER_INTRO_SECONDS };
+    opts.hooks.sfx('reportTraf');
+  };
+
+  /** Pula a polaroide (ignora o toque que já vinha no ritmo do jogo) */
+  const skipPowerIntro = () => {
+    if (!state.powerIntro || POWER_INTRO_SECONDS - state.powerIntro.t < POWER_INTRO_MIN) return;
+    state.powerIntro = null;
+    startPower();
+  };
+
+  const endPower = () => {
+    state.power = null;
+    state.palm = 0;
+    burst(14, 60);
+    opts.hooks.sfx('powerdown');
+    opts.hooks.power?.(false);
+  };
+
+  /** Registro automático no ponto ideal: só alvos corretos, vários de uma vez */
+  const autoCapture = () => {
+    const anyLane = opts.profile === 'nanismo';
+    const targets: Array<[NonNullable<MulteiRunState['reportTarget']>, boolean]> = [];
+    for (const ob of state.ground) {
+      if (!isDenunciavel(ob) || ob.hit || ob.missed) continue;
+      if (!anyLane && !reachable(ob.lane)) continue;
+      const perfect = isPerfectShot(ob);
+      // barreira que já está travando a passagem é liberada na hora
+      const gap = contactX(ob) - (state.playerX + PLAYER_HALF);
+      const blocking = gap <= 0 && gap > -6 && blocksProfile(ob);
+      if (perfect || blocking) targets.push([{ kind: 'ground', id: ob.id }, perfect]);
+    }
+    for (const slot of state.parked) {
+      if (!slot.pcd || slot.car === null || slot.reported || slot.credential) continue;
+      if (!anyLane && currentLane() !== 0) continue;
+      if (Math.abs(slot.x + slot.w / 2 - state.playerX) <= PERFECT_TOLERANCE) targets.push([{ kind: 'parked', id: slot.id }, false]);
+    }
+    for (const [target, perfect] of targets) completeReport(target, perfect);
   };
 
   const collectItem = (kind: CollectibleKind) => {
@@ -832,7 +1002,9 @@ export function createRunEngine(options: EngineOptions) {
     const pts = SPECIAL_ITEM_BASE * comboMultiplier(state.streak) * SPECIAL_ITEM_BONUS_MULT;
     addScore(pts);
     opts.hooks.sfx('reportMob');
-    addPopup(state.playerX, `+${pts}`, '#86007D');
+    const extraTime = state.timeLeft < SPECIAL_ITEM_TIME_BELOW;
+    if (extraTime) state.timeLeft += SPECIAL_ITEM_TIME;
+    addPopup(state.playerX, extraTime ? `+${pts} • +${SPECIAL_ITEM_TIME}s` : `+${pts}`, extraTime ? '#16A34A' : '#86007D');
   };
 
   // -------------------------------------------------------------------------
@@ -850,8 +1022,17 @@ export function createRunEngine(options: EngineOptions) {
       return;
     }
 
+    if (s.powerIntro) {
+      s.powerIntro.t -= dt;
+      if (s.powerIntro.t <= 0) {
+        s.powerIntro = null;
+        startPower();
+      }
+      return;
+    }
+
     if (!opts.demo) {
-      s.timeLeft -= dt * (s.special ? SPECIAL_CLOCK_RATE : 1);
+      s.timeLeft -= dt * (s.special ? SPECIAL_CLOCK_RATE : s.power ? POWER_CLOCK_RATE : 1);
       if (s.timeLeft <= 0) {
         s.timeLeft = 0;
         over = true;
@@ -866,6 +1047,28 @@ export function createRunEngine(options: EngineOptions) {
       // ~1,5 s antes do fim o próximo obstáculo já é preparado fora da tela
       if (s.special.t <= 1.5 && !Number.isFinite(s.spawnIn)) s.spawnIn = 0;
       if (s.special.t <= 0) endSpecial();
+    }
+
+    if (s.power) {
+      const before = s.power.elapsed;
+      s.power.t -= dt;
+      s.power.elapsed += dt;
+      // fim da antecipação: o equipamento surge com faíscas e clarão
+      if (before < POWER_ANTICIPATION && s.power.elapsed >= POWER_ANTICIPATION) {
+        burst(28, 120);
+        if (!opts.reducedMotion) s.flash = 0.6;
+      }
+      if (s.power.t <= 0) endPower();
+    }
+    s.palm = Math.max(0, s.palm - dt);
+    for (let i = s.sparks.length - 1; i >= 0; i--) {
+      const p = s.sparks[i]!;
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 160 * dt;
+      p.vx *= 1 - 1.6 * dt;
+      if (p.life <= 0) s.sparks.splice(i, 1);
     }
 
     s.invuln = Math.max(0, s.invuln - dt);
@@ -913,7 +1116,7 @@ export function createRunEngine(options: EngineOptions) {
       }
     }
     // parar para registrar: a cena congela enquanto a pessoa fotografa (o tempo continua correndo)
-    if (!opts.demo && (s.reportPose > 0 || s.reportPending > 0)) move = 0;
+    if (!opts.demo && !s.power && (s.reportPose > 0 || s.reportPending > 0)) move = 0;
     if (opts.demo) move = BASE_SPEED * 0.55;
 
     const dx = move * dt;
@@ -941,8 +1144,15 @@ export function createRunEngine(options: EngineOptions) {
     }
 
     const lane = currentLane();
+    for (let i = s.ghosts.length - 1; i >= 0; i--) {
+      const g = s.ghosts[i]!;
+      g.x -= dx;
+      g.fadeOut = (g.fadeOut ?? 0) - dt;
+      if (g.fadeOut <= 0) s.ghosts.splice(i, 1);
+    }
     for (let i = s.ground.length - 1; i >= 0; i--) {
       const ob = s.ground[i]!;
+      if (ob.fadeIn && ob.fadeIn > 0) ob.fadeIn = Math.max(0, ob.fadeIn - dt);
       ob.x -= dx + (ob.type === 'rider' && !opts.demo ? (ob.speed ?? 45) * riderBoost() * dt : 0);
       if (ob.fixAnim && ob.fixAnim > 0) ob.fixAnim = Math.max(0, ob.fixAnim - dt);
 
@@ -963,7 +1173,7 @@ export function createRunEngine(options: EngineOptions) {
         } else if (ob.type === 'tactile' && opts.profile === 'baixa_visao') {
           ob.hit = true;
           takeDamage('💥 Piso quebrado: perdeu a guia!');
-        } else if (ob.type === 'tactile' && opts.profile === 'muleta') {
+        } else if (ob.type === 'tactile' && opts.profile === 'muleta' && !s.power) {
           ob.hit = true;
           takeDamage('💥 A muleta escorregou no piso!');
         }
@@ -972,9 +1182,10 @@ export function createRunEngine(options: EngineOptions) {
       // Barreira perdida: passou do alcance de denúncia sem registro (qualquer faixa)
       if (!opts.demo && !ob.missed && ob.x + ob.w < s.playerX - REPORT_RANGE_BACK && isDenunciavel(ob)) {
         ob.missed = true;
-        if (s.special) continue;
-        resetCombo();
-        if (!ob.hit) {
+        // no power-up, quem registra manualmente anda sem parar: barreira perdida não zera o combo
+        const forgiven = Boolean(s.special) || (Boolean(s.power) && !AUTO_POWER_PROFILES.includes(opts.profile));
+        if (!forgiven) resetCombo();
+        if (!forgiven && !ob.hit) {
           opts.hooks.toast('⚠ Barreira perdida!');
           addPopup(s.playerX, 'Combo x1', '#D92D20');
         }
@@ -996,7 +1207,7 @@ export function createRunEngine(options: EngineOptions) {
           if (slot.credential) {
             addHit();
             addPopup(slot.x + slot.w / 2 + 20, 'Respeito ✓', '#0F766E');
-          } else {
+          } else if (!s.power || AUTO_POWER_PROFILES.includes(opts.profile)) {
             resetCombo();
             opts.hooks.toast('⚠ Infração perdida!');
             addPopup(s.playerX, 'Combo x1', '#D92D20');
@@ -1025,8 +1236,27 @@ export function createRunEngine(options: EngineOptions) {
       if (car.x > s.sceneW + 40) s.traffic.splice(i, 1);
     }
 
+    if (!opts.demo && s.power && AUTO_POWER_PROFILES.includes(opts.profile)) autoCapture();
+
+    // Foguete: libera o power-up do personagem
+    if (s.rocketCooldown > 0) s.rocketCooldown = Math.max(0, s.rocketCooldown - dt);
+    if (!opts.demo) trySpawnPickups();
+    const rk = s.rocket;
+    if (rk) {
+      rk.x -= dx;
+      if (rk.fade !== null) {
+        rk.fade -= dt;
+        if (rk.fade <= 0) s.rocket = null;
+      } else if (lane === rk.lane && Math.abs(rk.x - s.playerX) < 16) {
+        collectRocket();
+      } else if (rk.x < s.playerX - 30) {
+        rk.fade = 0.4;
+        s.rocketCooldown = ROCKET_COOLDOWN;
+      }
+    }
+
     // Borboleta: coletável no piso tátil
-    if (s.butterflyRespawnIn > 0) {
+    if (s.butterflyRespawnIn > 0 && !s.power && !s.rocket) {
       s.butterflyRespawnIn -= dt;
       if (s.butterflyRespawnIn <= 0 && !s.butterfly && !s.special) spawnButterfly(2);
     }
@@ -1128,6 +1358,7 @@ export function createRunEngine(options: EngineOptions) {
     setOptions,
     setLane,
     report,
+    skipPowerIntro,
     update
   };
 }

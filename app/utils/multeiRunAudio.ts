@@ -16,6 +16,9 @@ export type MulteiRunSfxName =
   | 'hit'
   | 'bonus'
   | 'win'
+  /** pegou o foguete / fim do power-up */
+  | 'powerup'
+  | 'powerdown'
   /** fim de partida por tempo: vinheta de "acabou!" */
   | 'finish'
   /** fim de partida por vidas */
@@ -30,6 +33,8 @@ export interface MulteiRunAudioController {
   setSfxEnabled: (enabled: boolean) => void;
   /** liga/desliga o tema animado do Modo Especial (troca no próximo tempo, com crossfade curto) */
   setSpecial: (active: boolean) => void;
+  /** liga/desliga o tema de ação do power-up */
+  setPower: (active: boolean) => void;
   dispose: () => void;
 }
 
@@ -78,6 +83,19 @@ const SPECIAL_MELODY: readonly number[] = [
   89, 0, 88, 86, 84, 0, 81, 0, 84, 86, 88, 0, 91, 0, 96, 0
 ];
 const SPECIAL_ROOTS: readonly number[] = [48, 43, 45, 41];
+// ---------------------------------------------------------------------------
+// Tema de ação do power-up: Lá menor (relativo de Dó), 168 bpm, vi–IV–I–V, baixo galopante
+// ---------------------------------------------------------------------------
+const POWER_BPM = 168;
+const POWER_STEP = 60 / POWER_BPM / 4;
+// prettier-ignore
+const POWER_MELODY: readonly number[] = [
+  81, 81, 0, 81, 0, 84, 0, 88, 0, 86, 84, 0, 83, 0, 84, 0,
+  81, 81, 0, 81, 0, 84, 0, 89, 0, 88, 84, 0, 81, 0, 84, 0,
+  84, 84, 0, 84, 0, 88, 0, 91, 0, 88, 86, 0, 84, 0, 88, 0,
+  86, 86, 0, 86, 0, 91, 0, 95, 93, 91, 90, 91, 0, 88, 86, 83
+];
+const POWER_ROOTS: readonly number[] = [45, 41, 48, 43];
 const SPECIAL_KICK = new Set([0, 4, 8, 12]);
 const SPECIAL_SNARE = new Set([4, 12]);
 
@@ -96,9 +114,11 @@ export function createMulteiRunAudio(options: { shouldPauseMusic?: () => boolean
   let nextTime = 0;
   let step = 0;
   let specialStep = 0;
+  let powerStep = 0;
   /** modo tocando agora e modo pedido (a troca acontece no próximo tempo) */
-  let mode: 'normal' | 'special' = 'normal';
-  let wantMode: 'normal' | 'special' = 'normal';
+  type MusicMode = 'normal' | 'special' | 'power';
+  let mode: MusicMode = 'normal';
+  let wantMode: MusicMode = 'normal';
 
   // -------------------------------------------------------------------------
   // Grafo de áudio
@@ -292,10 +312,11 @@ export function createMulteiRunAudio(options: { shouldPauseMusic?: () => boolean
     if (!ctx || disposed) return;
     while (nextTime < ctx.currentTime + 0.12) {
       // troca de tema só na cabeça do tempo, com um mergulho curto de volume (crossfade)
-      const onBeat = mode === 'normal' ? step % 4 === 0 : specialStep % 4 === 0;
+      const onBeat = (mode === 'normal' ? step : mode === 'special' ? specialStep : powerStep) % 4 === 0;
       if (wantMode !== mode && onBeat) {
         mode = wantMode;
         if (mode === 'special') specialStep = 0;
+        if (mode === 'power') powerStep = 0;
         if (musicBus) {
           const g = musicBus.gain;
           g.cancelScheduledValues(nextTime);
@@ -307,6 +328,10 @@ export function createMulteiRunAudio(options: { shouldPauseMusic?: () => boolean
         scheduleSpecialStep(nextTime, specialStep);
         specialStep = (specialStep + 1) % SPECIAL_MELODY.length;
         nextTime += SPECIAL_STEP;
+      } else if (mode === 'power') {
+        schedulePowerStep(nextTime, powerStep);
+        powerStep = (powerStep + 1) % POWER_MELODY.length;
+        nextTime += POWER_STEP;
       } else {
         // a trilha normal volta do ponto em que parou
         scheduleStep(nextTime, step);
@@ -343,8 +368,34 @@ export function createMulteiRunAudio(options: { shouldPauseMusic?: () => boolean
     if (pos === 0) noise(musicBus, t, 0.35, { gain: 0.03, freq: 9000, echo: true });
   };
 
+  const schedulePowerStep = (t: number, s: number) => {
+    if (options.shouldPauseMusic?.()) return;
+    const pos = s % 16;
+    const root = POWER_ROOTS[Math.floor(s / 16) % POWER_ROOTS.length]!;
+    const m = POWER_MELODY[s] || 0;
+    if (m) {
+      const len = POWER_MELODY[(s + 1) % POWER_MELODY.length] ? 1 : 2;
+      voice(musicBus, midi(m), t, POWER_STEP * len * 0.9, { type: 'pulse', gain: 0.085, vibrato: 0.012, release: 0.03, echo: true, cutoff: 6800 });
+      voice(musicBus, midi(m), t, POWER_STEP * len * 0.9, { type: 'sawtooth', gain: 0.022, detune: 12, release: 0.03, cutoff: 3600 });
+    }
+    // baixo galopante (colcheia + duas semicolcheias)
+    if (pos % 4 !== 1) {
+      voice(musicBus, midi(root - 12 + (pos % 8 === 6 ? 12 : 0)), t, POWER_STEP * 0.95, { type: 'sawtooth', gain: 0.125, cutoff: 1000, release: 0.03 });
+    }
+    // acorde seco nos contratempos
+    if (pos % 4 === 2) for (const n of CHORDS[root]!) voice(musicBus, midi(n - 12), t, POWER_STEP * 0.8, { type: 'square', gain: 0.016, release: 0.03, cutoff: 2600 });
+    if (pos % 4 === 0 || pos === 14) kick(t);
+    if (pos % 8 === 4) snare(t);
+    // virada no fim de cada volta
+    if (s >= POWER_MELODY.length - 4) snare(t);
+    hat(t, pos % 4 === 2);
+  };
+
   const setSpecial = (active: boolean) => {
     wantMode = active ? 'special' : 'normal';
+  };
+  const setPower = (active: boolean) => {
+    wantMode = active ? 'power' : 'normal';
   };
 
   const startMusic = () => {
@@ -353,6 +404,7 @@ export function createMulteiRunAudio(options: { shouldPauseMusic?: () => boolean
     if (!ctx) return;
     step = 0;
     specialStep = 0;
+    powerStep = 0;
     mode = wantMode;
     nextTime = ctx.currentTime + 0.06;
     if (musicBus) {
@@ -430,6 +482,17 @@ export function createMulteiRunAudio(options: { shouldPauseMusic?: () => boolean
       notes([[79, 0, 0.07], [83, 0.06, 0.07], [86, 0.12, 0.07], [91, 0.18, 0.07], [95, 0.24, 0.2]], { gain: 0.1 });
       noise(sfxBus, now() + 0.22, 0.3, { gain: 0.025, freq: 10000, echo: true });
     },
+    powerup: () => {
+      // subida de motor + arpejo brilhante
+      const t0 = now();
+      voice(sfxBus, 110, t0, 0.34, { type: 'sawtooth', gain: 0.12, slideTo: 880, cutoff: 3200, release: 0.08 });
+      noise(sfxBus, t0 + 0.18, 0.45, { gain: 0.12, type: 'bandpass', freq: 700, sweepTo: 6000, q: 1, echo: true });
+      notes([[81, 0.2, 0.07], [88, 0.27, 0.07], [93, 0.34, 0.07], [96, 0.41, 0.28]], { gain: 0.11 });
+    },
+    powerdown: () => {
+      voice(sfxBus, 720, now(), 0.32, { type: 'triangle', gain: 0.13, slideTo: 160, release: 0.1 });
+      noise(sfxBus, now() + 0.12, 0.2, { gain: 0.06, type: 'lowpass', freq: 1600, sweepTo: 300 });
+    },
     win: () => notes([[72, 0, 0.1], [76, 0.1, 0.1], [79, 0.2, 0.25]]),
     finish: () => {
       // vinheta de "acabou!": subida, acorde final com brilho
@@ -480,5 +543,5 @@ export function createMulteiRunAudio(options: { shouldPauseMusic?: () => boolean
     }
   };
 
-  return { ensureAudio, startMusic, stopMusic, playSfx, setMusicEnabled, setSfxEnabled, setSpecial, dispose };
+  return { ensureAudio, startMusic, stopMusic, playSfx, setMusicEnabled, setSfxEnabled, setSpecial, setPower, dispose };
 }

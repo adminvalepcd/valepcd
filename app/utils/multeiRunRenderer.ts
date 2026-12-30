@@ -4,7 +4,7 @@
  * O contexto já chega escalado (ctx.setTransform) e com imageSmoothingEnabled = false.
  */
 import { getFrame, getRecoloredSheet, getSprite, type AtlasFrame } from './multeiRunAssets';
-import { bridgeParts, crosswalkGeometry, isDenunciavel, isRampBridge, sweetSpotX } from './multeiRunEngine';
+import { bridgeParts, createInitialState, crosswalkGeometry, isDenunciavel, isRampBridge, sweetSpotX } from './multeiRunEngine';
 import {
   FAR_PARALLAX,
   GROUND_TOP,
@@ -14,6 +14,11 @@ import {
   PARKED_BASE,
   PERFECT_TOLERANCE,
   POLAROID_FADE,
+  POWER_ANTICIPATION,
+  POWER_WARNING,
+  OBSTACLE_FADE_IN,
+  OBSTACLE_FADE_OUT,
+  SLOW_REPORT_SECONDS,
   SCENE_H,
   STREET_PARALLAX,
   STREET_TOP,
@@ -24,6 +29,7 @@ import {
   walkCycleFor,
   reportFrameFor,
   type GroundObstacle,
+  type MulteiRunProfileId,
   type MulteiRunState
 } from './multeiRunConfig';
 
@@ -33,6 +39,9 @@ export interface CharacterLook {
   shirt: string;
   /** perfis com ciclo próprio de quadros */
   wheelchair: boolean;
+  profile?: MulteiRunProfileId;
+  /** folha usada durante o power-up (null = só efeito sobreposto) */
+  powerKey?: string | null;
 }
 
 const WALK_FRAMES = 6;
@@ -50,6 +59,21 @@ const STRIDE_WHEELCHAIR = 8;
 /** Escala do canvas para encaixar posições em pixels físicos: rolagem suave sem perder a nitidez */
 let snapScale = 1;
 const snap = (v: number) => Math.round(v * snapScale) / snapScale;
+
+/** Opacidade do obstáculo (fade in ao entrar depois do Modo Especial) */
+const obAlpha = (ob: GroundObstacle) => (ob.fadeIn && ob.fadeIn > 0 ? 1 - ob.fadeIn / OBSTACLE_FADE_IN : 1);
+
+function withAlpha(ctx: CanvasRenderingContext2D, alpha: number, draw: () => void) {
+  if (alpha >= 1) {
+    draw();
+    return;
+  }
+  if (alpha <= 0) return;
+  const prev = ctx.globalAlpha;
+  ctx.globalAlpha = prev * alpha;
+  draw();
+  ctx.globalAlpha = prev;
+}
 
 export function walkFrameFor(dist: number, look: CharacterLook): number {
   const stride = look.wheelchair ? STRIDE_WHEELCHAIR : STRIDE;
@@ -72,9 +96,11 @@ function drawFrame(
   if (!f || !src) return f;
   const w = opts.w ?? f.w;
   const h = opts.h ?? f.h;
-  if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
+  // o alpha se multiplica pelo do contexto (permite fade de grupos inteiros)
+  const prevAlpha = ctx.globalAlpha;
+  if (opts.alpha !== undefined) ctx.globalAlpha = prevAlpha * opts.alpha;
   ctx.drawImage(src, f.x, f.y, f.w, f.h, snap(x), snap(y), snap(w), snap(h));
-  if (opts.alpha !== undefined) ctx.globalAlpha = 1;
+  if (opts.alpha !== undefined) ctx.globalAlpha = prevAlpha;
   return f;
 }
 
@@ -358,27 +384,153 @@ export function playerFeetY(s: MulteiRunState): number {
   return laneY + (bridgeDeckY() - laneY) * s.elevation;
 }
 
+/** Ondas do sonar saindo da ponta da bengala, com eco dourado nas barreiras */
+function drawSonar(ctx: CanvasRenderingContext2D, s: MulteiRunState, feet: number) {
+  const cx = s.playerX + 6;
+  const cy = feet - 2;
+  const period = 1.26;
+  for (let k = 0; k < 3; k++) {
+    const age = ((s.animT + (k * period) / 3) % period) / period;
+    const ease = 1 - (1 - age) ** 2;
+    const rx = 6 + ease * 92;
+    const ry = 2 + ease * 14;
+    const steps = Math.round(rx * 1.6);
+    ctx.fillStyle = age < 0.15 ? '#FFFFFF' : '#B846B0';
+    const size = age < 0.5 ? 2 : 1;
+    const prev = ctx.globalAlpha;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const a = -Math.PI / 2 + u * Math.PI;
+      ctx.globalAlpha = prev * (1 - age) * 0.9 * (0.35 + 0.65 * Math.sin(u * Math.PI));
+      ctx.fillRect(Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry), size, 1);
+    }
+    ctx.globalAlpha = prev;
+    for (const ob of s.ground) {
+      const tx = ob.x + 8;
+      if (!isDenunciavel(ob) || Math.abs(tx - cx - rx) > 6) continue;
+      const ty = ob.lane === 'both' ? feet - 12 : LANE_FEET[ob.lane] - 14;
+      rect(ctx, tx - 4, ty, 9, 1, '#FFDE6E');
+      rect(ctx, tx, ty - 4, 1, 9, '#FFDE6E');
+    }
+  }
+}
+
 function drawPlayer(ctx: CanvasRenderingContext2D, s: MulteiRunState, look: CharacterLook) {
-  const sheet = getRecoloredSheet(look.sheetKey, look.skin, look.shirt);
+  const baseW = getFrame(look.sheetKey, 0)?.w ?? 40;
+  const pw = s.power;
+  // equipamento visível: surge depois da antecipação e pisca cada vez mais rápido no fim
+  let equipped = Boolean(pw && (pw.reduced || pw.elapsed >= POWER_ANTICIPATION));
+  if (pw && equipped && !pw.reduced && pw.t < POWER_WARNING) {
+    const u = POWER_WARNING - pw.t;
+    if (Math.floor(u * 6 + u * u * 6) % 2 === 1) equipped = false;
+  }
+  const powerSheet = equipped && look.powerKey ? getRecoloredSheet(look.powerKey, look.skin, look.shirt) : null;
+  const key = powerSheet && look.powerKey ? look.powerKey : look.sheetKey;
+  const sheet = powerSheet ?? getRecoloredSheet(look.sheetKey, look.skin, look.shirt);
   if (!sheet) return;
-  const reporting = s.reportPose > 0 || s.reportPending > 0;
-  const frameIdx = reporting ? reportFrameFor(look.sheetKey) : s.moving ? walkFrameFor(s.walkDist, look) : walkCycleFor(look.sheetKey)[0] ?? 0;
-  const f = getFrame(look.sheetKey, frameIdx);
+
+  const palm = Boolean(powerSheet) && look.profile === 'braco_com' && s.palm > 0;
+  const reporting = !pw && (s.reportPose > 0 || s.reportPending > 0);
+  const frameIdx = reporting
+    ? reportFrameFor(look.sheetKey)
+    : palm
+      ? 12
+      : s.moving
+        ? walkFrameFor(s.walkDist, { ...look, sheetKey: key })
+        : walkCycleFor(key)[0] ?? 0;
+  const f = getFrame(key, frameIdx);
   if (!f) return;
   const feet = playerFeetY(s);
   const blink = s.invuln > 0 && Math.floor(s.invuln * 12) % 2 === 0;
   if (blink) return;
-  rect(ctx, s.playerX - f.w / 2 + 4, feet - 2, f.w - 8, 3, 'rgba(30,30,36,0.22)');
-  drawFrame(ctx, look.sheetKey, frameIdx, s.playerX - f.w / 2, feet - f.h, { source: sheet });
+  // folhas de power-up podem ser mais largas: alinha pela borda esquerda do corpo original
+  const left = s.playerX - (powerSheet ? baseW : f.w) / 2;
+  rect(ctx, s.playerX - baseW / 2 + 4, feet - 2, baseW - 8, 3, 'rgba(30,30,36,0.22)');
+
+  if (equipped && look.profile === 'baixa_visao') drawSonar(ctx, s, feet);
+
+  ctx.save();
+  if (pw && !pw.reduced && pw.elapsed < 0.6) {
+    // antecipação (agacha) e surgimento (estica, passa do ponto e assenta), preservando o volume
+    const e = pw.elapsed;
+    const sy =
+      e < POWER_ANTICIPATION
+        ? 1 - 0.16 * Math.sin((e / POWER_ANTICIPATION) * (Math.PI / 2))
+        : 1 + 0.16 * Math.exp(-(e - POWER_ANTICIPATION) * 7) * Math.cos((e - POWER_ANTICIPATION) * 22);
+    const glow = Math.max(0, 1 - Math.abs(e - POWER_ANTICIPATION) / 0.35);
+    ctx.fillStyle = `rgba(244, 180, 0, ${0.4 * glow})`;
+    ctx.beginPath();
+    ctx.ellipse(s.playerX, feet - 32, 16 + e * 50, 34 + e * 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.translate(s.playerX, feet);
+    ctx.scale(1 / sy, sy);
+    ctx.translate(-s.playerX, -feet);
+  }
+
+  if (equipped && look.profile === 'cadeira_rodas') {
+    const tx = left + 11 - 28;
+    const ty = feet - f.h + 25;
+    // rastro de energia solto para trás
+    for (let i = 0; i < 6; i++) {
+      const age = (s.animT * 1.6 + i / 6) % 1;
+      const col = i % 2 ? '244, 180, 0' : '184, 70, 176';
+      rect(ctx, tx - age * 38, ty + 6 + Math.sin(i * 2.4 + age * 3) * 4, age < 0.5 ? 2 : 1, 1, `rgba(${col}, ${1 - age})`);
+    }
+    drawFrame(ctx, 'pu_thruster', Math.floor(s.animT * 14) % 6, tx, ty);
+  }
+
+  drawFrame(ctx, key, frameIdx, left, feet - f.h, { source: sheet });
+
+  if (equipped && look.profile === 'nanismo') {
+    // flutua em oito deitado, acima e à frente da cabeça
+    const x = left + 22 + Math.sin(s.animT * 2.5) * 4;
+    const y = feet - f.h - 8 + Math.sin(s.animT * 5) * 2;
+    drawFrame(ctx, 'pu_drone', Math.floor(s.animT * 16) % 4, x, y);
+  }
+  if (equipped && look.profile === 'deficiencia_oculta') {
+    // ruído chegando por trás e se apagando na concha
+    const age = (s.animT * 1.6) % 1;
+    const r = 11 - age * 7;
+    for (let i = -3; i <= 3; i++) {
+      const a = Math.PI + (i / 10) * Math.PI;
+      rect(ctx, left + 12 + Math.cos(a) * r, feet - 63 + Math.sin(a) * r, 1, 1, `rgba(184, 70, 176, ${0.8 * (1 - age)})`);
+    }
+  }
+  if (palm) {
+    // repulsor na palma: núcleo branco, anel dourado e halo roxo se abrindo
+    const x = left + f.w - 2;
+    const y = feet - f.h + 26;
+    const u = 1 - s.palm / 0.28;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = `rgba(184, 70, 176, ${1 - u})`;
+    ctx.beginPath();
+    ctx.arc(x, y, 3 + u * 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 222, 110, ${1 - u * 0.6})`;
+    ctx.beginPath();
+    ctx.arc(x, y, 2 + u * 4, 0, Math.PI * 2);
+    ctx.stroke();
+    rect(ctx, x - 1, y - 1, 2, 2, '#FFFFFF');
+  }
+  ctx.restore();
 
   if (s.reportPending > 0) {
     const barW = 44;
-    const pct = Math.max(0, Math.min(1, 1 - s.reportPending / 0.5));
+    const pct = Math.max(0, Math.min(1, 1 - s.reportPending / SLOW_REPORT_SECONDS));
     const bx = s.playerX - barW / 2;
     const by = feet - f.h - 12;
     rect(ctx, bx - 1, by - 1, barW + 2, 6, 'rgba(30,30,36,0.85)');
     rect(ctx, bx, by, barW * pct, 4, '#F4B400');
   }
+}
+
+/** Badge do título (0 = Olheiro … 4 = Lenda) ou foguete (5), em pixel nítido */
+export function drawReward(ctx: CanvasRenderingContext2D, index: number, x: number, y: number, size: number) {
+  const f = getFrame('rewards', index);
+  const src = getSprite('rewards');
+  if (!f || !src) return;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(src, f.x, f.y, f.w, f.h, x, y, size, size);
 }
 
 // ---------------------------------------------------------------------------
@@ -403,8 +555,17 @@ export function renderMulteiRun(ctx: CanvasRenderingContext2D, s: MulteiRunState
     }
   }
 
-  for (const ob of s.ground) if (ob.type === 'crosswalk') drawCrosswalk(ctx, ob);
-  for (const ob of s.ground) if (ob.type === 'bridge_stairs' || ob.type === 'bridge_ramp') drawBridge(ctx, ob);
+  for (const ob of s.ground) if (ob.type === 'crosswalk') withAlpha(ctx, obAlpha(ob), () => drawCrosswalk(ctx, ob));
+  for (const ob of s.ground) if (ob.type === 'bridge_stairs' || ob.type === 'bridge_ramp') withAlpha(ctx, obAlpha(ob), () => drawBridge(ctx, ob));
+  // obstáculos removidos pelo Modo Especial: somem em fade out
+  for (const g of s.ghosts) {
+    const a = Math.max(0, (g.fadeOut ?? 0) / OBSTACLE_FADE_OUT);
+    withAlpha(ctx, a, () => {
+      if (g.type === 'crosswalk') drawCrosswalk(ctx, g);
+      else if (g.type === 'bridge_stairs' || g.type === 'bridge_ramp') drawBridge(ctx, g);
+      else drawGroundItem(ctx, g, { npc: getRecoloredSheet(NPC_SHEET_KEY, '#9A5F3A', '#C2410C') });
+    });
+  }
   drawGroundDecals(ctx, s);
 
   const npc = getRecoloredSheet(NPC_SHEET_KEY, '#9A5F3A', '#C2410C');
@@ -429,7 +590,7 @@ export function renderMulteiRun(ctx: CanvasRenderingContext2D, s: MulteiRunState
       drawPlayer(ctx, s, look);
       playerDrawn = true;
     }
-    drawGroundItem(ctx, item.ob, { npc });
+    withAlpha(ctx, obAlpha(item.ob), () => drawGroundItem(ctx, item.ob, { npc }));
   }
   if (!playerDrawn) drawPlayer(ctx, s, look);
 
@@ -441,6 +602,7 @@ export function renderMulteiRun(ctx: CanvasRenderingContext2D, s: MulteiRunState
   drawPickups(ctx, s);
 
   for (const ob of s.ground) drawFixEffect(ctx, ob);
+  for (const p of s.sparks) rect(ctx, p.x, p.y, p.size, p.size, withOpacity(p.color, p.life / p.max));
 
   for (const beam of s.beams) {
     const f = getFrame('fx', 0);
@@ -519,7 +681,27 @@ function drawGroundDecals(ctx: CanvasRenderingContext2D, s: MulteiRunState) {
   }
 }
 
+const withOpacity = (hex: string, a: number) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${Math.max(0, Math.min(1, a))})`;
+};
+
 function drawPickups(ctx: CanvasRenderingContext2D, s: MulteiRunState) {
+  const rk = s.rocket;
+  if (rk) {
+    const f = getFrame('rewards', 5);
+    if (f) {
+      const alpha = rk.fade !== null ? Math.max(0, rk.fade / 0.4) : 1;
+      const feet = LANE_FEET[rk.lane];
+      const y = feet - f.h - 10 + Math.sin(s.animT * 4) * 3;
+      ctx.fillStyle = `rgba(244, 180, 0, ${0.3 * alpha})`;
+      ctx.beginPath();
+      ctx.arc(Math.round(rk.x), Math.round(y + f.h / 2), 15 + Math.sin(s.animT * 6) * 2, 0, Math.PI * 2);
+      ctx.fill();
+      rect(ctx, rk.x - 6, feet - 3, 12, 2, `rgba(30,30,36,${0.18 * alpha})`);
+      drawFrame(ctx, 'rewards', 5 + (Math.floor(s.animT * 10) % 2), rk.x - f.w / 2, y, { alpha });
+    }
+  }
   const bf = s.butterfly;
   if (bf) {
     const f = getFrame('butterfly', 0);
@@ -627,6 +809,35 @@ export function renderCharacterPreview(
   const feet = h - 18;
   rect(ctx, w / 2 - f.w / 2 + 4, feet - 2, f.w - 8, 3, 'rgba(30,30,36,0.22)');
   drawFrame(ctx, look.sheetKey, idx, w / 2 - f.w / 2, feet - f.h, { source: sheet });
+}
+
+/** Tamanho lógico da foto do power-up */
+export const POWER_PHOTO_W = 160;
+export const POWER_PHOTO_H = 118;
+let photoState: MulteiRunState | null = null;
+
+/** Foto viva da polaroide do power-up: recorte da cena com o personagem já equipado */
+export function renderPowerPhoto(ctx: CanvasRenderingContext2D, look: CharacterLook, t: number) {
+  const k = ctx.canvas.width / POWER_PHOTO_W;
+  if (!photoState) {
+    photoState = createInitialState(300, 110);
+    const car = (id: number, x: number, model: number) => ({
+      id, x, w: 122, pcd: false, car: model, credential: false, reported: false, hit: false
+    });
+    photoState.parked = [car(1, 10, 1), car(2, 132, 0)];
+  }
+  const s = photoState;
+  s.animT = t;
+  s.walkDist = t * 80;
+  s.moving = true;
+  s.power = { t: 5, elapsed: 2, reduced: false };
+  // braço com prótese: mostra a foto com a palma a cada passada
+  s.palm = look.profile === 'braco_com' ? Math.max(0, 0.28 - (t % 1.4)) || (t === 0 ? 0.14 : 0) : 0;
+  const x0 = s.playerX - 66;
+  const y0 = 134;
+  ctx.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+  renderMulteiRun(ctx, s, look);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
 export type GuideIcon =

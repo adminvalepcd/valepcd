@@ -213,6 +213,10 @@ export interface GroundObstacle {
   trail?: boolean;
   /** já contabilizado como barreira perdida */
   missed?: boolean;
+  /** fade in (s) ao entrar depois do Modo Especial */
+  fadeIn?: number;
+  /** fade out (s): removido pelo Modo Especial, só visual */
+  fadeOut?: number;
 }
 
 export interface ParkedSlot {
@@ -302,6 +306,92 @@ export interface PendingObstacle {
   hasRamp?: boolean;
 }
 
+/** Foguete na pista: libera o power-up do personagem */
+export interface Rocket {
+  x: number;
+  lane: LaneIndex;
+  fade: number | null;
+}
+
+export interface PowerUp {
+  /** segundos restantes */
+  t: number;
+  /** segundos desde a coleta (antecipação, surgimento e efeitos) */
+  elapsed: number;
+  reduced: boolean;
+}
+
+export interface Spark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  max: number;
+  color: string;
+  size: number;
+}
+
+export const ROCKET_HITS = 12;
+export const ROCKET_COOLDOWN = 30;
+export const POWER_SECONDS = 7;
+export const POWER_CLOCK_RATE = 0.5;
+/** agachada de antecipação antes de o equipamento surgir (s) */
+export const POWER_ANTICIPATION = 0.2;
+/** aviso de fim: o equipamento pisca (s) */
+export const POWER_WARNING = 1.5;
+
+export const POWER_NAMES: Record<MulteiRunProfileId, string> = {
+  cadeira_rodas: 'Propulsor!',
+  protese_perna: 'Lâmina de corrida!',
+  muleta: 'Lâmina de corrida!',
+  nanismo: 'Drone no ar!',
+  baixa_visao: 'Sonar ligado!',
+  braco_sem: 'Tablet automático!',
+  braco_com: 'Foto com a palma!',
+  deficiencia_oculta: 'Foco total!'
+};
+
+/** Explicação curta na polaroide do 1º foguete da partida */
+export const POWER_TIPS: Record<MulteiRunProfileId, string> = {
+  cadeira_rodas: 'Velocidade cheia até na rampa, sem parar para fotografar.',
+  protese_perna: 'Corra sem lentidão, nem na escada, e fotografe sem parar.',
+  muleta: 'Corra sem lentidão, nem na escada, e fotografe sem parar.',
+  nanismo: 'O drone fotografa sozinho os alvos das duas faixas.',
+  baixa_visao: 'O sonar registra sozinho o que está na sua faixa. Piso quebrado ainda tira vida!',
+  braco_sem: 'O tablet registra sozinho o que está na sua faixa.',
+  braco_com: 'Registre na hora, sem parar, e acerte a Foto Perfeita com mais folga.',
+  deficiencia_oculta: 'Só registra o que é denúncia, na hora e sem parar.'
+};
+/** duração da polaroide do power-up e tempo mínimo antes de poder pular (s) */
+export const POWER_INTRO_SECONDS = 5;
+export const POWER_INTRO_MIN = 0.8;
+
+/** Perfis que registram sozinhos no ponto ideal durante o power-up */
+export const AUTO_POWER_PROFILES: readonly MulteiRunProfileId[] = ['nanismo', 'baixa_visao', 'braco_sem'];
+/** Perfis que perdem qualquer lentidão durante o power-up */
+export const FAST_POWER_PROFILES: readonly MulteiRunProfileId[] = ['cadeira_rodas', 'protese_perna', 'muleta'];
+
+/** Folha usada durante o power-up; null quando o efeito é só sobreposto (cadeira e baixa visão) */
+export function powerSheetKey(gender: MulteiRunGender, profile: MulteiRunProfile): string | null {
+  const g = gender.sheetPrefix;
+  switch (profile.id) {
+    case 'protese_perna':
+    case 'muleta':
+      return `pu_${g}blade`;
+    case 'nanismo':
+      return `pu_${g}drone_walk`;
+    case 'braco_sem':
+      return `pu_${g}ipad`;
+    case 'braco_com':
+      return `pu_${g}arm`;
+    case 'deficiencia_oculta':
+      return `pu_${g}muffs`;
+    default:
+      return null;
+  }
+}
+
 /** Regras do combo e do Modo Especial (fáceis de ajustar) */
 export const COMBO_STEP = 3;
 export const COMBO_MAX = 3;
@@ -310,6 +400,9 @@ export const SPECIAL_SECONDS = 7;
 export const SPECIAL_CLOCK_RATE = 0.5;
 export const SPECIAL_ITEM_BASE = 10;
 export const SPECIAL_ITEM_BONUS_MULT = 2;
+/** no último minuto, cada colecionável do Modo Especial também devolve tempo (s) */
+export const SPECIAL_ITEM_TIME = 1;
+export const SPECIAL_ITEM_TIME_BELOW = 60;
 export const EXTRA_LIFE_EVERY = 1000;
 export const MAX_LIVES = 3;
 export const PERFECT_BONUS = 5;
@@ -318,6 +411,10 @@ export const PERFECT_DISTANCE = 52;
 export const PERFECT_TOLERANCE = 10;
 export const POLAROID_SECONDS = 3;
 export const POLAROID_FADE = 0.3;
+/** tempo extra de registro dos perfis com atraso (s) */
+export const SLOW_REPORT_SECONDS = 0.25;
+export const OBSTACLE_FADE_OUT = 0.3;
+export const OBSTACLE_FADE_IN = 0.8;
 
 export interface MulteiRunState {
   sceneW: number;
@@ -343,7 +440,21 @@ export interface MulteiRunState {
   /** borboleta perdida esperando para reaparecer (s) */
   butterflyRespawnIn: number;
   special: SpecialMode | null;
+  /** acertos seguidos desde o último power-up: em 12 surge o foguete */
+  rocketProgress: number;
+  rocket: Rocket | null;
+  /** foguete perdido: espera antes de reaparecer (s) */
+  rocketCooldown: number;
+  power: PowerUp | null;
+  /** polaroide que explica o power-up (1º foguete da partida): pausa jogo e relógio */
+  powerIntro: { t: number } | null;
+  powerIntroShown: boolean;
+  /** pose rápida da palma (braço com prótese no power-up) */
+  palm: number;
+  sparks: Spark[];
   collectibles: Collectible[];
+  /** obstáculos removidos pelo Modo Especial, ainda sumindo em fade out (só visual) */
+  ghosts: GroundObstacle[];
   /** polaroide da IA do Multei (1ª denúncia de carro): pausa o jogo e o relógio */
   polaroid: { model: number; t: number } | null;
   polaroidShown: boolean;
